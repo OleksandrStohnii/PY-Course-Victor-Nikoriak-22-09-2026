@@ -1,11 +1,12 @@
 # ============================================================
 #  🍽️  Bistro Analytics — інтерфейс дашборда на Streamlit
-#  Урок 7: Функції — реальний міні-проєкт
+#  Урок 8: Функції — реальний міні-проєкт
 # ============================================================
 #
 #  Запуск:
 #      pip install streamlit plotly seaborn
 #      streamlit run app.py
+#  (або просто `python app.py` — файл сам перезапуститься через streamlit run)
 #
 #  Уся логіка — у pipeline.py (чисті функції: predicates, transformers,
 #  reducers). Цей файл лише:
@@ -19,9 +20,19 @@
 # ============================================================
 
 import inspect
+import sys
 
 import plotly.graph_objects as go
 import streamlit as st
+from streamlit import runtime
+
+# Запустили як `python app.py`? Тоді перезапускаємо себе через
+# `streamlit run app.py` — інакше сторінки не буде, лише попередження.
+if __name__ == "__main__" and not runtime.exists():
+    from streamlit.web import cli as stcli
+
+    sys.argv = ["streamlit", "run", __file__, *sys.argv[1:]]
+    sys.exit(stcli.main())
 
 from pipeline import (
     DAY_UA, SEX_UA, SMOKER_UA, TIME_UA, apply_filters, calc_kpis, enrich_order,
@@ -90,7 +101,7 @@ enriched = data["enriched"]
 
 st.title("🍽️ Bistro Analytics")
 st.caption(
-    f"Аналітика ресторану · урок 7 · {kpis['count']} з {len(ALL_ORDERS)} чеків · "
+    f"Аналітика ресторану · урок 8 · {kpis['count']} з {len(ALL_ORDERS)} чеків · "
     "Filter → Map → Reduce"
 )
 
@@ -118,7 +129,7 @@ with left:
         hovertemplate="<b>%{y}</b><br>Виручка: $%{x:,.2f}<br>Чайові: $%{customdata[0]:,.2f}"
                       "<br>Чеків: %{customdata[1]}<br>Середній чек: $%{customdata[2]:.2f}<extra></extra>",
     ))
-    st.plotly_chart(style(fig, xaxis_title="Виручка, $"), use_container_width=True)
+    st.plotly_chart(style(fig, xaxis_title="Виручка, $"))
 with right:
     st.subheader("Обід чи вечеря: чайові")
     rows = data["by_time"]
@@ -130,7 +141,7 @@ with right:
         hovertemplate="<b>%{x}</b><br>Середні чайові: %{y:.1f}%<br>Середній чек: $%{customdata[0]:.2f}"
                       "<br>Чеків: %{customdata[1]}<extra></extra>",
     ))
-    st.plotly_chart(style(fig, yaxis_title="Середні чайові, %"), use_container_width=True)
+    st.plotly_chart(style(fig, yaxis_title="Середні чайові, %"))
 
 # ── Ряд 2: рахунок vs чайові + розмір столу ─────────────────────────────────
 left, right = st.columns([7, 5])
@@ -151,7 +162,7 @@ with left:
                               + DAY_UA[day] + "</extra>",
             ))
     st.plotly_chart(style(fig, xaxis_title="Рахунок, $", yaxis_title="Чайові, $",
-                          legend={"orientation": "h", "y": 1.1}), use_container_width=True)
+                          legend={"orientation": "h", "y": 1.1}))
 with right:
     st.subheader("Розмір столу → виручка")
     rows = data["by_size"]
@@ -162,7 +173,7 @@ with right:
         hovertemplate="<b>%{x}</b><br>Виручка: $%{y:,.2f}<br>Середні чайові: %{customdata[0]:.1f}%"
                       "<br>Чеків: %{customdata[1]}<extra></extra>",
     ))
-    st.plotly_chart(style(fig, yaxis_title="Виручка, $"), use_container_width=True)
+    st.plotly_chart(style(fig, yaxis_title="Виручка, $"))
 
 # ── Ряд 3: розподіл чайових + стать ─────────────────────────────────────────
 left, right = st.columns([7, 5])
@@ -176,7 +187,7 @@ with left:
     ))
     fig.add_vline(x=kpis["avg_tip_pct"], line_dash="dash", line_color="#52514e",
                   annotation_text=f"середнє {kpis['avg_tip_pct']}%")
-    st.plotly_chart(style(fig, xaxis_title="Чайові, %", yaxis_title="Чеків"), use_container_width=True)
+    st.plotly_chart(style(fig, xaxis_title="Чайові, %", yaxis_title="Чеків"))
 with right:
     st.subheader("Виручка за статтю клієнта")
     rows = data["by_sex"]
@@ -186,14 +197,14 @@ with right:
         text=[f"{r['avg_tip_pct']}% чайових" for r in rows], textposition="outside", cliponaxis=False,
         hovertemplate="<b>%{x}</b><br>Виручка: $%{y:,.2f}<extra></extra>",
     ))
-    st.plotly_chart(style(fig, yaxis_title="Виручка, $"), use_container_width=True)
+    st.plotly_chart(style(fig, yaxis_title="Виручка, $"))
 
 # ── Таблиці ─────────────────────────────────────────────────────────────────
 st.subheader("🏆 Топ-5 чеків за чайовими")
 st.dataframe(
     [{"День": o.day_ua, "Зміна": o.time_ua, "Гостей": o.size, "Рахунок, $": o.total_bill,
       "Чайові, $": o.tip, "Чайові, %": o.tip_pct} for o in data["top_tips"]],
-    use_container_width=True, hide_index=True,
+    hide_index=True,
 )
 with st.expander(f"📋 Усі чеки після фільтрів · list[RichOrder] · {kpis['count']} записів"):
     st.dataframe(
@@ -201,17 +212,17 @@ with st.expander(f"📋 Усі чеки після фільтрів · list[Rich
           "Курці": SMOKER_UA.get(o.smoker, o.smoker), "Рахунок, $": o.total_bill,
           "Чайові, $": o.tip, "Чайові, %": o.tip_pct, "$ на особу": o.bill_per_person}
          for o in enriched],
-        use_container_width=True, hide_index=True,
+        hide_index=True,
     )
 
 # ── Як це працює: зв'язок з уроком 7 ────────────────────────────────────────
-with st.expander("🧩 Як це працює: функції з уроку 7"):
+with st.expander("🧩 Як це працює: функції з уроку 8"):
     st.markdown(
         "Кожна зміна фільтра перезапускає цей скрипт, і він робить **один виклик**:\n\n"
         "```python\n"
         "data = run_pipeline(ALL_ORDERS, days, times, smoker, size_range, bill_range, sexes)\n"
         "```\n\n"
-        "Усередині `run_pipeline` — три кроки з уроку 7:\n\n"
+        "Усередині `run_pipeline` — три кроки з уроку 8:\n\n"
         "1. **predicates** — `apply_filters()` залишає чеки, для яких усі перевірки `pred_*` дають `True`;\n"
         "2. **transformer** — `enrich_order()` робить з кожного `Order` новий `RichOrder` з полями "
         "`tip_pct`, `bill_per_person`;\n"

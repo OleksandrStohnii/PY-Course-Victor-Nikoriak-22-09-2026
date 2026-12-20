@@ -1,8 +1,8 @@
 """Фоновий збір: POST відповідає одразу `202 Accepted`, збір іде після відповіді.
 
 Основа — `POST /api/scrape/archive` + `GET /api/scrape/archive/{job_id}` з `app/main.py`
-прототипу `news_dashboard`: `BackgroundTasks`, uuid задачі, статус у колекції MongoDB `scrape_jobs`.
-Рефакторинг уроку 39:
+прототипу: `BackgroundTasks`, uuid задачі, статус у колекції MongoDB `scrape_jobs`.
+Рефакторинг кроку 4:
 - статус задачі — hash у Redis `job:<id>` з TTL (добу), а не документ у базі новин;
 - фонова задача відкриває **власну** сесію бази: сесія запиту (get_db) закривається разом із запитом,
   а старий код передавав у задачу `db` запиту;
@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,15 +29,16 @@ JOB_TTL = 24 * 3600
 
 
 class JobStatus(BaseModel):
-    job_id: str
-    status: Literal["queued", "running", "done", "failed"]
-    source: str
-    mode: str
-    news_found: int = 0
-    news_saved: int = 0
-    error: str | None = None
-    created_at: str
-    finished_at: str | None = None
+    job_id: str = Field(description="id задачі: для GET …/jobs/{job_id}", examples=["3f2a9c1b7d4e"])
+    status: Literal["queued", "running", "done", "failed"] = Field(
+        description="queued — у черзі; running — виконується; done — готово; failed — помилка (див. error)")
+    source: str = Field(description="live або snapshot")
+    mode: str = Field(description="async або sequential")
+    news_found: int = Field(default=0, description="скільки новин знайдено")
+    news_saved: int = Field(default=0, description="нових новин збережено")
+    error: str | None = Field(default=None, description="що пішло не так (лише для failed)")
+    created_at: str = Field(description="коли задачу створено, UTC ISO 8601")
+    finished_at: str | None = Field(default=None, description="коли задача закінчилась; null — ще працює")
 
 
 def _now() -> str:

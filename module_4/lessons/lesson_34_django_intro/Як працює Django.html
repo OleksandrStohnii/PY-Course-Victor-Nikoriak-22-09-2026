@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює Django</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працює Django</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* Нотатки з hello_project — те, що студент бачить на /notes/ після практики уроку 34 */
+const NOTES = [
+  {id: 1, title: 'Купити молоко', content: '', is_pinned: true, priority: 3},
+  {id: 2, title: 'Домашка з Django', content: 'Кроки 1–2 книги', is_pinned: false, priority: 4},
+  {id: 3, title: 'Ідея для проєкту', content: 'Бот для нотаток', is_pinned: false, priority: 2},
+];
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Навіщо Django', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 34 · Django intro: MVT, ORM, admin</p>
+    <h1>Як працює Django</h1>
+    <p class="lead">Ти вводиш у браузері <code>127.0.0.1:8000/notes/</code> — і бачиш свої нотатки з бази даних. Між цими двома моментами проходить з десяток кроків. Сьогодні — вся картина: <span class="key">для чого</span> кожна частина Django і <span class="key">як</span> вони працюють разом.</p>
+    <p>Приклад — наш <code>hello_project</code> з уроку 34: модель <code>Note</code>, сторінка <code>/notes/</code>, адмінка.</p>
+    <p class="tip">Головне речення: <span class="key">Django — це конвеєр</span>. Запит заходить з одного боку, проходить через маршрути, view, ORM і шаблон — і виходить HTML-відповіддю.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і запит пройде весь шлях</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім вузлів між браузером і сторінкою. Натисни «Запустити».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити GET /notes/</button></div>
+  </div>`;
+  const N = [
+    ['🌐', 'Браузер', 'GET /notes/ — HTTP-запит'],
+    ['🚪', 'runserver / WSGI', 'байти → об’єкт HttpRequest'],
+    ['🧅', 'Middleware', 'сесія, користувач, CSRF, безпека'],
+    ['🧭', 'urls.py', '"notes/" → views.note_list'],
+    ['⚙️', 'View', 'note_list(request)'],
+    ['🗄️', 'ORM → SQLite', 'Note.objects.all() → SELECT …'],
+    ['🧾', 'Шаблон', 'note_list.html + {"notes": …} → HTML'],
+  ];
+  const C = [
+    'Браузер відкриває TCP-з’єднання з <b>127.0.0.1:8000</b> і надсилає текст <code>GET /notes/ HTTP/1.1</code>.',
+    '<b>Сервер</b> (у розробці — <code>runserver</code>) читає байти і складає з них Python-об’єкт <code>HttpRequest</code>.',
+    '<b>Middleware</b> — «цибулина» навколо view: підтягує сесію і користувача, перевіряє безпеку.',
+    '<b>URL dispatcher</b> шукає шлях <code>notes/</code> у <code>urlpatterns</code> зверху вниз і знаходить <code>views.note_list</code>.',
+    '<b>View</b> — твоя функція. Вона вирішує, що показати: бере дані й віддає їх шаблону.',
+    '<b>ORM</b> перекладає <code>Note.objects.all()</code> у SQL і повертає Python-об’єкти <code>Note</code>.',
+    '<b>Шаблон</b> вставляє нотатки в HTML. Відповідь іде назад через middleware → сервер → браузер. <b>200 OK.</b>',
+  ];
+  $('#fl', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join('');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = C[i];
+      await sleep(1500); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 1a. Звідки взявся Django */
+add('history', 'Навіщо Django', (el, ctx) => {
+  const T = [
+    ['2003', 'Редакція газети', 'Газета <b>Lawrence Journal-World</b> (Канзас, США). Програмісти Адріан Головатий і Саймон Віллісон роблять сайти новин на PHP — і щоразу з нуля.'],
+    ['Біль', 'Дедлайни новин', 'Новина «горить» — сайт під неї потрібен за години, а не тижні. Кожен сайт — те саме: таблиці в БД, сторінки списку й деталей, форми для редакторів.'],
+    ['Ідея', 'Винести повтори в каркас', 'Вони переходять на Python і збирають спільне в одне ядро: маршрути, ORM, шаблони і — головне — <b>адмінку</b>, щоб журналісти самі вносили статті.'],
+    ['2005', 'Open source', 'У липні 2005 каркас відкривають для всіх і називають <b>Django</b> — на честь джазового гітариста Джанго Рейнгардта.'],
+    ['Сьогодні', 'Django Software Foundation', 'Фреймворк розвиває некомерційна фундація і тисячі контриб’юторів. Нові версії — регулярно, LTS-версії підтримуються роками.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Історія · загальна проблема</p>
+    <h2>Звідки взявся Django</h2>
+    <p class="lead">Django народився не в університеті і не в корпорації, а в <b>редакції газети</b> — там, де сайт треба було зробити до вечірнього випуску.</p>
+    <p>Проблема була загальна для всього вебу 2000-х: кожен сайт з базою даних починався з однієї й тієї самої рутини. Хтось мав її автоматизувати.</p>
+    <p class="tip">Девіз Django: <span class="key">«The web framework for perfectionists with deadlines»</span> — вебфреймворк для перфекціоністів із дедлайнами.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від газети до фреймворку</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1600); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 2. Проблема: сайт без фреймворку */
+add('problem', 'Навіщо Django', (el) => {
+  const P = [
+    ['Прийняти з’єднання і розібрати HTTP-текст', 'сокети, заголовки, кодування', 'WSGI/ASGI + <code>HttpRequest</code>'],
+    ['Зрозуміти, яку функцію викликати для /notes/', 'гора if/elif по рядках шляху', '<code>urls.py</code> + <code>path()</code>'],
+    ['Писати SQL руками і стежити за схемою БД', 'CREATE TABLE, ALTER TABLE на кожну зміну', 'ORM + міграції'],
+    ['Склеювати HTML рядками у Python', 'f"&lt;li&gt;{title}&lt;/li&gt;" — і XSS у подарунок', 'шаблони з автоекрануванням'],
+    ['Пам’ятати, хто залогінений', 'HTTP нічого не пам’ятає між запитами', 'сесії + <code>auth</code>'],
+    ['Зробити сторінки для редагування даних', 'ще один сайт тільки для адміна', '<code>django.contrib.admin</code>'],
+    ['Захиститися від типових атак', 'CSRF, clickjacking, SQL-ін’єкції', 'middleware і ORM-параметри'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема, яку вирішує фреймворк</p>
+    <h2>А якщо писати сайт без фреймворку?</h2>
+    <p class="lead">Ти вже вмієш Python, SQL і трохи HTML. Здається, цього досить, щоб показати нотатки в браузері. Давай перелічимо, що доведеться написати самому.</p>
+    <p>Натискай рядки праворуч: спершу — що треба зробити, потім — що для цього вже є в Django.</p>
+    <p class="tip blue"><b>Framework</b> — готовий «каркас»: він сам керує запитом від початку до кінця і викликає <i>твій</i> код у потрібних місцях. Ти пишеш тільки те, що унікальне для твого застосунку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що треба для простого сайту з нотатками</span>
+    <table class="tbl"><thead><tr><th>Задача</th><th>Без фреймворку</th><th>У Django</th></tr></thead>
+    <tbody>${P.map((p, i) => `<tr class="click" data-i="${i}"><td>${p[0]}</td><td class="note">${p[1]}</td><td><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { tr.lastElementChild.innerHTML = `<span class="pill ok pop">${P[+tr.dataset.i][2]}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 2a. Що Django дає пітоністу */
+add('benefits', 'Навіщо Django', (el) => {
+  const B = [
+    ['🐍', 'Одна мова — увесь бекенд', 'Моделі, логіка, маршрути, тести, скрипти, фонові задачі — усе на Python, який ти вже знаєш.'],
+    ['🔋', 'Batteries included', 'ORM, міграції, адмінка, користувачі, форми, шаблони, кеш, i18n — без пошуку десятка бібліотек.'],
+    ['🛡️', 'Безпека за замовчуванням', 'Захист від SQL-ін’єкцій, XSS, CSRF, clickjacking увімкнений одразу. Паролі — тільки хешами.'],
+    ['🧑‍💼', 'Адмінка за 5 рядків', 'Замовник або колега вносить дані сам, поки ти пишеш основну частину сайту.'],
+    ['🧩', 'Екосистема', 'Django REST Framework (API), Celery (фон), Channels (WebSocket), Wagtail (CMS), тисячі пакетів.'],
+    ['📚', 'Документація і спільнота', 'Одна з найкращих документацій у Python-світі. На більшість помилок уже є відповідь.'],
+    ['💼', 'Робота', 'Django — один з найпоширеніших Python-фреймворків у вакансіях бекенд-розробника.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що це дає нам</p>
+    <h2>Що Django дає пітоністу</h2>
+    <p class="lead">Ти вже вмієш Python, ООП, SQL і HTTP. Django складає ці знання в готовий продукт: сайт з базою, користувачами й адмінкою.</p>
+    <p>Головна вигода — <b>швидкість від ідеї до робочого сайту</b>. Те, на що без фреймворку пішли б тижні, тут — кілька команд і пара файлів (урок 34 — саме про це).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сім причин</span>
+    <div class="cards">${B.map(b => `<div class="card"><h3>${b[0]} ${b[1]}</h3><span class="note">${b[2]}</span></div>`).join('')}</div>
+  </div>`;
+});
+
+/* 2b. Хто на Django */
+add('famous', 'Навіщо Django', (el) => {
+  const P = [
+    ['📸', 'Instagram', 'Один з найбільших Django-проєктів у світі: бекенд на Django з перших днів, масштабований до мільярдів користувачів.'],
+    ['📌', 'Pinterest', 'Ранній бекенд побудовано на Django.'],
+    ['💬', 'Disqus', 'Сервіс коментарів для мільйонів сайтів; команда активно писала про масштабування Django.'],
+    ['🦊', 'Mozilla', 'Сайт доповнень Firefox (addons.mozilla.org) та інші сервіси Mozilla.'],
+    ['🐍', 'python.org', 'Офіційний сайт мови Python — на Django.'],
+    ['🎓', 'Open edX', 'Платформа онлайн-курсів (edX та сотні університетів) — Django-застосунок.'],
+    ['🚨', 'Sentry', 'Сервіс моніторингу помилок — бекенд на Django.'],
+    ['🎟️', 'Eventbrite', 'Продаж квитків на події — великий Django-моноліт.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Хто на Django</p>
+    <h2>Відомі проєкти, побудовані на Django</h2>
+    <p class="lead">Django — не «навчальна іграшка». На ньому працюють сервіси з мільйонами користувачів.</p>
+    <p>Великі компанії з часом додають до Django інші технології (кеші, черги, сервіси на інших мовах) — але ядро продукту часто лишається на Django роками.</p>
+    <p class="note">Технології компаній змінюються; тут — проєкти, які публічно розповідали про своє використання Django.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Django у продакшні</span>
+    <div class="cards">${P.map(p => `<div class="card"><h3>${p[0]} ${p[1]}</h3><span class="note">${p[2]}</span></div>`).join('')}</div>
+  </div>`;
+});
+
+/* 2c. Слабкі місця */
+add('weak', 'Навіщо Django', (el) => {
+  const W = [
+    ['🏋️ Важкий для маленького API', 'Для одного-двох JSON-ендпоінтів Django — «вантажівка для пакета молока». FastAPI чи Flask тут простіші й легші.', 'Мікросервіс з 3 ендпоінтами → FastAPI'],
+    ['🎩 Багато «магії» і конвенцій', 'Django багато робить сам: шукає шаблони в папках, створює таблиці, додає <code>id</code>. Новачку важко зрозуміти, «звідки воно взялося».', 'Ця презентація і README — саме про те, щоб магія стала зрозумілою'],
+    ['🐢 ORM приховує SQL', 'Зручно, але легко отримати N+1 запит або повільний запит, навіть не помітивши.', '<code>select_related</code>, Debug Toolbar, <code>.query</code>'],
+    ['⏳ Async — лише частково', 'Django з’явився в синхронну епоху. Async view і async-методи ORM уже є, але не все в екосистемі асинхронне.', 'Realtime/WebSocket → Django Channels або окремий сервіс'],
+    ['🧱 Моноліт', 'Усе в одному проєкті: зручно на старті, але велика кодова база потребує дисципліни (шари services/selectors).', 'Ділити на застосунки за предметними областями'],
+    ['🧮 Міграції в команді', 'Двоє розробників змінили моделі паралельно — конфлікт міграцій.', '<code>makemigrations --merge</code>, домовленості в команді'],
+    ['🔄 Оновлення версій', 'Нові версії прибирають застаріле API — старий проєкт треба підтягувати.', 'Сидіти на LTS-версіях, читати release notes'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чесно про мінуси</p>
+    <h2>Проблемні місця Django</h2>
+    <p class="lead">Ідеальних інструментів немає. Django оптимізований під <b>сайти й продукти з базою даних</b> — і за це платить у інших сценаріях.</p>
+    <p>Натисни картку — побачиш, що з цим роблять на практиці.</p>
+    <p class="tip blue">Правило вибору: <b>сайт/продукт з БД, користувачами, адмінкою</b> → Django. <b>Маленький швидкий JSON-API</b> → FastAPI. <b>Realtime-чат</b> → Django + Channels (урок 46).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сім слабких місць</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 3. Django vs Flask vs FastAPI */
+add('choice', 'Навіщо Django', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Батарейки в комплекті</p>
+    <h2>Django, Flask, FastAPI — у чому різниця</h2>
+    <p class="lead">Усі три приймають HTTP-запит і викликають твою функцію. Різниця — скільки всього вже лежить «у коробці».</p>
+    <p><b>Django</b> — «batteries included»: ORM, міграції, адмінка, авторизація, форми, шаблони, безпека з коробки. Добре для сайтів і продуктів з базою даних і користувачами.</p>
+    <p class="note">FastAPI ми бачили в уроках 32–33 (сервери Smachno і TaskFlow). Django теж уміє API — через Django REST Framework (урок 36).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що є одразу після встановлення</span>
+    <table class="tbl"><thead><tr><th></th><th>Django</th><th>Flask</th><th>FastAPI</th></tr></thead><tbody>
+      <tr><td>Маршрути і view</td><td>✅</td><td>✅</td><td>✅</td></tr>
+      <tr><td>ORM і міграції</td><td>✅ вбудовані</td><td>➕ SQLAlchemy</td><td>➕ SQLAlchemy / SQLModel</td></tr>
+      <tr><td>Адмін-панель</td><td>✅ вбудована</td><td>➕ пакет</td><td>➕ пакет</td></tr>
+      <tr><td>Користувачі, сесії, права</td><td>✅ вбудовані</td><td>➕ пакети</td><td>➕ пишеш сам</td></tr>
+      <tr><td>HTML-шаблони</td><td>✅ DTL*</td><td>✅ Jinja2*</td><td>➕ Jinja2</td></tr>
+      <tr><td>Автодокументація API</td><td>➕ DRF + пакет</td><td>➕ пакет</td><td>✅ /docs</td></tr>
+      <tr><td>Найкраще для</td><td>сайт / продукт з БД</td><td>маленькі сервіси</td><td>JSON-API, async</td></tr>
+    </tbody></table>
+    <p class="note">✅ — є з коробки, ➕ — ставиш окремо.</p>
+    <p class="note">* <b>DTL</b> (Django Template Language) — вбудована мова шаблонів Django: звичайний HTML плюс вставки <code>{{ змінна }}</code>, теги <code>{% for %}</code> / <code>{% if %}</code> і фільтри <code>{{ x|date }}</code>. <b>Jinja2</b> — схожа мова шаблонів, яку використовують Flask і FastAPI. Детально — на екрані «Шаблони».</p>
+  </div>`;
+});
+
+/* Наш проєкт 1. Що будуємо */
+add('project', 'Наш проєкт', (el) => {
+  const F = [
+    ['📝', 'Нотатки', '34–35', 'Модель <code>Note</code>, ORM, адмінка (34) → сторінки, форми, створення/редагування/видалення (35).'],
+    ['📚', 'Записники', '34–35', '<code>Notebook</code> і зв’язок «записник → нотатки» (<code>ForeignKey</code>): самостійне завдання уроку 34, у проєкті — з уроку 35.'],
+    ['🏷️', 'Теги', '35', '<code>Tag</code>: одна нотатка — багато тегів, один тег — багато нотаток (<code>ManyToManyField</code>).'],
+    ['⏰', 'Нагадування', '35', '<code>Reminder</code> прив’язане до нотатки: видалили нотатку — зникли й нагадування.'],
+    ['✅🛒', 'Списки справ і покупок', '35', '<code>TodoList</code>/<code>TodoItem</code>, <code>ShoppingList</code>/<code>ShopItem</code> — список і його пункти.'],
+    ['🔐', 'Вхід і «кожен бачить своє»', '35', '<code>user = ForeignKey(User)</code> у кожному записі, <code>@login_required</code>, реєстрація.'],
+    ['🤝', 'Спільний доступ', '35 → 41', '«Поділитись списком» — <code>shared_with = ManyToManyField(User)</code> (35); групи «Сім’я», «Команда» (41).'],
+    ['🔌', 'JSON API', '36', 'Ті самі нотатки для програм — Django REST Framework.'],
+    ['🛡️', 'Безпека', '41', 'Хешування паролів, JWT, OWASP: що може зламати зловмисник і як закритись.'],
+    ['🏛️', 'Архітектура', '45', 'Логіка виїжджає з view у services/selectors — коли код розрісся і з’явились баги.'],
+    ['💬', 'Чат групи', '46', 'Повідомлення в усіх учасників одразу — WebSocket (ASGI, Channels).'],
+    ['🧪', 'Тести і CI', '35 → 51', 'Тести ростуть разом з проєктом; в уроці 51 GitHub Actions запускає їх сам на кожну зміну.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>Що ми будуємо: застосунок нотаток</h2>
+    <p class="lead">Ми не пишемо «навчальні приклади, які потім викидаємо». Увесь модуль ми будуємо <b>один</b> застосунок — і він росте з уроку в урок.</p>
+    <p>Сьогодні він крихітний: одна модель <code>Note</code>, сторінка зі списком і адмінка. Наприкінці — сайт з користувачами, записниками, тегами, нагадуваннями, спільними списками й групами, JSON API і чатом.</p>
+    <p class="tip green">Чому нотатки? Тема проста — кожен розуміє, що таке нотатка. Тому вся увага йде на <b>Django</b>, а не на предметну область.</p>
+    <p class="note">Паралельно в уроках 37–50 росте другий проєкт — агрегатор новин <code>news_hub</code> на FastAPI (Redis, тести, LLM, Telegram-бот, Docker). Нотатки — Django-гілка курсу. Повна версія нотаток — <a href="https://github.com/NikoriakViktor/notes_chat_app" target="_blank" rel="noopener">Notes Chat App</a>, шлях до неї — книга <a href="${TUT}" target="_blank" rel="noopener">Zero to Hero</a>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Можливості готового застосунку (натисни — коли і як)</span>
+    <div class="cards">${F.map((f, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${f[0]} ${f[1]}</h3><span style="align-self:flex-start" class="pill ${f[2].startsWith('34') ? 'ok' : 'info'}">урок ${f[2]}</span><span class="note fx"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fx', c).innerHTML = c.classList.contains('sel') ? F[+c.dataset.i][3] : '';
+  });
+});
+
+/* Наш проєкт 2. Проблеми → рішення */
+add('problems', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['34', 'Дані треба десь зберігати й редагувати', 'Модель → таблиця, міграції, ORM, адмінка', '<code>models.Model</code>, <code>migrate</code>, <code>Note.objects</code>, <code>admin.site.register</code>', 'нотатки в БД, адмінка'],
+    ['34', 'Користувач має бачити нотатки на сайті', 'URL → view → шаблон (MVT)', '<code>path()</code>, <code>render()</code>, <code>{% for %}</code>', 'сторінка /notes/'],
+    ['34', 'Нотаток стає багато — треба групувати', 'Зв’язки між таблицями', '<code>ForeignKey</code>, <code>ManyToManyField</code>, <code>related_name</code>', 'записники, теги'],
+    ['34', 'Сторінка робить 101 запит до БД', 'Завантажити зв’язане одним запитом', '<code>select_related</code>, <code>prefetch_related</code>, Debug Toolbar', 'швидкий список'],
+    ['35', 'Користувач не має доступу до адмінки', 'Форми на сайті + перевірка даних', '<code>ModelForm</code>, <code>is_valid()</code>, PRG, <code>messages</code>', 'створення/редагування'],
+    ['35', 'Той самий HTML на кожній сторінці', 'Наслідування шаблонів, компоненти', '<code>{% extends %}</code>, crispy, context processor', 'dashboard з sidebar'],
+    ['35', 'Нотатки бачать усі', 'Вхід і власник у кожного запису', '<code>User</code>, <code>@login_required</code>, <code>filter(user=request.user)</code>', 'кожен бачить своє'],
+    ['35', 'Список хочеться показати другу', 'Зв’язок «багато до багатьох» з користувачами', '<code>shared_with = ManyToManyField(User)</code>', 'спільні списки'],
+    ['36', 'Мобільному застосунку й боту потрібен JSON', 'REST API поверх тих самих моделей', 'Django REST Framework', 'API /api/notes/'],
+    ['41', 'Паролі, токени, чужі дані, групи', 'Безпека і доступ групами', 'хешування, JWT, OWASP', 'захищений вхід, групи'],
+    ['45', 'View розрослись, з’явились баги доступу', 'Шари: services і selectors', 'патерни архітектури', 'чистий код'],
+    ['46', 'Повідомлення мають приходити миттєво', 'Постійне з’єднання', 'WebSocket, ASGI, Channels', 'чат групи'],
+    ['51', 'Тести є, але їх забувають запускати', 'Автоматична перевірка кожної зміни', 'GitHub Actions, CI', 'тести самі на кожен push'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як росте проєкт</p>
+    <h2>Кожен урок — нова проблема і її рішення</h2>
+    <p class="lead">Ми не вчимо інструменти «про запас». Спершу проєкт <b>впирається в проблему</b> — потім ми беремо інструмент, який її розв’язує.</p>
+    <p>Так легше запам’ятати, <b>навіщо</b> існує кожна частина Django: не «ось ManyToManyField», а «ось чому нотатці потрібні теги — і як їх зберегти».</p>
+    <div class="stats"><div class="stat"><span class="sl">Проєкт уже вміє</span><span class="big" id="cnt">0</span></div></div>
+    <div id="have" class="note"></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${P.map(() => '<i></i>').join('')}</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:120px"><span class="pill bad">Проблема</span></td><td id="pp" style="font-weight:700"></td></tr>
+      <tr><td><span class="pill ok">Рішення</span></td><td id="ps"></td></tr>
+      <tr><td><span class="pill info">Інструмент</span></td><td id="pt"></td></tr>
+      <tr><td><span class="pill wait">Результат</span></td><td id="pr"></td></tr>
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Назад</button><button class="btn" id="f" type="button">Наступна проблема →</button><button class="btn ghost" id="auto" type="button">Програти все</button></div>
+  </div>`;
+  const show = () => {
+    const p = P[i];
+    $('#wl', el).textContent = `Урок ${p[0]} · проблема ${i + 1} / ${P.length}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#pp', el).textContent = p[1]; $('#ps', el).textContent = p[2]; $('#pt', el).innerHTML = p[3]; $('#pr', el).textContent = p[4];
+    $('#cnt', el).textContent = i + 1;
+    $('#have', el).innerHTML = P.slice(0, i + 1).map(x => `✔ ${esc(x[4])}`).join(' · ');
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === P.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < P.length; i++) { show(); await sleep(1300); if (my !== ctx.run) return; } i = P.length - 1; };
+  show();
+});
+
+/* Наш проєкт 3. Чого навчимось і як */
+add('learn', 'Наш проєкт', (el) => {
+  const L = [
+    ['🗄️ Дані', 'Моделі, міграції, ORM, зв’язки 1:1 / 1:N / M:N, оптимізація запитів.'],
+    ['🌐 Веб', 'Шлях запиту, URL, view, шаблони, форми, статика, Bootstrap.'],
+    ['👤 Користувачі', 'Вхід, реєстрація, сесії, права, «кожен бачить своє».'],
+    ['🔌 API', 'REST, серіалізація, DRF; порівняння з FastAPI.'],
+    ['🛡️ Безпека', 'CSRF, XSS, SQL-ін’єкції, хешування паролів, JWT.'],
+    ['🏛️ Архітектура', 'Застосунки, services/selectors, тести, читабельний код.'],
+    ['⚡ Realtime', 'WebSocket-чат групи; бот і LLM — у паралельному проєкті news_hub.'],
+    ['🚀 Продакшн', 'Налаштування для сервера, <code>check --deploy</code>, CI; Docker — на news_hub (49–50).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що ти винесеш</p>
+    <h2>Чого навчимось — і як саме</h2>
+    <p class="lead">Наприкінці модуля в тебе буде <b>власний робочий застосунок</b> у портфоліо і розуміння, як влаштований типовий бекенд на Python.</p>
+    <span class="wlabel">Як проходить кожен урок</span>
+    <div class="flow">
+      <div class="node"><span class="ic">❓</span><span><span class="nt">Проблема</span><br><span class="nd">чого проєкту бракує</span></span></div>
+      <div class="node"><span class="ic">🧠</span><span><span class="nt">Ідея</span><br><span class="nd">урок і ця презентація</span></span></div>
+      <div class="node"><span class="ic">⌨️</span><span><span class="nt">Код</span><br><span class="nd">README: кожна команда окремо</span></span></div>
+      <div class="node"><span class="ic">✅</span><span><span class="nt">Перевірка</span><br><span class="nd">браузер, адмінка, тести</span></span></div>
+      <div class="node"><span class="ic">📖</span><span><span class="nt">Глибше</span><br><span class="nd">книга «Zero to Hero»</span></span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Вісім навичок за модуль</span>
+    <div class="cards">${L.map(l => `<div class="card"><h3>${l[0]}</h3><span class="note">${l[1]}</span></div>`).join('')}</div>
+  </div>`;
+});
+
+/* 4. Мережа: dev vs prod */
+add('network', 'Шлях запиту', (el, ctx) => {
+  const CH = {
+    dev: [['🌐','Браузер','127.0.0.1:8000/notes/'], ['🔌','TCP :8000','локальний комп’ютер, без DNS'], ['🐍','runserver','dev-сервер Django: один процес'], ['🟢','Django','middleware → urls → view → шаблон'], ['🗄️','db.sqlite3','файл у папці проєкту']],
+    prod: [['🌐','Браузер','https://notes.example.com/notes/'], ['📖','DNS','ім’я → IP-адреса сервера'], ['🔒','Nginx :443','HTTPS, статика (CSS/JS)'], ['🦄','Gunicorn / Uvicorn','кілька Python-процесів (WSGI/ASGI)'], ['🟢','Django','той самий код, що й у dev'], ['🐘','PostgreSQL + Redis','окремі сервери БД і кешу']],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Шлях запиту</p>
+    <h2>Як запит доходить до Python</h2>
+    <p class="lead">Django — не вебсервер. Він не слухає порт 443 і не роздає картинки в інтернет. Його <b>викликає</b> сервер, який стоїть перед ним.</p>
+    <p>У розробці цим сервером є <code>python manage.py runserver</code>. У продакшні — Nginx перед Gunicorn або Uvicorn, а Django відповідає за логіку.</p>
+    <p class="tip"><code>runserver</code> — тільки для розробки: один процес, автоперезапуск при зміні коду, без захисту. На справжній сервер його не ставлять (уроки 49–50).</p>
+    <p class="note">Поглиблено: ${book('02_django_core/request_lifecycle/', 'Життєвий цикл запиту')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери середовище</span>
+    <div class="tabs"><button class="btn ghost env" data-k="dev" type="button">Розробка (наш урок)</button><button class="btn ghost env" data-k="prod" type="button">Продакшн</button></div>
+    <div class="flow" id="fl"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Пустити запит</button></div>
+  </div>`;
+  let k = 'dev';
+  const draw = () => { $$('.env', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#fl', el).innerHTML = CH[k].map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join(''); };
+  $$('.env', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(700); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+  draw();
+});
+
+/* 5. HTTP як текст */
+add('http', 'Шлях запиту', (el) => {
+  const V = {
+    req: [`<span class="warn">GET /notes/ HTTP/1.1</span>
+<span class="dim">Host:</span> 127.0.0.1:8000
+<span class="dim">User-Agent:</span> Mozilla/5.0 …
+<span class="dim">Accept:</span> text/html
+<span class="dim">Cookie:</span> sessionid=k3j9…; csrftoken=Xa1…
+
+<span class="dim">⏎ тіла немає — це GET</span>`, 'Запит — це <b>текст</b>: метод, шлях, заголовки. Django перетворить його на <code>request.method</code>, <code>request.path</code>, <code>request.headers</code>, <code>request.COOKIES</code>.'],
+    obj: [`request.method        <span class="dim"># 'GET'</span>
+request.path          <span class="dim"># '/notes/'</span>
+request.GET           <span class="dim"># &lt;QueryDict: {}&gt;  — параметри ?q=…</span>
+request.headers["Accept"]   <span class="dim"># 'text/html'</span>
+request.COOKIES       <span class="dim"># {'sessionid': 'k3j9…', …}</span>
+request.user          <span class="dim"># admin або AnonymousUser — додав middleware</span>`, 'Твоя view отримує вже готовий об’єкт <code>HttpRequest</code>. Розбирати текст руками не треба.'],
+    resp: [`<span class="ok">HTTP/1.1 200 OK</span>
+<span class="dim">Content-Type:</span> text/html; charset=utf-8
+<span class="dim">X-Frame-Options:</span> DENY
+<span class="dim">Content-Length:</span> 412
+
+&lt;!doctype html&gt;
+&lt;html lang="uk"&gt; … &lt;h1&gt;Нотатки (3)&lt;/h1&gt; …`, 'View повертає <code>HttpResponse</code>, а Django перетворює його на текст відповіді. <code>X-Frame-Options</code> додав middleware безпеки — ти його не писав.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">HTTP — мова вебу</p>
+    <h2>Що насправді приходить у Django</h2>
+    <p class="lead">Браузер і сервер обмінюються простим текстом. Django бере на себе обидва перетворення: <b>текст → <code>HttpRequest</code></b> на вході і <b><code>HttpResponse</code> → текст</b> на виході.</p>
+    <p>HTTP <b>не пам’ятає</b> попередніх запитів. Тому кожен запит несе з собою cookie — так Django впізнає, що це ти (екран про сесії далі).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Три погляди на один запит</span>
+    <div class="tabs"><button class="btn ghost t" data-k="req" type="button">Запит (текст)</button><button class="btn ghost t" data-k="obj" type="button">HttpRequest у view</button><button class="btn ghost t" data-k="resp" type="button">Відповідь</button></div>
+    <pre class="raw" id="r"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][0]; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('req');
+});
+
+/* 6. Структура проєкту */
+add('structure', 'Проєкт і застосунки', (el) => {
+  const F = [
+    ['', 'hello_project/', null],
+    ['├── ', 'manage.py', ['Системний', 'Пульт керування проєктом. Усі команди йдуть через нього: <code>runserver</code>, <code>migrate</code>, <code>startapp</code>, <code>shell</code>, <code>test</code>. Він вказує Django, де лежать налаштування.']],
+    ['├── ', 'db.sqlite3', ['Дані', 'Уся база даних SQLite — один файл. З’являється після <code>migrate</code>. Не комітимо в git.']],
+    ['├── ', 'hello_project/', null],
+    ['│   ├── ', 'settings.py', ['Системний', 'Головна конфігурація: <code>INSTALLED_APPS</code>, <code>MIDDLEWARE</code>, <code>DATABASES</code>, <code>TEMPLATES</code>, <code>DEBUG</code>, <code>SECRET_KEY</code>. Змінив тут — змінив поведінку всього проєкту.']],
+    ['│   ├── ', 'urls.py', ['Логіка', 'Головна таблиця маршрутів (<code>ROOT_URLCONF</code>). Підключає адмінку і маршрути застосунків через <code>include()</code>.']],
+    ['│   ├── ', 'wsgi.py', ['Системний', 'Точка входу для WSGI-серверів (Gunicorn). У розробці не чіпаємо.']],
+    ['│   └── ', 'asgi.py', ['Системний', 'Точка входу для ASGI-серверів (Uvicorn, Daphne) — потрібна для async і WebSocket (чат, урок 46).']],
+    ['└── ', 'hello_app/', null],
+    ['    ├── ', 'models.py', ['Дані', 'Моделі — Python-класи, з яких ORM робить таблиці. У нас — <code>Note</code>.']],
+    ['    ├── ', 'migrations/', ['Дані', 'Історія змін схеми БД: <code>0001_initial</code>, <code>0002_…is_pinned</code>, <code>0003_note_priority</code>. Генерує <code>makemigrations</code>, застосовує <code>migrate</code>. Комітимо в git.']],
+    ['    ├── ', 'views.py', ['Логіка', 'Функції, що отримують <code>request</code> і повертають відповідь: <code>index</code>, <code>about</code>, <code>note_list</code>.']],
+    ['    ├── ', 'urls.py', ['Логіка', 'Маршрути застосунку: <code>""</code>, <code>about/</code>, <code>notes/</code>. <code>app_name = "hello_app"</code> — простір імен.']],
+    ['    ├── ', 'admin.py', ['Дані', 'Реєстрація моделей в адмінці: <code>@admin.register(Note)</code> + налаштування списку.']],
+    ['    ├── ', 'apps.py', ['Системний', 'Конфіг застосунку (<code>HelloAppConfig</code>). Django читає його, коли бачить <code>"hello_app"</code> в <code>INSTALLED_APPS</code>.']],
+    ['    ├── ', 'tests.py', ['Логіка', 'Тести: <code>python manage.py test</code> створює тимчасову БД і перевіряє код (урок 42).']],
+    ['    └── ', 'templates/hello_app/note_list.html', ['Презентація', 'HTML-шаблон. Подвійна папка <code>hello_app/templates/hello_app/</code> — щоб шаблони різних застосунків не конфліктували.']],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Карта файлів</p>
+    <h2>Що де лежить і навіщо</h2>
+    <p class="lead">Після <code>startproject</code> і <code>startapp</code> з’являється з десяток файлів. У кожного — одна роль.</p>
+    <div class="caption" id="cap">Натисни файл ліворуч у дереві праворуч.</div>
+    <p class="note">Поглиблено: ${book('02_django_core/project_structure_full/', 'Структура проєкту')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_project — урок 34</span>
+    <div class="tree">${F.map((f, i) => f[2] ? `<button type="button" data-i="${i}">${esc(f[0] + f[1])}</button>` : `<span class="dirn">${esc(f[0] + f[1])}</span>`).join('')}</div>
+  </div>`;
+  $$('.tree button', el).forEach(b => b.onclick = () => {
+    $$('.tree button', el).forEach(x => x.classList.toggle('sel', x === b));
+    const f = F[+b.dataset.i];
+    $('#cap', el).innerHTML = `<span class="pill info">${f[2][0]}</span> <b>${esc(f[1])}</b> — ${f[2][1]}`;
+  });
+});
+
+/* 7. Проєкт vs застосунок */
+add('apps', 'Проєкт і застосунки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Project і app</p>
+    <h2>Проєкт — це будинок, застосунки — кімнати</h2>
+    <p class="lead"><b>Проєкт</b> (<code>hello_project</code>) — один на сайт: налаштування і головні маршрути. <b>Застосунок</b> (<code>hello_app</code>) — окремий шматок функціональності зі своїми моделями, view і шаблонами.</p>
+    <p>Django «бачить» застосунок тільки після того, як його додали в <code>INSTALLED_APPS</code>. Адмінка, користувачі, сесії — теж застосунки, просто вбудовані.</p>
+    <p class="tip">Забув додати <code>"hello_app"</code> в <code>INSTALLED_APPS</code> → <code>makemigrations</code> «не бачить» моделей, а шаблони не знаходяться.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">settings.py → INSTALLED_APPS</span>
+    ${codeLines([
+      ['INSTALLED_APPS = [', ''],
+      ['    "django.contrib.admin",         # адмінка /admin/', 'dim'],
+      ['    "django.contrib.auth",          # користувачі, групи, права', 'dim'],
+      ['    "django.contrib.contenttypes",  # реєстр моделей для прав', 'dim'],
+      ['    "django.contrib.sessions",      # хто залогінений', 'dim'],
+      ['    "django.contrib.messages",      # повідомлення «Збережено!»', 'dim'],
+      ['    "django.contrib.staticfiles",   # CSS / JS / картинки', 'dim'],
+      ['    "hello_app",                    # ← НАШ застосунок', 'ok'],
+      [']', ''],
+    ])}
+    <span class="wlabel">Куди виросте проєкт (Notes Chat App)</span>
+    <div class="cards">
+      <div class="card"><h3>📝 notes</h3><span class="note">нотатки, блокноти, форми</span></div>
+      <div class="card"><h3>👤 accounts</h3><span class="note">вхід, реєстрація, права</span></div>
+      <div class="card"><h3>💬 chat</h3><span class="note">WebSocket-чат</span></div>
+      <div class="card"><h3>🔌 api</h3><span class="note">JSON-API для інших програм</span></div>
+    </div>
+  </div>`;
+});
+
+/* 8. Команди manage.py */
+add('commands', 'Проєкт і застосунки', (el) => {
+  const C = [
+    ['django-admin startproject hello_project .', 'Створює пакет налаштувань і <code>manage.py</code>. Крапка — «в поточній папці».', 'hello_project/  manage.py'],
+    ['python manage.py startapp hello_app', 'Створює папку застосунку з заготовками файлів. Далі — додати в <code>INSTALLED_APPS</code>.', 'hello_app/models.py views.py admin.py …'],
+    ['python manage.py makemigrations', 'Порівнює <code>models.py</code> з попередніми міграціями і записує <b>план змін</b> у файл. БД не чіпає.', 'Migrations for \'hello_app\':\n  hello_app/migrations/0003_note_priority.py\n    + Add field priority to note'],
+    ['python manage.py migrate', '<b>Виконує</b> план: шле SQL у БД і записує, які міграції вже застосовані (таблиця <code>django_migrations</code>).', 'Applying hello_app.0003_note_priority... OK'],
+    ['python manage.py sqlmigrate hello_app 0001', 'Показує SQL міграції, нічого не виконуючи. Корисно, щоб побачити, що зробить ORM.', 'CREATE TABLE "hello_app_note" (…);'],
+    ['python manage.py createsuperuser', 'Створює користувача з усіма правами для входу в <code>/admin/</code>. Пароль зберігається як хеш.', 'Superuser created successfully.'],
+    ['python manage.py runserver', 'Запускає dev-сервер на <code>127.0.0.1:8000</code>. Перезапускається сам, коли змінюєш код.', 'Starting development server at http://127.0.0.1:8000/\nQuit the server with CTRL-BREAK.'],
+    ['python manage.py shell', 'Python з уже завантаженим Django: пробуємо ORM-запити руками.', '>>> from hello_app.models import Note\n>>> Note.objects.count()\n3'],
+    ['python manage.py test', 'Знаходить тести, створює <b>тимчасову</b> БД, запускає і видаляє її.', 'Ran 4 tests in 0.05s\nOK'],
+    ['python manage.py check --deploy', 'Аудит налаштувань перед деплоєм: DEBUG, SECRET_KEY, HTTPS-заголовки.', 'System check identified some issues: …'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Пульт керування</p>
+    <h2>manage.py: десять команд, які ти використовуватимеш</h2>
+    <p class="lead">Усе, що Django робить «поза запитом», — через команди. Головний цикл розробки:</p>
+    <p class="tip green">змінив <code>models.py</code> → <code>makemigrations</code> → <code>migrate</code> → <code>runserver</code> → перевірив у браузері</p>
+    <p class="note">Поглиблено: ${book('02_django_core/management_commands_full/', 'Команди manage.py')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни команду</span>
+    <div class="tree">${C.map((c, i) => `<button type="button" data-i="${i}">$ ${esc(c[0])}</button>`).join('')}</div>
+    <pre class="log" id="out"><span class="dim">… тут буде вивід</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $$('.tree button', el).forEach(b => b.onclick = () => {
+    $$('.tree button', el).forEach(x => x.classList.toggle('sel', x === b));
+    const c = C[+b.dataset.i];
+    $('#out', el).innerHTML = `<span class="dim">$ ${esc(c[0])}</span>\n<span class="ok">${esc(c[2])}</span>`;
+    $('#cap', el).innerHTML = c[1];
+  });
+});
+
+/* 9. MVT */
+add('mvt', 'MVT', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>MVT: три ролі, кожна у своєму файлі</h2>
+    <p class="lead">Django ділить код за відповідальністю. Дані окремо, рішення окремо, вигляд окремо. Так можна змінити дизайн, не чіпаючи БД, або змінити БД, не чіпаючи HTML.</p>
+    <p><b>Чому не MVC?</b> Ідея та сама, назви інші. «Controller» у Django — це сам фреймворк (URL dispatcher), а те, що в MVC зветься Controller, тут — <b>View</b>. А «View» з MVC тут — <b>Template</b>.</p>
+    <p class="note">Поглиблено: ${book('02_django_core/django_architecture_full/', 'Архітектура Django')}.</p>
+  </div>
+  <div class="widget">
+    <div class="mvt">
+      <div class="card"><span class="letter">M</span><h3>Model</h3><code>models.py</code><span class="note">Які дані є і як вони зберігаються. <b>Note</b>: title, content, is_pinned, priority.</span></div>
+      <div class="card"><span class="letter">V</span><h3>View</h3><code>views.py</code><span class="note">Що робити із запитом: які дані взяти й що показати. <b>note_list</b>.</span></div>
+      <div class="card"><span class="letter">T</span><h3>Template</h3><code>note_list.html</code><span class="note">Як це виглядає: HTML з місцями для даних.</span></div>
+    </div>
+    ${codeLines([
+      ['# hello_app/views.py — View з’єднує M і T', 'dim'],
+      ['def note_list(request):', ''],
+      ['    notes = Note.objects.all()            # M: дані з БД', 'warn'],
+      ['    return render(request,                # T: шаблон + дані → HTML', 'ok'],
+      ['                  "hello_app/note_list.html",', 'ok'],
+      ['                  {"notes": notes})', 'ok'],
+    ])}
+    <p class="note">Правило: view — <b>тонкий</b> диспетчер. Він не пише SQL і не будує HTML рядками.</p>
+  </div>`;
+});
+
+/* 10. Життєвий цикл запиту — покроково */
+add('lifecycle', 'MVT', (el, ctx) => {
+  const ST = [
+    ['Браузер', 'GET /notes/', '', 'Користувач відкрив сторінку. Браузер надсилає HTTP-запит на 127.0.0.1:8000.'],
+    ['Сервер', 'runserver → WSGIHandler', 'request = HttpRequest(environ)', 'Сервер передає Django словник <code>environ</code> (метод, шлях, заголовки). Django будує <code>HttpRequest</code>.'],
+    ['Middleware ↓', 'settings.MIDDLEWARE', 'request.session, request.user', 'Запит проходить шари middleware <b>зверху вниз</b>: з’являються <code>request.session</code> і <code>request.user</code>.'],
+    ['URL dispatcher', 'ROOT_URLCONF = "hello_project.urls"', 'path("notes/", views.note_list)', 'Django бере <code>hello_project/urls.py</code> → <code>include("hello_app.urls")</code> → перший збіг <code>notes/</code>.'],
+    ['View', 'note_list(request)', 'notes = Note.objects.all()', 'Викликається твоя функція. <code>Note.objects.all()</code> — це ще <b>не</b> SQL, а лише «обіцянка» запиту (QuerySet лінивий).'],
+    ['Template', 'render(...)', '{% for note in notes %}', 'Шаблон починає перебирати <code>notes</code> — <b>саме тут</b> ORM виконує SQL.'],
+    ['ORM → БД', 'SELECT … FROM hello_app_note', 'ORDER BY is_pinned DESC, created_at DESC', 'SQLite повертає рядки, ORM робить з них об’єкти <code>Note</code>. Порядок — з <code>Meta.ordering</code>.'],
+    ['Middleware ↑', 'HttpResponse(html)', 'X-Frame-Options, cookies', 'Відповідь іде шарами <b>знизу вгору</b>: додаються заголовки безпеки, зберігається сесія.'],
+    ['Браузер', 'HTTP/1.1 200 OK', 'text/html', 'Браузер отримує HTML і малює список нотаток. Увесь шлях — кілька мілісекунд.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Request lifecycle</p>
+    <h2>Шлях GET /notes/ крок за кроком</h2>
+    <p class="lead">Те саме, що на першому екрані, але тепер з кодом: що саме відбувається на кожному кроці.</p>
+    <div class="steps" id="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти все</button></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="flow" id="fl">${ST.map((s, j) => `<div class="node"><span class="ic">${j + 1}</span><span><span class="nt">${s[0]}</span><br><span class="nd mono">${esc(s[1])}</span></span></div>`).join('')}</div>
+    <pre class="log" id="code"></pre>
+  </div>`;
+  const show = () => {
+    $$('#steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $$('.node', el).forEach((n, j) => { n.classList.toggle('on', j === i); n.classList.toggle('done', j < i); });
+    $('#cap', el).innerHTML = ST[i][3];
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}`;
+    $('#code', el).innerHTML = `<span class="ok">${esc(ST[i][1])}</span>${ST[i][2] ? '\n' + esc(ST[i][2]) : ''}`;
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < ST.length; i++) { show(); await sleep(1400); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 11. URL dispatcher — інтерактив */
+add('urls', 'URL і View', (el) => {
+  const R = [
+    ['admin/', 'include(admin.site.urls)', 'prefix', 'адмінка Django'],
+    ['', 'views.index', 'exact', '«Hello, Django!»'],
+    ['about/', 'views.about', 'exact', '«Це моя перша сторінка на Django!»'],
+    ['notes/', 'views.note_list', 'exact', 'список нотаток'],
+    ['notes/<int:pk>/', 'views.note_detail', 'int', 'одна нотатка (наступні уроки)'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">URL dispatcher</p>
+    <h2>Як Django знаходить потрібну функцію</h2>
+    <p class="lead">Django відкидає домен і перший <code>/</code>, а потім перевіряє <code>urlpatterns</code> <b>зверху вниз</b>. Перший збіг — переможець. Немає збігу — <b>404</b>.</p>
+    <p><code>&lt;int:pk&gt;</code> — конвертер: вирізає число з адреси і передає у view як аргумент <code>pk</code>. Не число — шаблон не збігається.</p>
+    <p class="tip blue">Шлях без кінцевого слеша (<code>/about</code>) Django перенаправить на <code>/about/</code> (301) — так працює <code>APPEND_SLASH</code> у <code>CommonMiddleware</code>.</p>
+    <p class="note">Поглиблено: ${book('tutorials/01_hello_django/urls_and_views/', 'URLs та Views')}, ${book('02_django_core/url_routing_full/', 'URL routing')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Введи шлях і натисни Enter</span>
+    <div class="field"><span class="mono">127.0.0.1:8000/</span><input class="wide" id="u" value="notes/2/" spellcheck="false" autocomplete="off"><button class="btn" id="go" type="button">Знайти</button></div>
+    <div class="controls">${['', 'about/', 'notes/', 'notes/2/', 'notes/abc/', 'about', 'admin/hello_app/note/', 'contacts/'].map(p => `<button class="btn ghost ex" data-p="${esc(p)}" type="button">/${esc(p)}</button>`).join('')}</div>
+    <table class="tbl"><thead><tr><th>#</th><th>Шаблон</th><th>View</th><th></th></tr></thead>
+    <tbody>${R.map((r, i) => `<tr data-i="${i}"><td>${i + 1}</td><td class="mono">"${esc(r[0])}"</td><td class="mono">${esc(r[1])}</td><td class="st"></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const match = (r, p) => {
+    if (r[2] === 'prefix') return p.startsWith(r[0]) ? {} : null;
+    if (r[2] === 'int') { const m = p.match(/^notes\/(\d+)\/$/); return m ? {pk: +m[1]} : null; }
+    return p === r[0] ? {} : null;
+  };
+  const run = () => {
+    let p = $('#u', el).value.trim().replace(/^\/+/, '').split('?')[0];
+    const rows = $$('tbody tr', el);
+    rows.forEach(tr => { tr.classList.remove('sel'); $('.st', tr).innerHTML = ''; });
+    for (let i = 0; i < R.length; i++) {
+      const m = match(R[i], p);
+      if (m) {
+        for (let j = 0; j < i; j++) $('.st', rows[j]).innerHTML = '<span class="pill wait">не те</span>';
+        rows[i].classList.add('sel'); $('.st', rows[i]).innerHTML = '<span class="pill ok pop">збіг!</span>';
+        const args = m.pk !== undefined ? `request, pk=${m.pk}` : 'request';
+        $('#cap', el).innerHTML = `<b>/${esc(p)}</b> → <code>${esc(R[i][1].replace('include(admin.site.urls)', 'admin'))}(${args})</code> — ${R[i][3]}. Далі шаблони не перевіряються.`;
+        return;
+      }
+    }
+    rows.forEach(tr => $('.st', tr).innerHTML = '<span class="pill wait">не те</span>');
+    const slash = !p.endsWith('/') && R.some(r => match(r, p + '/'));
+    $('#cap', el).innerHTML = slash
+      ? `<span class="pill warn">301</span> Збігу для <b>/${esc(p)}</b> немає, але <b>/${esc(p)}/</b> є — <code>APPEND_SLASH</code> перенаправить браузер туди.`
+      : `<span class="pill bad">404 Page not found</span> Жоден шаблон не підійшов для <b>/${esc(p)}</b>. У режимі <code>DEBUG=True</code> Django покаже список усіх маршрутів, які він перевірив.`;
+  };
+  $('#go', el).onclick = run;
+  $('#u', el).onkeydown = e => { if (e.key === 'Enter') run(); };
+  $$('.ex', el).forEach(b => b.onclick = () => { $('#u', el).value = b.dataset.p; run(); });
+  run();
+});
+
+/* 12. View: FBV і CBV */
+add('views', 'URL і View', (el) => {
+  const V = {
+    text: [[['def index(request):', ''], ['    return HttpResponse("Hello, Django!")', 'ok']], 'Найпростіша view: приймає <code>request</code>, повертає <code>HttpResponse</code> з текстом. Так починається урок 34.'],
+    tpl: [[['def note_list(request):', ''], ['    notes = Note.objects.all()', 'warn'], ['    return render(request, "hello_app/note_list.html",', 'ok'], ['                  {"notes": notes})', 'ok']], '<code>render()</code> = знайти шаблон + підставити дані + загорнути в <code>HttpResponse</code>. Так виглядає <code>/notes/</code>.'],
+    one: [[['from django.shortcuts import get_object_or_404', 'dim'], ['', ''], ['def note_detail(request, pk):', ''], ['    note = get_object_or_404(Note, pk=pk)   # немає → 404', 'warn'], ['    return render(request, "hello_app/note_detail.html",', 'ok'], ['                  {"note": note})', 'ok']], '<code>pk</code> прийшов з URL (<code>&lt;int:pk&gt;</code>). Нотатки немає — користувач побачить 404, а не помилку 500.'],
+    cbv: [[['from django.views.generic import ListView', 'dim'], ['', ''], ['class NoteListView(ListView):', ''], ['    model = Note', 'warn'], ['    template_name = "hello_app/note_list.html"', 'ok'], ['    context_object_name = "notes"', 'ok'], ['', ''], ['# urls.py: path("notes/", NoteListView.as_view())', 'dim']], '<b>Class-Based View</b> робить те саме, що <code>note_list</code>, але логіку «взяти список і показати» Django вже написав. Ти лише налаштовуєш.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">View</p>
+    <h2>View: запит заходить — відповідь виходить</h2>
+    <p class="lead">View — будь-яка функція (або клас), яка приймає <code>request</code> і <b>завжди</b> повертає <code>HttpResponse</code>. Що всередині — вирішуєш ти.</p>
+    <p><b>FBV</b> (функції) — прості і явні, з них починаємо. <b>CBV</b> (класи, <code>ListView</code>, <code>CreateView</code>) — менше коду для типового CRUD, з’являються в уроці 35.</p>
+    <p class="tip">Забув <code>return</code> → <code>ValueError: The view … didn't return an HttpResponse object</code>.</p>
+    <p class="note">Поглиблено: ${book('02_django_core/views_full/', 'Views')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${[['text', 'Текст'], ['tpl', 'Шаблон'], ['one', 'Один об’єкт'], ['cbv', 'Class-Based']].map(t => `<button class="btn ghost t" data-k="${t[0]}" type="button">${t[1]}</button>`).join('')}</div>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(V[k][0]); $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('text');
+});
+
+/* 13. Модель → таблиця */
+add('model', 'Модель і ORM', (el) => {
+  const PY = [
+    ['class Note(models.Model):', '', -1],
+    ['    title = models.CharField("Заголовок", max_length=200)', '', 1],
+    ['    content = models.TextField("Текст", blank=True)', '', 2],
+    ['    is_pinned = models.BooleanField("Закріплена", default=False)', '', 3],
+    ['    priority = models.PositiveSmallIntegerField(', '', 4],
+    ['        "Пріоритет", choices=PRIORITY_CHOICES, default=2)', '', 4],
+    ['    created_at = models.DateTimeField("Створено", auto_now_add=True)', '', 5],
+  ];
+  const SQL = [
+    'CREATE TABLE "hello_app_note" (',
+    '  "id"         integer NOT NULL PRIMARY KEY AUTOINCREMENT,',
+    '  "title"      varchar(200) NOT NULL,',
+    '  "content"    text NOT NULL,',
+    '  "is_pinned"  bool NOT NULL,',
+    '  "priority"   smallint unsigned NOT NULL CHECK ("priority" >= 0),',
+    '  "created_at" datetime NOT NULL',
+    ');',
+  ];
+  const WHY = {
+    '-1': '<b>Клас = таблиця.</b> Ім’я таблиці — <code>&lt;застосунок&gt;_&lt;модель&gt;</code>: <code>hello_app_note</code>. Поле <code>id</code> Django додає сам.',
+    1: '<code>CharField</code> → <code>varchar(200)</code>. <code>max_length</code> обов’язковий. Перший аргумент — підпис поля в адмінці.',
+    2: '<code>TextField</code> → <code>text</code>. <code>blank=True</code> — поле можна лишити порожнім у <b>формі</b> (це валідація, не БД).',
+    3: '<code>BooleanField</code> → <code>bool</code>. <code>default=False</code> — потрібен, щоб заповнити вже наявні рядки, коли поле додали пізніше.',
+    4: '<code>choices</code> — список варіантів: у БД лежить число (1–4), в адмінці видно «Високий», «Терміновий».',
+    5: '<code>auto_now_add=True</code> — Django сам запише час створення. Руками не заповнюємо.',
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Model</p>
+    <h2>Python-клас, з якого виходить таблиця</h2>
+    <p class="lead">Ти описуєш дані Python-класом. Django сам згенерує SQL для таблиці і дасть API для читання й запису. SQL руками писати не треба.</p>
+    <div class="caption" id="cap">Натисни рядок моделі — побачиш, у що він перетвориться.</div>
+    <p class="note">Поглиблено: ${book('tutorials/02_first_model/models_and_migrations/', 'Моделі і міграції')}, ${book('03_database_and_orm/django_models/', 'Django models')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/models.py</span>
+    ${codeLines(PY.map(l => [l[0], l[1]]), 'py')}
+    <span class="wlabel">python manage.py sqlmigrate hello_app … (SQLite)</span>
+    ${codeLines(SQL.map(l => [l, '']), 'sql')}
+  </div>`;
+  $$('#py .ln', el).forEach(ln => ln.onclick = () => {
+    const f = PY[+ln.dataset.i][2];
+    $$('#py .ln', el).forEach((x, j) => x.classList.toggle('pick', PY[j][2] === f));
+    $$('#sql .ln', el).forEach((x, j) => x.classList.toggle('pick', f === -1 ? (j === 0 || j === 1) : j === f + 1));
+    $('#cap', el).innerHTML = WHY[f];
+  });
+});
+
+/* 14. Міграції */
+add('migrations', 'Модель і ORM', (el) => {
+  const M = [
+    ['0001_initial', 'Create model Note', 'CREATE TABLE "hello_app_note" (id, title, content, created_at)'],
+    ['0002_alter_note_options_note_is_pinned', 'Add field is_pinned; Change Meta options', 'ALTER TABLE … ADD COLUMN "is_pinned" bool DEFAULT 0  (ordering змінюється лише в Python)'],
+    ['0003_note_priority', 'Add field priority to note', 'ALTER TABLE … ADD COLUMN "priority" smallint DEFAULT 2'],
+  ];
+  let applied = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Migrations</p>
+    <h2>Міграції — git для схеми бази даних</h2>
+    <p class="lead">Модель змінюється з уроку в урок: спершу <code>Note</code>, потім <code>is_pinned</code>, потім <code>priority</code>. Кожна зміна — окремий файл-міграція.</p>
+    <p><code>makemigrations</code> <b>пише план</b> (файл у <code>migrations/</code>). <code>migrate</code> <b>виконує план</b> у БД і запам’ятовує це в таблиці <code>django_migrations</code>. Тому та сама міграція двічі не застосується.</p>
+    <p class="tip">Змінив модель і забув <code>migrate</code> → <code>OperationalError: no such column: hello_app_note.priority</code>.</p>
+    <p class="note">Поглиблено: ${book('03_database_and_orm/django_migrations_full/', 'Міграції детально')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/migrations/</span>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Що змінює</th><th>Стан</th></tr></thead>
+    <tbody>${M.map((m, i) => `<tr data-i="${i}"><td class="mono">${m[0]}.py</td><td>${m[1]}</td><td class="st"></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn" id="mig" type="button">python manage.py migrate</button><button class="btn ghost" id="reset" type="button">Нова порожня БД</button></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const draw = (msg) => {
+    $$('tbody tr', el).forEach((tr, i) => $('.st', tr).innerHTML = i < applied ? '<span class="pill ok">[X] застосована</span>' : '<span class="pill wait">[ ] ще ні</span>');
+    $('#out', el).innerHTML = msg;
+  };
+  $('#mig', el).onclick = () => {
+    if (applied === M.length) { draw('<span class="dim">$ python manage.py migrate</span>\nOperations to perform:\n  Apply all migrations: admin, auth, contenttypes, hello_app, sessions\nRunning migrations:\n  <span class="ok">No migrations to apply.</span>'); return; }
+    const lines = M.slice(applied).map(m => `  Applying hello_app.${m[0]}... <span class="ok">OK</span>\n  <span class="dim">-- ${esc(m[2])}</span>`).join('\n');
+    applied = M.length;
+    draw(`<span class="dim">$ python manage.py migrate</span>\nRunning migrations:\n${lines}`);
+  };
+  $('#reset', el).onclick = () => { applied = 0; draw('<span class="dim"># db.sqlite3 видалено — жодна міграція ще не застосована</span>'); };
+  applied = 1; draw('<span class="dim"># у БД застосована лише 0001 — натисни migrate</span>');
+});
+
+/* 15. ORM → SQL */
+add('orm', 'Модель і ORM', (el) => {
+  const Q = [
+    ['Note.objects.all()', 'SELECT "id", "title", … FROM "hello_app_note"\nORDER BY "is_pinned" DESC, "created_at" DESC', () => NOTES.map(n => n.title), 'Усі рядки. Порядок — з <code>Meta.ordering</code>.'],
+    ['Note.objects.filter(is_pinned=True)', 'SELECT … FROM "hello_app_note"\nWHERE "is_pinned"\nORDER BY …', () => NOTES.filter(n => n.is_pinned).map(n => n.title), '<code>filter</code> = <code>WHERE</code>. Повертає QuerySet — навіть якщо збіг один або жодного.'],
+    ['Note.objects.filter(priority__gte=3)', 'SELECT … FROM "hello_app_note"\nWHERE "priority" >= 3\nORDER BY …', () => NOTES.filter(n => n.priority >= 3).map(n => n.title), 'Подвійне підкреслення — <b>lookup</b>: <code>__gte</code> (≥), <code>__lt</code>, <code>__icontains</code>, <code>__in</code>…'],
+    ['Note.objects.get(pk=2)', 'SELECT … FROM "hello_app_note"\nWHERE "id" = 2\nLIMIT 21', () => [NOTES[1].title], '<code>get</code> повертає <b>один об’єкт</b>. Немає — <code>DoesNotExist</code>, кілька — <code>MultipleObjectsReturned</code> (тому <code>LIMIT 21</code>).'],
+    ['Note.objects.count()', 'SELECT COUNT(*) AS "__count"\nFROM "hello_app_note"', () => [String(NOTES.length)], 'Рахує в БД, а не тягне всі рядки в Python.'],
+    ['Note.objects.create(title="Нова")', 'INSERT INTO "hello_app_note"\n("title", "content", "is_pinned", "priority", "created_at")\nVALUES (\'Нова\', \'\', 0, 2, \'2026-…\')', () => ['<Note: Нова>'], 'Значення за замовчуванням (<code>default</code>, <code>auto_now_add</code>) Django підставить сам.'],
+    ['Note.objects.filter(pk=1).update(is_pinned=False)', 'UPDATE "hello_app_note"\nSET "is_pinned" = 0\nWHERE "id" = 1', () => ['1  ← скільки рядків змінено'], 'Один SQL-запит на всі збіги, без завантаження об’єктів у Python.'],
+    ['Note.objects.filter(pk=3).delete()', 'DELETE FROM "hello_app_note"\nWHERE "id" IN (3)', () => ["(1, {'hello_app.Note': 1})"], 'Повертає, скільки об’єктів видалено (з урахуванням зв’язаних).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">ORM</p>
+    <h2>SQL мовою Python</h2>
+    <p class="lead"><b>ORM</b> (Object-Relational Mapping) перекладає виклики методів у SQL, а рядки таблиці — в Python-об’єкти. <code>Note.objects</code> — «менеджер»: вхід до таблиці.</p>
+    <p class="tip blue"><b>QuerySet лінивий.</b> <code>qs = Note.objects.filter(...)</code> ще нічого не питає в БД. SQL виконується, коли дані потрібні: <code>for</code>, <code>list()</code>, <code>qs[0]</code>, <code>len()</code>, шаблон. Подивитися SQL: <code>print(qs.query)</code>.</p>
+    <p class="note">Поглиблено: ${book('03_database_and_orm/django_orm_full/', 'Django ORM')}, ${book('03_database_and_orm/orm_mermaid_full/', 'ORM у схемах')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни запит — побачиш SQL і результат</span>
+    <div class="tree">${Q.map((q, i) => `<button type="button" data-i="${i}">&gt;&gt;&gt; ${esc(q[0])}</button>`).join('')}</div>
+    <pre class="log" id="sql"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    $$('.tree button', el).forEach((x, j) => x.classList.toggle('sel', j === i));
+    const q = Q[i];
+    $('#sql', el).innerHTML = `<span class="dim">-- SQL (спрощено, SQLite)</span>\n<span class="warn">${esc(q[1])}</span>\n\n<span class="dim"># результат</span>\n<span class="ok">${esc(q[2]().join('\n'))}</span>`;
+    $('#cap', el).innerHTML = q[3];
+  };
+  $$('.tree button', el).forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(0);
+});
+
+/* ORM: три види зв'язків */
+add('relations', 'Модель і ORM', (el) => {
+  const R = {
+    fk: {
+      tab: '1 : N · ForeignKey',
+      lead: 'Один записник — багато нотаток. Кожна нотатка — максимум в одному записнику.',
+      py: [['class Notebook(models.Model):', ''], ['    title = models.CharField(max_length=100)', ''], ['', ''], ['class Note(models.Model):', ''], ['    notebook = models.ForeignKey(', 'warn'], ['        Notebook, on_delete=models.SET_NULL,', 'warn'], ['        null=True, blank=True, related_name="notes")', 'warn']],
+      sql: `<span class="dim">-- у таблиці «багато» з’являється колонка-посилання</span>
+hello_app_notebook:  id | title
+hello_app_note:      id | title | <span class="warn">notebook_id</span> → notebook.id`,
+      orm: `<span class="dim"># вперед: нотатка → її записник</span>
+note.notebook.title               <span class="ok">'Робота'</span>
+<span class="dim"># назад: записник → його нотатки (related_name="notes")</span>
+notebook.notes.all()              <span class="ok">&lt;QuerySet [&lt;Note: План&gt;, …]&gt;</span>
+<span class="dim"># фільтр через зв’язок — подвійне підкреслення = JOIN</span>
+Note.objects.filter(notebook__title="Робота")`,
+      cap: 'Колонка <code>notebook_id</code> — той самий <b>зовнішній ключ</b>, що в SQL з уроку 30. Django назвав поле <code>notebook</code>, а колонку — <code>notebook_id</code>.',
+    },
+    m2m: {
+      tab: 'M : N · ManyToManyField',
+      lead: 'Одна нотатка — багато тегів. Один тег — на багатьох нотатках.',
+      py: [['class Tag(models.Model):', ''], ['    name = models.CharField(max_length=50)', ''], ['', ''], ['class Note(models.Model):', ''], ['    tags = models.ManyToManyField(', 'warn'], ['        Tag, blank=True, related_name="notes")', 'warn']],
+      sql: `<span class="dim">-- колонки в Note немає: Django створює ПРОМІЖНУ таблицю</span>
+hello_app_note:       id | title
+hello_app_tag:        id | name
+<span class="warn">hello_app_note_tags:  id | note_id | tag_id</span>`,
+      orm: `note.tags.add(python, django)      <span class="dim"># INSERT у note_tags</span>
+note.tags.remove(django)
+note.tags.all()                    <span class="ok">&lt;QuerySet [&lt;Tag: python&gt;]&gt;</span>
+tag.notes.all()                    <span class="dim"># назад: усі нотатки з тегом</span>
+Note.objects.filter(tags__name="python")`,
+      cap: 'У SQL «багато до багатьох» завжди робиться третьою таблицею з двома зовнішніми ключами. Django створює і веде її сам — ти працюєш з <code>.add()</code>, <code>.remove()</code>, <code>.all()</code>.',
+    },
+    o2o: {
+      tab: '1 : 1 · OneToOneField',
+      lead: 'Один користувач — рівно один профіль. Додаткові дані, яких немає у вбудованій моделі User.',
+      py: [['from django.contrib.auth.models import User', 'dim'], ['', ''], ['class UserProfile(models.Model):', ''], ['    user = models.OneToOneField(', 'warn'], ['        User, on_delete=models.CASCADE,', 'warn'], ['        related_name="profile")', 'warn'], ['    display_name = models.CharField(max_length=100)', ''], ['    timezone = models.CharField(max_length=50)', '']],
+      sql: `<span class="dim">-- як ForeignKey, але з UNIQUE: другого профілю не буде</span>
+auth_user:              id | username | password (хеш)
+hello_app_userprofile:  id | <span class="warn">user_id UNIQUE</span> → auth_user.id | display_name`,
+      orm: `request.user.profile.display_name   <span class="ok">'Віктор'</span>
+profile.user.username              <span class="ok">'viktor'</span>`,
+      cap: '<code>User</code> — вбудована модель Django (<code>django.contrib.auth</code>): логін, хеш пароля, email. Свої поля додаємо не в неї, а в профіль 1:1.',
+    },
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Зв’язки між моделями</p>
+    <h2>Три види зв’язків — три поля Django</h2>
+    <p class="lead">Поки в нас одна таблиця. Але щойно з’являються записники, теги й користувачі — таблиці треба <b>зв’язати</b>. Це ті самі ключі, що в SQL з уроку 30, лише описані Python-полем.</p>
+    <p id="rl"></p>
+    <p class="tip blue"><code>related_name</code> — ім’я «зворотного» шляху: з <code>Notebook</code> до його нотаток — <code>notebook.notes</code>. Без нього Django назве його <code>note_set</code>.</p>
+    <p class="note">Поглиблено: ${book('03_database_and_orm/django_orm_full/', 'Django ORM')}, ${book('03_database_and_orm/orm_mermaid_full/', 'ORM у схемах')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(R).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v.tab}</button>`).join('')}</div>
+    <span class="wlabel">hello_app/models.py</span>
+    <div id="py"></div>
+    <span class="wlabel">Що в базі даних</span>
+    <pre class="log" id="sql"></pre>
+    <span class="wlabel">Як цим користуватись (ORM)</span>
+    <pre class="log" id="orm"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    const r = R[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#rl', el).innerHTML = `<b>${r.tab.split(' · ')[0]}.</b> ${r.lead}`;
+    $('#py', el).innerHTML = codeLines(r.py);
+    $('#sql', el).innerHTML = r.sql; $('#orm', el).innerHTML = r.orm; $('#cap', el).innerHTML = r.cap;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('fk');
+});
+
+/* ORM: карта даних усього проєкту */
+add('datamap', 'Модель і ORM', (el) => {
+  const M = {
+    User: ['👤', 'вбудована: django.contrib.auth', ['username', 'email', 'password (хеш)'], [['profile', 'UserProfile', '1:1'], ['notes · notebooks · tags', 'Note · Notebook · Tag', '1:N'], ['todo_lists · shopping_lists', 'TodoList · ShoppingList', '1:N'], ['shared_todo_lists', 'TodoList.shared_with', 'M:N']], 'Note.objects.filter(user=request.user)', 'Власник кожного запису. Звідси правило «кожен бачить лише своє». В уроці 41 додадуться групи — спільний доступ для кількох людей.', '35 (вхід) · 41 (безпека, групи)'],
+    UserProfile: ['🪪', 'профіль користувача', ['display_name', 'avatar_url', 'timezone', 'bio'], [['user', 'User', '1:1 · CASCADE']], 'request.user.profile.timezone', 'Свої поля користувача — в окремій таблиці 1:1, вбудовану User не чіпаємо.', '35'],
+    Notebook: ['📚', 'записник', ['title', 'description', 'color', 'is_default'], [['user', 'User', 'N:1 · CASCADE'], ['notes', 'Note', '1:N']], 'notebook.notes.count()', 'Видалили користувача — його записники видаляються (CASCADE).', '34 (самостійно) · 35'],
+    Note: ['📝', 'нотатка — центр проєкту', ['title', 'content', 'priority', 'is_pinned', 'is_archived', 'created_at'], [['user', 'User', 'N:1 · CASCADE'], ['notebook', 'Notebook', 'N:1 · SET_NULL'], ['tags', 'Tag', 'M:N'], ['reminders', 'Reminder', '1:N']], 'Note.objects.filter(user=u).select_related("notebook").prefetch_related("tags")', 'Видалили записник — нотатки лишаються, просто без записника (SET_NULL).', '34 · 35'],
+    Tag: ['🏷️', 'тег', ['name', 'color'], [['user', 'User', 'N:1 · CASCADE'], ['notes', 'Note', 'M:N']], 'Note.objects.filter(tags__name="python")', 'Зв’язок M:N живе в проміжній таблиці note_tags.', '35'],
+    Reminder: ['⏰', 'нагадування до нотатки', ['remind_at', 'message', 'is_sent', 'repeat_pattern'], [['note', 'Note', 'N:1 · CASCADE']], 'Reminder.objects.filter(is_sent=False, remind_at__lte=now)', 'Видалили нотатку — її нагадування зникають теж (CASCADE).', '35'],
+    TodoList: ['✅', 'список справ', ['title', 'description', 'is_completed'], [['user', 'User', 'N:1 · CASCADE'], ['items', 'TodoItem', '1:N'], ['shared_with', 'User', 'M:N']], 'TodoList.objects.filter(Q(user=u) | Q(shared_with=u)).distinct()', 'Два зв’язки з User одночасно: власник (FK) і ті, з ким поділились (M:N).', '35'],
+    TodoItem: ['☑️', 'пункт списку справ', ['text', 'is_done', 'order_position', 'due_date'], [['todo_list', 'TodoList', 'N:1 · CASCADE']], 'todo.items.filter(is_done=False)', 'Пункт без списку не має сенсу — CASCADE.', '35'],
+    ShoppingList: ['🛒', 'список покупок', ['title', 'store_name'], [['user', 'User', 'N:1 · CASCADE'], ['items', 'ShopItem', '1:N'], ['shared_with', 'User', 'M:N']], 'shopping.shared_with.add(friend)', 'Та сама схема, що TodoList: власник + спільний доступ.', '35'],
+    ShopItem: ['🧾', 'товар у списку', ['name', 'quantity', 'unit', 'is_purchased', 'estimated_price'], [['shopping_list', 'ShoppingList', 'N:1 · CASCADE']], 'shopping.items.aggregate(Sum("estimated_price"))', '<code>DecimalField</code> для грошей — не float.', '35'],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Карта даних проєкту</p>
+    <h2>Куди ростуть наші моделі</h2>
+    <p class="lead">Сьогодні в <code>hello_project</code> одна модель — <code>Note</code>. У проєкті уроку 35 (<code>crispy_notes_project</code>) їх уже дев’ять разом з User. Ось уся карта наперед — натисни модель.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Моделі (зелена — є вже в уроці 34)</span>
+      <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px" id="ml">${Object.entries(M).map(([k, m]) => `<button type="button" class="card pickable" data-k="${k}" style="padding:10px;${k === 'Note' ? 'border-color:var(--ok)' : ''}"><b>${m[0]} ${k}</b><span class="note" style="font-size:13px">${m[1]}</span></button>`).join('')}</div>
+      <p class="note"><b>on_delete</b> — що робити з рядками, які посилаються на видалений: <code>CASCADE</code> — видалити їх теж, <code>SET_NULL</code> — лишити з порожнім посиланням, <code>PROTECT</code> — заборонити видалення.</p>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div id="fl"></div>
+      <table class="tbl"><thead><tr><th>Поле / зворотний шлях</th><th>До моделі</th><th>Зв’язок</th></tr></thead><tbody id="rels"></tbody></table>
+      <span class="wlabel">Типовий ORM-запит</span>
+      <pre class="log" id="q"></pre>
+      <div class="caption" id="cap"></div>
+    </div>
+  </div>`;
+  const show = k => {
+    const m = M[k];
+    $$('#ml .card', el).forEach(c => c.classList.toggle('sel', c.dataset.k === k));
+    $('#wl', el).textContent = `${k} · урок ${m[6]}`;
+    $('#fl', el).innerHTML = m[2].map(f => `<span class="pill wait" style="margin:0 6px 6px 0;display:inline-block">${esc(f)}</span>`).join('');
+    $('#rels', el).innerHTML = m[3].map(r => `<tr class="click" data-k="${r[1].split(/[ .]/)[0]}"><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td><span class="pill ${r[2].startsWith('M') ? 'warn' : r[2].startsWith('1:1') ? 'info' : 'ok'}">${esc(r[2])}</span></td></tr>`).join('');
+    $$('#rels tr.click', el).forEach(tr => tr.onclick = () => { if (M[tr.dataset.k]) show(tr.dataset.k); });
+    $('#q', el).textContent = m[4];
+    $('#cap', el).innerHTML = m[5];
+  };
+  $$('#ml .card', el).forEach(c => c.onclick = () => show(c.dataset.k));
+  show('Note');
+});
+
+/* 16. N+1 */
+add('nplus1', 'Модель і ORM', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Найчастіша пастка ORM</p>
+    <h2>N+1 запит: коли ORM тихо гальмує</h2>
+    <p class="lead">Практика уроку — блокноти: <code>Note.notebook = ForeignKey(Notebook)</code>. Виводимо назву блокнота біля кожної нотатки:</p>
+    <pre class="log">for note in Note.objects.all():          <span class="dim"># 1 запит</span>
+    print(note.notebook.name)            <span class="dim"># +1 запит НА КОЖНУ нотатку</span></pre>
+    <p>Звернення до <code>note.notebook</code> — це окремий <code>SELECT</code>. 100 нотаток = 101 запит. Локально непомітно, на сервері — секунди.</p>
+    <pre class="log">Note.objects.select_related("notebook")   <span class="ok"># 1 запит з JOIN</span></pre>
+    <p class="note">Побачити кількість запитів наживо — Django Debug Toolbar (бонус у README проєкту). Поглиблено: ${book('03_database_and_orm/query_optimization/', 'Оптимізація запитів')}.</p>
+  </div>
+  <div class="widget">
+    <div class="range"><span>Нотаток на сторінці</span><input type="range" id="n" min="1" max="200" value="30"><b id="nv">30</b></div>
+    <span class="wlabel">.all() — без оптимізації</span>
+    <div class="stats"><div class="stat"><span class="sl">SQL-запитів</span><span class="big" id="q1"></span></div></div>
+    <div class="queries" id="v1"></div>
+    <span class="wlabel">.select_related("notebook")</span>
+    <div class="stats"><div class="stat"><span class="sl">SQL-запитів</span><span class="big">1</span></div></div>
+    <div class="queries"><i class="one"></i></div>
+  </div>`;
+  const draw = () => { const n = +$('#n', el).value; $('#nv', el).textContent = n; $('#q1', el).textContent = n + 1; $('#v1', el).innerHTML = '<i class="one"></i>' + '<i></i>'.repeat(n); };
+  $('#n', el).oninput = draw; draw();
+});
+
+/* 17. Шаблони + автоекранування */
+add('templates', 'Шаблони', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Template</p>
+    <h2>Шаблон: HTML з місцями для даних</h2>
+    <p class="lead">Шаблони Django пишуться мовою <b>DTL</b> (Django Template Language): це звичайний HTML, у який вставлено спеціальні мітки. View передає словник <b>context</b>, а DTL підставляє дані на місце міток. Три види міток:</p>
+    <p><code>{{ note.title }}</code> — вивести значення · <code>{% for %}</code>, <code>{% if %}</code>, <code>{% url %}</code> — логіка · <code>{{ x|default:"…" }}</code> — фільтр.</p>
+    <p class="tip"><b>Автоекранування.</b> Django замінює <code>&lt;</code> на <code>&amp;lt;</code> у кожному <code>{{ }}</code>. Спробуй ввести <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> у заголовок — на сторінці це буде просто текст, а не код (захист від XSS).</p>
+    <p class="note">Base-шаблон, Bootstrap і форми — урок 35. Поглиблено: ${book('tutorials/01_hello_django/templates/', 'Шаблони')}, ${book('05_frontend_and_templates/django_templates_full/', 'Django templates')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">note_list.html</span>
+    <pre class="log">&lt;h1&gt;Нотатки ({{ notes|length }})&lt;/h1&gt;
+&lt;ul&gt;
+  {% for note in notes %}
+    &lt;li&gt;&lt;strong&gt;{{ note.title }}&lt;/strong&gt; — {{ note.content|default:"без тексту" }}&lt;/li&gt;
+  {% empty %}
+    &lt;li&gt;Нотаток ще немає.&lt;/li&gt;
+  {% endfor %}
+&lt;/ul&gt;</pre>
+    <div class="field"><span>Нова нотатка:</span><input class="wide" id="t" value="&lt;b&gt;Жирний?&lt;/b&gt;" spellcheck="false"><button class="btn" id="addn" type="button">Додати</button><button class="btn ghost" id="clr" type="button">Очистити</button></div>
+    <span class="wlabel">Що отримає браузер (HTML)</span>
+    <pre class="raw" id="html"></pre>
+    <span class="wlabel">Що побачить користувач</span>
+    <div class="preview" id="pv"></div>
+  </div>`;
+  let list = NOTES.map(n => ({title: n.title, content: n.content}));
+  const draw = () => {
+    const items = list.length ? list.map(n => `  &lt;li&gt;&lt;strong&gt;${esc(esc(n.title))}&lt;/strong&gt; — ${esc(esc(n.content || 'без тексту'))}&lt;/li&gt;`).join('\n') : '  &lt;li&gt;Нотаток ще немає.&lt;/li&gt;';
+    $('#html', el).innerHTML = `&lt;h1&gt;Нотатки (${list.length})&lt;/h1&gt;\n&lt;ul&gt;\n${items}\n&lt;/ul&gt;`;
+    $('#pv', el).innerHTML = `<h4>Нотатки (${list.length})</h4><ul>${list.length ? list.map(n => `<li><strong>${esc(n.title)}</strong> — ${esc(n.content || 'без тексту')}</li>`).join('') : '<li>Нотаток ще немає.</li>'}</ul>`;
+  };
+  $('#addn', el).onclick = () => { const v = $('#t', el).value.trim(); if (v) { list.push({title: v, content: ''}); draw(); } };
+  $('#clr', el).onclick = () => { list = []; draw(); };
+  draw();
+});
+
+/* 18. Middleware — цибулина */
+add('middleware', 'Middleware, сесії, адмінка', (el, ctx) => {
+  const MW = [
+    ['SecurityMiddleware', 'HTTPS-редиректи, заголовки безпеки'],
+    ['SessionMiddleware', 'читає cookie sessionid → request.session'],
+    ['CommonMiddleware', 'APPEND_SLASH: /about → /about/'],
+    ['CsrfViewMiddleware', 'POST без CSRF-токена → 403'],
+    ['AuthenticationMiddleware', 'request.user з сесії'],
+    ['MessageMiddleware', 'повідомлення «Збережено!»'],
+    ['XFrameOptionsMiddleware', 'забороняє показ сайту в чужому iframe'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Middleware</p>
+    <h2>Цибулина навколо кожної view</h2>
+    <p class="lead">Middleware — шари, через які проходить <b>кожен</b> запит: униз — до view, і назад угору — з відповіддю. Вони роблять спільну роботу, щоб ти не повторював її в кожній view.</p>
+    <p>Порядок у <code>settings.MIDDLEWARE</code> важливий: <code>AuthenticationMiddleware</code> бере користувача з сесії — отже, стоїть <b>після</b> <code>SessionMiddleware</code>.</p>
+    <p class="note">Свій middleware — клас з <code>__call__(self, request)</code>: наприклад, логувати час кожного запиту. Поглиблено: ${book('02_django_core/request_lifecycle/', 'Життєвий цикл запиту')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">settings.MIDDLEWARE (за замовчуванням)</span>
+    <div class="onion" id="on">${MW.map(m => `<div class="layer"><span>${m[0]}</span><span class="note">${m[1]}</span></div>`).join('')}<div class="layer core">⚙️ view: note_list(request)</div></div>
+    <div class="caption" id="cap">Натисни — і подивись, як запит іде вниз, а відповідь — угору.</div>
+    <div class="controls"><button class="btn" id="go" type="button">Пустити запит</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, L = $$('.layer:not(.core)', el), core = $('.core', el);
+    L.forEach(l => l.classList.remove('in', 'out'));
+    for (let i = 0; i < L.length; i++) { L[i].classList.add('in'); $('#cap', el).innerHTML = `↓ запит: <b>${MW[i][0]}</b> — ${MW[i][1]}`; await sleep(550); if (my !== ctx.run) return; }
+    $('#cap', el).innerHTML = '⚙️ view отримала готовий <code>request</code> з <code>session</code> і <code>user</code> і повернула <code>HttpResponse</code>.';
+    core.classList.add('pop'); await sleep(1000); if (my !== ctx.run) return;
+    for (let i = L.length - 1; i >= 0; i--) { L[i].classList.replace('in', 'out'); $('#cap', el).innerHTML = `↑ відповідь: <b>${MW[i][0]}</b>`; await sleep(450); if (my !== ctx.run) return; }
+    $('#cap', el).innerHTML = '<span class="pill ok">200 OK</span> відповідь пройшла всі шари у <b>зворотному</b> порядку і пішла в браузер.';
+  };
+});
+
+/* 19. Сесії і користувачі */
+add('sessions', 'Middleware, сесії, адмінка', (el) => {
+  const ST = [
+    ['POST /admin/login/', 'username=admin&password=••••', 'Django перевіряє пароль: рахує хеш і порівнює з <code>auth_user.password</code>. Сам пароль ніде не зберігається.'],
+    ['← 302 Set-Cookie', 'sessionid=k3j9…; HttpOnly', 'Пароль правильний → Django створює запис у таблиці <code>django_session</code> і віддає браузеру лише <b>ключ</b> у cookie.'],
+    ['GET /admin/', 'Cookie: sessionid=k3j9…', 'Браузер сам додає cookie до кожного запиту на цей сайт.'],
+    ['SessionMiddleware', 'django_session[k3j9…] → {_auth_user_id: 1}', 'Middleware знаходить сесію за ключем…'],
+    ['AuthenticationMiddleware', 'request.user = User(admin)', '…а наступний шар підтягує користувача. Твоя view просто читає <code>request.user</code>.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Сесії й користувачі</p>
+    <h2>Як сайт пам’ятає, що ти увійшов</h2>
+    <p class="lead">HTTP не пам’ятає попередніх запитів. Тому після входу браузер отримує <b>cookie з ключем сесії</b>, а самі дані лежать на сервері, в БД.</p>
+    <p><b>Superuser</b> — усі права. <b>Staff</b> — вхід в адмінку, але тільки з призначеними правами. Для кожної моделі Django сам створює 4 права: <code>add_note</code>, <code>change_note</code>, <code>delete_note</code>, <code>view_note</code>. <b>Група</b> — набір прав з назвою (роль).</p>
+    <p class="note">Вхід і права у твоєму коді — урок 41.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+  </div>`;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}`;
+    $('#out', el).innerHTML = `<span class="warn">${esc(ST[i][0])}</span>\n${esc(ST[i][1])}`;
+    $('#cap', el).innerHTML = ST[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 20. Адмінка */
+add('admin', 'Middleware, сесії, адмінка', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Admin</p>
+    <h2>Адмінка: CRUD без жодного HTML</h2>
+    <p class="lead"><code>django.contrib.admin</code> — звичайний застосунок зі своїми view і шаблонами. Він читає твою модель і будує сторінки списку, створення, редагування й видалення.</p>
+    <p>Адмінка — для <b>персоналу</b> (staff), не для відвідувачів сайту. Для відвідувачів — твої view і шаблони.</p>
+    <p class="note">Поглиблено: ${book('tutorials/01_hello_django/admin/', 'Django Admin (крок 1)')}, ${book('tutorials/02_first_model/django_admin/', 'Кастомний ModelAdmin (крок 2)')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/admin.py</span>
+    ${codeLines([
+      ['@admin.register(Note)', 'warn'],
+      ['class NoteAdmin(admin.ModelAdmin):', ''],
+      ['    list_display = ("title", "is_pinned", "created_at")  # колонки', ''],
+      ['    list_filter = ("is_pinned",)                         # фільтр праворуч', ''],
+      ['    list_editable = ("is_pinned",)                       # галочка просто в списку', ''],
+      ['    search_fields = ("title", "content")                 # рядок пошуку', ''],
+    ])}
+    <span class="wlabel">Що з’явиться на /admin/hello_app/note/</span>
+    <table class="tbl"><thead><tr><th>Заголовок</th><th>Закріплена</th><th>Створено</th></tr></thead><tbody>
+      ${NOTES.map(n => `<tr><td>${esc(n.title)}</td><td><input type="checkbox" ${n.is_pinned ? 'checked' : ''} aria-label="закріплена"></td><td class="mono">04.12.2026</td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">Кожна дія в адмінці пишеться в журнал <code>django_admin_log</code> — «Recent actions».</p>
+  </div>`;
+});
+
+/* 21. Продакшн */
+add('production', 'Продакшн і архітектура', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Production</p>
+    <h2>Той самий код — інше оточення</h2>
+    <p class="lead">Для справжнього сайту <code>runserver</code> і SQLite замінюють надійнішими частинами. Код view, моделей і шаблонів <b>не змінюється</b> — змінюються сервери навколо.</p>
+    <table class="tbl"><thead><tr><th>Розробка</th><th>Продакшн</th></tr></thead><tbody>
+      <tr><td><code>runserver</code></td><td>Gunicorn / Uvicorn — кілька процесів</td></tr>
+      <tr><td>—</td><td>Nginx: HTTPS, статика, проксі</td></tr>
+      <tr><td><code>db.sqlite3</code></td><td>PostgreSQL</td></tr>
+      <tr><td><code>DEBUG = True</code></td><td><code>DEBUG = False</code>, <code>ALLOWED_HOSTS</code></td></tr>
+      <tr><td><code>SECRET_KEY</code> у файлі</td><td>зі змінної середовища</td></tr>
+      <tr><td>—</td><td>Redis (кеш, черги), Celery (фонові задачі)</td></tr>
+      <tr><td>—</td><td>Docker Compose — усе разом (уроки 49–50)</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Продакшн-стек</span>
+    <pre class="log">  Браузер ── HTTPS ──▶ <span class="warn">Nginx :443</span>
+                          │  /static/  → файли з диску (collectstatic)
+                          ▼
+                   <span class="warn">Gunicorn / Uvicorn</span>  (WSGI / ASGI)
+                          ▼
+                   <span class="ok">Django</span>: middleware → urls → view
+                     │            │
+                     ▼            ▼
+               <span class="warn">PostgreSQL</span>     <span class="warn">Redis</span> ──▶ <span class="warn">Celery worker</span>
+                                       (листи, звіти, важкі задачі)</pre>
+    <p class="tip">Перед деплоєм: <code>python manage.py check --deploy</code> і <code>python manage.py collectstatic</code>.</p>
+  </div>`;
+});
+
+/* 22. Коли проєкт росте: шари */
+add('layers', 'Продакшн і архітектура', (el) => {
+  const L = {
+    view: ['views.py — транспорт', [['def note_create(request):', ''], ['    form = NoteForm(request.POST)', ''], ['    if form.is_valid():', ''], ['        note = create_note(user=request.user, **form.cleaned_data)', 'ok'], ['        return redirect("notes:detail", pk=note.pk)', ''], ['    return render(request, "notes/form.html", {"form": form})', '']], 'View лише приймає HTTP і віддає HTTP. Ніяких правил бізнесу всередині.'],
+    service: ['services.py — бізнес-логіка (запис)', [['@transaction.atomic', 'warn'], ['def create_note(*, user, title, content=""):', ''], ['    if Note.objects.filter(owner=user).count() >= 1000:', ''], ['        raise LimitExceeded("Забагато нотаток")', 'bad'], ['    return Note.objects.create(owner=user, title=title, content=content)', 'ok']], 'Правила («не більше 1000 нотаток») живуть в одному місці. Їх викличе і view, і API, і Celery-задача, і тест.'],
+    selector: ['selectors.py — читання', [['def notes_for(user):', ''], ['    return (Note.objects', ''], ['            .filter(owner=user)', ''], ['            .select_related("notebook"))', 'ok']], 'Іменовані запити для читання: оптимізація (<code>select_related</code>) пишеться один раз, а не в кожній view.'],
+    task: ['tasks.py — фон (Celery)', [['@shared_task', 'warn'], ['def send_digest(user_id):', ''], ['    send_daily_digest(user_id=user_id)   # тільки виклик service', 'ok']], 'Задача — теж «транспорт»: передає простий <code>id</code> і викликає service.'],
+    api: ['serializers.py — API (DRF)', [['class NoteOut(serializers.Serializer):', ''], ['    id = serializers.IntegerField()', ''], ['    title = serializers.CharField()', ''], ['    is_pinned = serializers.BooleanField()', '']], 'Серіалайзер — форма для JSON: перевіряє вхід і форматує вихід API (урок 36).'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · коли проєкт росте</p>
+    <h2>Де жити логіці у великому проєкті</h2>
+    <p class="lead">У уроці 34 усе вміщається у <code>views.py</code>. Коли з’являються форми, API, фонові задачі й тести, одну й ту саму логіку треба викликати з різних місць. Тоді її виносять у шари.</p>
+    <pre class="log">HTTP / API / Celery / тест
+        ▼
+<span class="warn">views · serializers · tasks</span>   ← транспорт
+        ▼
+<span class="ok">services</span> (запис)   <span class="ok">selectors</span> (читання)
+        ▼
+<span class="warn">models</span> → БД</pre>
+    <p class="note">Для уроку 34 це не потрібно. Це карта на майбутнє, щоб знати, куди рухається проєкт.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(L).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0].split(' — ')[0]}</button>`).join('')}</div>
+    <span class="wlabel" id="wl"></span>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#wl', el).textContent = L[k][0]; $('#c', el).innerHTML = codeLines(L[k][1]); $('#cap', el).innerHTML = L[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('view');
+});
+
+/* 23. Маршрут курсу і книга */
+add('route', 'Що далі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Від hello_project до Notes Chat App</h2>
+    <p class="lead">Цей проєкт — перший крок застосунку нотаток. Він ростиме з уроку в урок аж до повного <a href="https://github.com/NikoriakViktor/notes_chat_app" target="_blank" rel="noopener">Notes Chat App</a> з чатом.</p>
+    <p>Кожен крок детально розібрано в Django-книзі — маршрут <a href="${TUT}" target="_blank" rel="noopener"><b>Zero to Hero</b></a>.</p>
+    <p class="tip green">Покроковий запуск проєкту з нуля — у <code>hello_project/README.md</code> поруч із цією презентацією.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Django-гілка курсу: застосунок нотаток</span>
+    <div class="route">
+      <span class="ls">34</span><span>Проєкт, MVT, модель <code>Note</code>, ORM і зв’язки, адмінка — книга: <a href="${TUT}01_hello_django/" target="_blank" rel="noopener">крок 1</a>, <a href="${TUT}02_first_model/" target="_blank" rel="noopener">крок 2</a></span>
+      <span class="ls">35</span><span>Форми, CRUD, шаблони, вхід, записники, теги, спільні списки — <a href="${TUT}02_first_model/modelform_and_crud/" target="_blank" rel="noopener">ModelForm і CRUD</a>, <a href="${TUT}04_templates_and_forms/" target="_blank" rel="noopener">крок 4</a></span>
+      <span class="ls">36</span><span>JSON API до нотаток (Django REST Framework)</span>
+      <span class="ls">41</span><span>Безпека: хешування, JWT, OWASP; групи й спільний доступ</span>
+      <span class="ls">45</span><span>Архітектура: services/selectors</span>
+      <span class="ls">46</span><span>Чат групи на WebSocket (ASGI)</span>
+      <span class="ls">51</span><span>CI: тести запускаються самі на кожну зміну</span>
+    </div>
+    <p class="note">Уроки 37–50 паралельно ведуть другий проєкт — агрегатор новин <code>news_hub</code> на FastAPI: Redis, тести, LLM, Telegram-бот, Docker.</p>
+    <span class="wlabel">Книга</span>
+    <p><a href="${TUT}" target="_blank" rel="noopener">Zero to Hero — усі кроки</a> · <a href="${BOOK}" target="_blank" rel="noopener">головна книги</a> · ${book('02_django_core/django_architecture_full/', 'архітектура Django')} · ${book('03_database_and_orm/django_orm_full/', 'ORM')}</p>
+  </div>`;
+});
+
+/* 24. Квіз */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Хто викликає твою функцію note_list?', ['Браузер напряму', 'Django — після того, як знайде маршрут', 'SQLite', 'Шаблон'], 1, 'Браузер шле лише HTTP-текст. Django розбирає його, проганяє через middleware і URL dispatcher і вже тоді викликає view.'],
+    ['Ти додав поле priority у models.py і одразу відкрив /notes/. Що буде?', ['Все працює', 'no such column: priority', 'Поле з’явиться саме', '404'], 1, 'Модель змінилась, а таблиця — ні. Потрібні <code>makemigrations</code> і <code>migrate</code>.'],
+    ['notes = Note.objects.all() — скільки SQL-запитів уже виконано?', ['0', '1', 'стільки, скільки нотаток', '2'], 0, 'QuerySet лінивий. SQL виконається, коли дані знадобляться: цикл у шаблоні, <code>list()</code>, <code>len()</code>.'],
+    ['urlpatterns: "notes/", потім "notes/<int:pk>/". Запит /notes/abc/. Результат?', ['note_detail(pk="abc")', 'note_list', '404', '500'], 2, '<code>&lt;int:pk&gt;</code> приймає тільки цифри, а <code>"notes/"</code> вимагає точного збігу. Жоден шаблон не підійшов — 404.'],
+    ['Де зберігається, що ти залогінений?', ['У cookie лежить пароль', 'У таблиці django_session; у cookie — лише ключ', 'У settings.py', 'Ніде, HTTP пам’ятає сам'], 1, 'Браузер тримає тільки <code>sessionid</code>. Дані сесії — на сервері, в БД.'],
+    ['Нотатка має багато тегів, а тег — на багатьох нотатках. Яке поле?', ['ForeignKey', 'ManyToManyField', 'OneToOneField', 'CharField з тегами через кому'], 1, '«Багато до багатьох» — <code>ManyToManyField</code>. Django сам створить проміжну таблицю <code>note_tags</code>.'],
+    ['notebook = ForeignKey(Notebook, on_delete=SET_NULL, null=True). Записник видалили. Що з його нотатками?', ['Видаляться', 'Лишаться, notebook = None', 'Помилка, видалити не можна', 'Перейдуть в інший записник'], 1, '<code>SET_NULL</code> обнуляє посилання. <code>CASCADE</code> видалив би нотатки, <code>PROTECT</code> — заборонив би видалення.'],
+    ['Хтось створив нотатку з заголовком <script>alert(1)<\/script>. Що буде на /notes/?', ['Спливе alert', 'Текст «<script>…» як є', 'Помилка 500', 'Нотатка зникне'], 1, 'Шаблон автоматично екранує <code>{{ }}</code>: <code>&lt;</code> стає <code>&amp;lt;</code>, і браузер показує текст, а не виконує код.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань без коду</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 25. Підсумок */
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Django — <b>конвеєр</b>: сервер → middleware → urls → view → ORM/шаблон → відповідь.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>MVT</b>: модель — дані, view — рішення, шаблон — вигляд. View тонка.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Змінив модель → <code>makemigrations</code> → <code>migrate</code>. Завжди два кроки.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>ORM лінивий: SQL виконується, коли потрібні дані. Стеж за N+1.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Адмінка, користувачі, сесії, захист — уже в коробці. Пиши тільки своє.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['startproject + startapp → INSTALLED_APPS', 'view + urls.py → «Hello, Django!»', 'migrate + createsuperuser → /admin/', 'модель Note → makemigrations → migrate', 'ORM у shell: create, filter, get', 'шаблон → /notes/ з даними з БД', 'is_pinned, priority → нові міграції'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює Telegram-бот</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+/* --- додатки для «Як працює Telegram-бот» --- */
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; min-width: 0; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.fn.c-m { border-left-color: var(--hot); }
+.fn.c-g { border-left-color: var(--signal); }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+/* телефон з чатом */
+.phone { width: 100%; max-width: 400px; margin: 0 auto; border: 8px solid var(--ink); border-radius: 28px; background: var(--signal-soft); overflow: hidden; }
+.ph-top { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--ink); color: var(--card); font-size: 15px; line-height: 1.2; }
+.ph-ava { font-size: 24px; }
+.ph-sub { font-size: 12px; color: var(--line); }
+.ph-chat { height: 340px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.bub { max-width: 86%; padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 0 rgba(21,33,59,.08); }
+.bub.me { align-self: flex-end; background: var(--ok-soft); border-bottom-right-radius: 4px; }
+.bub.bot { align-self: flex-start; background: var(--card); border-bottom-left-radius: 4px; }
+.bub a { color: var(--signal); }
+.ikb { margin-top: 8px; display: flex; }
+.ikb .btn { flex: 1; font-size: 14px; padding: 6px 10px; white-space: normal; }
+.toast { align-self: center; background: var(--ink); color: var(--card); border-radius: 10px; padding: 6px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працює Telegram-бот</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/news_hub/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const DJ = 'https://nikoriakviktor.github.io/notes_chat_app/tutorials/';
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* 10 найновіших новин зі знімка rbc.ua (data/rbc_news_snapshot.json) — те, що повертає NewsRepository.latest(10) */
+const NEWS = [
+  ['Катар спасет переговоры США и Ирана? Вэнс встретился с главным посредником', 'https://www.rbc.ua/ukr/news/katar-vryatue-peregovori-ssha-ta-iranu-vens-1778281213.html'],
+  ['У Путина зашкаливает паранойя: охрана снимает с чиновников РФ даже часы', 'https://www.rbc.ua/ukr/news/putina-zashkalyue-paranoya-ohorona-znimae-1778285162.html'],
+  ['Администрация Трампа обжаловала решение суда, который признал тарифы незаконными', 'https://www.rbc.ua/ukr/news/administratsiya-trampa-oskarzhila-rishennya-1778287861.html'],
+  ['Куба останется без никеля после давления Трампа на канадцев', 'https://www.rbc.ua/ukr/news/kuba-zalishitsya-nikelyu-pislya-tisku-trampa-1778288466.html'],
+  ['США снова взялись за Гренландию? Спецпредставитель Трампа впервые посетит остров, - AP', 'https://www.rbc.ua/ukr/news/ssha-znovu-vzyalisya-grenlandiyu-spetspredstavnik-1778290274.html'],
+  ['Ирак открыл огромное месторождение нефти на фоне энергетического кризиса', 'https://www.rbc.ua/ukr/news/irak-vidkriv-velichezne-rodovishche-nafti-1778293169.html'],
+  ['Тайвань урезал пакет закупок оружия у США: Госдеп увидел в этом уступку Китаю, - Reuters', 'https://www.rbc.ua/ukr/news/tayvan-urizav-paket-zakupivel-zbroyi-ssha-1778294882.html'],
+  ['Дожди и грозы накроют часть Украины: в каких регионах ждать осадки сегодня', 'https://www.rbc.ua/ukr/news/doshchi-ta-grozi-nakriyut-chastinu-ukrayini-1778245659.html'],
+  ['Условий для снижения нет: что ждать от курса доллара и евро на следующей неделе', 'https://www.rbc.ua/ukr/news/umov-znizhennya-nemae-shcho-chekati-vid-kursu-1778136755.html'],
+  ['США и Иран могут возобновить переговоры на следующей неделе, - WSJ', 'https://www.rbc.ua/ukr/news/ssha-ta-iran-mozhut-vidnoviti-peregovori-1778297879.html'],
+];
+
+/* ---- formatting.py у JS: ті самі правила ---- */
+const escT = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));   // html.escape(quote=False)
+const linkT = (url, title) => `<a href="${esc(url)}">${escT(title)}</a>`;
+const normKw = raw => { const w = raw.trim().toLowerCase(); return /^[\p{L}\p{N}_'’-]{2,40}$/u.test(w) ? w : null; };
+const matchesKw = (kw, title) => (title.toLowerCase().match(/[\p{L}\p{N}_'’-]+/gu) || []).some(w => w.startsWith(kw));
+const HELP = '<b>Команди</b>\n/news [N] — останні новини (до 10)\n/digest — дайджест: тема й тональність за аналізом LLM\n/subscribe &lt;слово&gt; — сповіщати про новини з цим словом\n/unsubscribe &lt;слово&gt; — скасувати\n/subscriptions — мої підписки\n/help — ця довідка';
+
+/* Симулятор handlers.py: та сама черга перевірок, ті самі тексти відповідей */
+const makeBot = () => {
+  const st = { subs: [], analyzed: 0 };
+  return (text, name) => {
+    const m = /^\/([A-Za-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(text.trim());
+    const cmd = m ? m[1] : null, args = m && m[2] && m[2].trim() ? m[2] : null;
+    if (cmd === 'start') return ['cmd_start', `Привіт, <b>${escT(name)}</b>! Я бот новинного агрегатора news_hub.\n\n${HELP}`];
+    if (cmd === 'help') return ['cmd_help', HELP];
+    if (cmd === 'news') {
+      let n = 5;
+      if (args) { if (!/^\d+$/.test(args.trim())) return ['cmd_news', 'Використання: /news [1–10]']; n = Math.max(1, Math.min(+args, 10)); }
+      const rows = NEWS.slice(0, n);
+      return ['cmd_news', [`📰 <b>Останні новини</b> (${rows.length})`, ''].concat(rows.map(r => `• ${linkT(r[1], r[0])} <i>Новини</i>`)).join('\n')];
+    }
+    if (cmd === 'digest') {
+      st.analyzed = Math.min(10, st.analyzed + 3);
+      const rows = NEWS.slice(0, st.analyzed);
+      return ['cmd_digest', [`🧭 <b>Дайджест</b>: ${rows.length} з 10 останніх новин`, `Тональність: нейтральна — ${rows.length}`, ''].concat(rows.map(r => `• <b>Інше</b>: ${escT(r[0])} — ${linkT(r[1], 'джерело')}`)).join('\n')];
+    }
+    if (cmd === 'subscribe') {
+      const kw = normKw(args || '');
+      if (!kw) return ['cmd_subscribe', 'Використання: /subscribe &lt;слово&gt; — одне слово, 2–40 літер'];
+      if (!st.subs.includes(kw) && st.subs.length >= 10) return ['cmd_subscribe', 'Не більше 10 підписок. Скасуй якусь: /unsubscribe &lt;слово&gt;'];
+      if (st.subs.includes(kw)) return ['cmd_subscribe', `Підписка на «${escT(kw)}» уже є`];
+      st.subs.push(kw); return ['cmd_subscribe', `✅ Підписка на «${escT(kw)}»`];
+    }
+    if (cmd === 'unsubscribe') {
+      const kw = normKw(args || ''), i = kw ? st.subs.indexOf(kw) : -1;
+      if (i < 0) return ['cmd_unsubscribe', 'Такої підписки немає'];
+      st.subs.splice(i, 1); return ['cmd_unsubscribe', `Підписку на «${escT(kw)}» скасовано`];
+    }
+    if (cmd === 'subscriptions') return ['cmd_subscriptions', st.subs.length ? 'Твої підписки: ' + st.subs.map(k => `«${escT(k)}»`).join(', ') : 'Підписок немає. Додай: /subscribe &lt;слово&gt;'];
+    if (cmd === 'scrape') return ['cmd_scrape', 'Ця команда — лише для адміністратора.'];
+    return ['unknown', 'Не знаю такої команди. /help — що я вмію'];
+  };
+};
+
+/* телефон: бульбашки */
+const phoneHTML = (id, title, sub) => `<div class="phone"><div class="ph-top"><span class="ph-ava">🤖</span><span><b>${title}</b><br><span class="ph-sub">${sub}</span></span></div><div class="ph-chat" id="${id}"></div></div>`;
+const bubble = (box, who, html) => { box.insertAdjacentHTML('beforeend', `<div class="bub ${who} pop">${html}</div>`); box.scrollTop = box.scrollHeight; };
+const fixLinks = box => $$('a', box).forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Що таке бот', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 48 · Telegram Bot API</p>
+    <h1>Як працює Telegram-бот</h1>
+    <p class="lead">Анна пише боту <code>/news 3</code> — і за секунду бачить три свіжі новини з нашої бази. Між цими моментами повідомлення проходить через сервери Telegram, наш FastAPI, aiogram, базу — і назад.</p>
+    <p>Приклад — агрегатор <code>news_hub</code>: сьогодні він отримує бота з командами <code>/news</code>, <code>/digest</code>, <code>/subscribe</code>.</p>
+    <p class="tip">Головне речення: <span class="key">бот — це звичайна програма, яка розмовляє з Telegram через HTTP</span>. Telegram приносить їй update (JSON), а вона відповідає запитом <code>sendMessage</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і повідомлення пройде весь шлях</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім зупинок між Анною і відповіддю. Натисни «Запустити».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Надіслати /news 3</button></div>
+  </div>`;
+  const N = [
+    ['📱', 'Анна в Telegram', 'пише /news 3'],
+    ['☁️', 'Сервери Telegram', 'збирають update (JSON)'],
+    ['🚪', 'FastAPI: POST /api/telegram/webhook', 'перевіряє секрет, відповідає 200'],
+    ['🧭', 'aiogram Dispatcher', 'ліміт → роутер → потрібний handler'],
+    ['⚙️', 'cmd_news', 'NewsRepository.latest(3)'],
+    ['🗄️', 'База даних', 'SELECT … ORDER BY id DESC LIMIT 3'],
+    ['📤', 'sendMessage → Telegram → Анна', '📰 Останні новини (3)'],
+  ];
+  const C = [
+    'Анна натискає «Надіслати». Її телефон відправляє повідомлення на сервери Telegram — <b>не</b> нам напряму.',
+    'Telegram загортає повідомлення в <b>update</b> — JSON з текстом, id чату, іменем. Бот його ще не бачив.',
+    'Telegram сам робить <b>HTTP POST</b> на нашу адресу (webhook). Ми перевіряємо секретний заголовок і одразу кажемо <b>200</b>.',
+    '<b>Dispatcher</b> aiogram веде update крізь middleware і роутер: це команда <code>/news</code> → handler <code>cmd_news</code>.',
+    '<b>Handler</b> — наша функція. Аргумент <code>3</code> → беремо три новини через той самий <code>NewsRepository</code>, що й API.',
+    '<b>База</b> повертає три найновіші рядки — ті самі, що бачить <code>GET /api/news</code>.',
+    'Бот робить <b>HTTP-запит</b> <code>sendMessage</code> до api.telegram.org, і Telegram показує відповідь Анні. Готово.',
+  ];
+  $('#fl', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join('');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = C[i];
+      await sleep(1500); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 2. Бот = HTTP API */
+add('api', 'Що таке бот', (el) => {
+  const R = {
+    getMe: ['GET https://api.telegram.org/bot<TOKEN>/getMe', '200 {"ok": true, "result": {"id": 123456, "is_bot": true,\n      "first_name": "news_hub", "username": "news_hub_bot"}}', 'ok', '«Хто я?» — найпростіший виклик: перевірити, що токен правильний.'],
+    send: ['POST https://api.telegram.org/bot<TOKEN>/sendMessage\nchat_id=2002&text=Привіт, <b>Анна</b>!&parse_mode=HTML', '200 {"ok": true, "result": {"message_id": 1, "date": …,\n      "chat": {"id": 2002, "type": "private"}, …}}', 'ok', 'Надіслати текст у чат <code>2002</code>. Ось і вся «магія» відповіді бота.'],
+    blocked: ['POST https://api.telegram.org/bot<TOKEN>/sendMessage\nchat_id=4004&text=hi', '403 {"ok": false, "error_code": 403,\n      "description": "Forbidden: bot was blocked by the user"}', 'bad', 'Користувач заблокував бота. Як і будь-яке HTTP API: код 4xx і опис причини.'],
+    token: ['GET https://api.telegram.org/botWRONG/getMe', '401 {"ok": false, "error_code": 401, "description": "Unauthorized"}', 'bad', 'Неправильний токен — 401. Токен у адресі і є «паролем» бота.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема → ідея</p>
+    <h2>Бот — це програма, яка ходить у HTTP API</h2>
+    <p class="lead">Агрегатор уже збирає й аналізує новини. Але щоб дізнатися, що нового, треба самому відкрити <code>GET /api/news</code>. Хочеться, щоб новини <b>приходили самі</b> — туди, де людина й так сидить.</p>
+    <p>Як би ти це розв’язав? Лист на пошту — повільно і в спам. Свій мобільний застосунок — місяці роботи. А Telegram уже стоїть у кожного і дає ботам <b>HTTP API</b>: ті самі запити й JSON, що в уроці 32.</p>
+    <p class="tip blue">Кожен метод — адреса <code>https://api.telegram.org/bot&lt;TOKEN&gt;/&lt;метод&gt;</code>. Відповідь завжди <code>{"ok": true, "result": …}</code> або <code>{"ok": false, "error_code": …, "description": …}</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Виклич метод Bot API (відповіді — справжні, від двійника Telegram з уроку)</span>
+    <div class="tabs">${Object.keys(R).map(k => `<button class="btn ghost t" data-k="${k}" type="button">${{getMe: 'getMe', send: 'sendMessage', blocked: 'sendMessage → 403', token: 'чужий токен'}[k]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const r = R[k];
+    $('#out', el).innerHTML = `<span class="warn">${esc(r[0])}</span>\n\n<span class="${r[2]}">${esc(r[1])}</span>`;
+    $('#cap', el).innerHTML = r[3];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('getMe');
+});
+
+/* 3. Історія і бібліотеки */
+add('history', 'Що таке бот', (el, ctx) => {
+  const T = [
+    ['2015', 'Bot API', 'Telegram відкриває платформу ботів: будь-хто може зареєструвати бота і керувати ним через HTTPS-запити.'],
+    ['2016', 'Inline-кнопки', 'Bot API 2.0: кнопки під повідомленням і <code>callback_query</code> — бот стає схожим на маленький застосунок.'],
+    ['2022', 'Секрет webhook', 'У <code>setWebhook</code> з’являється <code>secret_token</code>: Telegram додає його в заголовок кожного запиту до бота.'],
+    ['2023', 'aiogram 3', 'Асинхронна Python-бібліотека з роутерами, фільтрами й middleware. Саме її використовує наш стартовий код і <code>news_hub</code>.'],
+    ['Сьогодні', 'Боти всюди', 'Сповіщення, підтримка, оплати, міні-застосунки. Для бекенд-розробника бот — ще один клієнт його API.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки це взялося</p>
+    <h2>Боти Telegram і бібліотеки для них</h2>
+    <p class="lead">Telegram з самого початку дав ботам <b>відкритий HTTP API</b>. Тому бота можна написати будь-якою мовою — навіть <code>requests</code> у циклі.</p>
+    <table class="tbl"><thead><tr><th>Як писати</th><th>Плюс</th><th>Мінус</th></tr></thead><tbody>
+      <tr><td><code>httpx</code> / <code>requests</code> руками</td><td>видно кожен запит</td><td>розбір update, маршрути, помилки — усе сам</td></tr>
+      <tr><td><b>aiogram 3</b></td><td>async, роутери, фільтри, middleware, DI</td><td>треба розуміти async (урок 27)</td></tr>
+      <tr><td>python-telegram-bot</td><td>велика спільнота, докладна документація</td><td>свої підходи до структури</td></tr>
+    </tbody></table>
+    <p class="note">Ми беремо aiogram: він async, як FastAPI, і його модель «роутер + залежності в параметрах» дуже схожа на те, що ти вже знаєш.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Коротка історія</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1400); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 4. BotFather і токен */
+add('botfather', 'Що таке бот', (el, ctx) => {
+  const STEPS = [
+    ['me', '/newbot'],
+    ['bot', 'Як назвемо бота? <i>(ім’я, яке бачать люди)</i>'],
+    ['me', 'News Hub'],
+    ['bot', 'Тепер username. Він має закінчуватися на <b>bot</b>.'],
+    ['me', 'news_hub_bot'],
+    ['bot', 'Готово! Ось токен для HTTP API:<br><code>123456789:AA…</code> <i>(вигаданий)</i><br>Зберігай його в безпеці.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Крок 0 · реєстрація</p>
+    <h2>@BotFather і токен — пароль бота</h2>
+    <p class="lead">Бота створюють… теж ботом. <b>@BotFather</b> у Telegram питає ім’я й username і видає <b>токен</b>.</p>
+    <p>Токен — це <code>BOT_TOKEN</code>. Хто має токен, той <b>і є</b> бот: читає повідомлення людей, пише від його імені, може перенаправити webhook на свій сервер.</p>
+    <p class="tip">Токен — <b>секрет</b>: тільки у змінній середовища, <code>.env</code> — у <code>.gitignore</code>. Потрапив у Git → у BotFather <code>/revoke</code> і новий токен.</p>
+    <p class="note">У <code>news_hub</code>: без <code>BOT_TOKEN</code> бота немає — API працює як в уроці 47.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Розмова з @BotFather (схематично)</span>
+    ${phoneHTML('bf', 'BotFather', 'офіційний бот Telegram')}
+    <div class="controls"><button class="btn" id="go" type="button">Створити бота</button><button class="btn ghost" id="leak" type="button">😱 Токен потрапив у GitHub</button></div>
+    <div class="caption" id="cap">Натисни «Створити бота».</div>
+  </div>`;
+  const box = $('#bf', el);
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run; box.innerHTML = '';
+    $('#cap', el).innerHTML = 'Дивись, як іде діалог…';
+    for (const s of STEPS) { await sleep(800); if (my !== ctx.run) return; bubble(box, s[0], s[1]); }
+    $('#cap', el).innerHTML = 'Токен має вигляд <code>&lt;id бота&gt;:&lt;секретна частина&gt;</code>. Його кладемо в <code>BOT_TOKEN</code>, не в код.';
+  };
+  $('#leak', el).onclick = () => {
+    ctx.run++;
+    $('#cap', el).innerHTML = `Що може зробити той, хто знайшов токен:<br>• <code>getUpdates</code> / <code>setWebhook</code> на свій сервер — і читати повідомлення твоїх користувачів;<br>• <code>sendMessage</code> від імені бота — спам, фішинг.<br><span class="pill ok">Рятунок</span> @BotFather → <code>/revoke</code> → новий токен → оновити <code>BOT_TOKEN</code>.`;
+  };
+});
+
+/* 5. Сильні й слабкі сторони */
+add('weak', 'Що таке бот', (el) => {
+  const W = [
+    ['🔕 Бот не пише першим', 'Бот може написати лише тому, хто сам почав з ним розмову (/start). Розсилки «всім» немає.', 'Підписка: людина сама каже, про що сповіщати — /subscribe'],
+    ['📏 4096 символів', 'Довший текст Telegram відхиляє цілком: 400 «message is too long».', 'split_message — ділити між рядками'],
+    ['🧨 HTML-розмітка суворіша за браузер', '«&» чи «<» поза тегом — і Telegram відкидає все повідомлення.', 'esc / link для всього, що прийшло ззовні'],
+    ['🚦 Ліміти розсилки', 'Telegram обмежує, скільки повідомлень бот шле за секунду; перевищив — 429 з retry_after.', 'пауза між повідомленнями, чекати retry_after'],
+    ['🚫 Тебе можуть заблокувати', 'Кожен sendMessage у такий чат — 403.', 'видалити підписки цього чату'],
+    ['🧾 Немає форм і сторінок', 'Лише текст, кнопки і команди — складні сценарії стають довгими діалогами.', 'складне — на сайті; бот — сповіщення і швидкі команди'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чесно про обмеження</p>
+    <h2>Що бот уміє — і де він впирається</h2>
+    <p class="lead">Бот чудовий для <b>сповіщень</b> і <b>коротких команд</b>: людині не треба нічого встановлювати, сповіщення приходить як від друга.</p>
+    <p>Але Telegram ставить правила. Кожне з них ми зустрінемо в коді <code>news_hub</code>. Натисни картку — побачиш, як проєкт це обходить.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шість обмежень</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['37–40', 'парсер rbc.ua, моделі, FastAPI, база, Redis'],
+    ['42–44', 'тести; RSS; аналіз новин LLM (analyze_news)'],
+    ['47', 'безпека: адмін-JWT, SSRF, підписані webhook'],
+    ['48', 'Telegram-бот: /news, /digest, підписки, webhook у FastAPI'],
+    ['49–51', 'Docker, Compose, CI/CD — бот разом з усім у контейнерах'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт · news_hub</p>
+    <h2>Бот — ще один вхід у той самий застосунок</h2>
+    <p class="lead">Ми не пишемо окремого «бота з нуля». Бот читає <b>ту саму базу</b> через той самий <code>NewsRepository</code>, аналізує тим самим <code>analyze_news</code>, а його webhook захищений так само, як webhook уроку 47.</p>
+    <table class="tbl"><thead><tr><th>Команда</th><th>Що робить</th></tr></thead><tbody>
+      <tr><td><code>/news [N]</code></td><td>останні новини прямо в чаті (до 10)</td></tr>
+      <tr><td><code>/digest</code></td><td>тема й тональність за аналізом LLM</td></tr>
+      <tr><td><code>/subscribe бюджет</code></td><td>нова новина про бюджет прийде сама після збору</td></tr>
+      <tr><td><code>/scrape</code></td><td>зібрати новини — лише адміну</td></tr>
+    </tbody></table>
+    <p class="note">Стартовий код — <code>echo_bot</code>, <code>ai_bot</code>, <code>production_bot</code>. Ми переносимо його в <code>news_hub/bot/</code> і виправляємо те, що ламається на справжніх даних.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl">Як росте агрегатор</span>
+    <div class="steps">${P.map(() => '<i></i>').join('')}</div>
+    <div class="route" id="rt">${P.map((p, i) => `<span class="ls">${p[0]}</span><span id="r${i}">${p[1]}</span>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+    <p class="tip green">Після уроку: <code>pytest</code> — <b>335 passed</b>, і жодного справжнього токена — усе на двійнику Telegram.</p>
+  </div>`;
+  const play = async () => {
+    const my = ++ctx.run;
+    for (let i = 0; i < P.length; i++) {
+      $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+      P.forEach((_, j) => { $('#r' + j, el).style.fontWeight = j === i ? 800 : 400; });
+      await sleep(900); if (my !== ctx.run) return;
+    }
+    P.forEach((_, j) => { $('#r' + j, el).style.fontWeight = j === 3 ? 800 : 400; });
+  };
+  $('#go', el).onclick = play;
+});
+
+/* 7. Телефон: поговори з ботом */
+add('phone', 'Наш проєкт', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Спробуй руками</p>
+    <h2>Поговори з ботом news_hub</h2>
+    <p class="lead">Ліворуч — пульт, праворуч — телефон. Відповіді складені за кодом <code>bot/handlers.py</code> і даними знімка rbc.ua — ті самі тексти, що бот надсилає насправді.</p>
+    <div class="controls" id="cmds">${['/start', '/help', '/news 3', '/news abc', '/digest', '/subscribe Бюджет', '/subscriptions', '/scrape snapshot', 'привіт'].map(c => `<button class="btn ghost c" type="button">${esc(c)}</button>`).join('')}</div>
+    <div class="field"><input class="wide" id="inp" value="/news 2" aria-label="повідомлення"><button class="btn" id="send" type="button">Надіслати</button></div>
+    <div class="field"><label for="nm" class="note">first_name у профілі:</label><input id="nm" value="Анна" aria-label="ім’я"></div>
+    <p class="note">🔮 Спробуй ім’я <code>&lt;Олена &amp; Ко&gt;</code> і <code>/start</code>. Що з ним зробить бот?</p>
+  </div>
+  <div class="widget">
+    ${phoneHTML('pc', 'news_hub_bot', 'бот')}
+    <span class="wlabel">Що бот відправив у Telegram (HTTP)</span>
+    <pre class="log" id="raw"><span class="dim">… надішли повідомлення</span></pre>
+  </div>`;
+  const bot = makeBot(), box = $('#pc', el);
+  const send = t => {
+    if (!t.trim()) return;
+    bubble(box, 'me', esc(t));
+    const [h, reply] = bot(t, $('#nm', el).value || 'друже');
+    bubble(box, 'bot', reply); fixLinks(box);
+    $('#raw', el).innerHTML = `<span class="dim"># handler: ${h}</span>\n<span class="warn">POST /bot&lt;TOKEN&gt;/sendMessage</span>\nchat_id=2002\nparse_mode=HTML\ntext=${esc(reply.length > 420 ? reply.slice(0, 420) + ' …' : reply)}`;
+  };
+  $$('.c', el).forEach(b => b.onclick = () => send(b.textContent));
+  $('#send', el).onclick = () => send($('#inp', el).value);
+  $('#inp', el).onkeydown = e => { if (e.key === 'Enter') send($('#inp', el).value); };
+});
+
+/* 8. Polling і webhook */
+add('delivery', 'Як приходять update', (el, ctx) => {
+  const M = {
+    polling: {
+      title: 'Polling: бот сам питає',
+      steps: [
+        ['r', 'getUpdates?offset=7&timeout=30', 'Бот питає: «є щось нове?» — і Telegram <b>тримає</b> з’єднання до 30 с, поки не з’явиться повідомлення (long polling).'],
+        ['', '', 'Анна пише <code>/news 3</code>. Telegram одразу відповідає на «завислий» запит.'],
+        ['l', '[{"update_id": 7, "message": {…"/news 3"}}]', 'У відповіді — список update. Бот обробляє їх по черзі.'],
+        ['r', 'sendMessage chat_id=2002', 'Бот відповідає Анні звичайним <code>sendMessage</code>.'],
+        ['r', 'getUpdates?offset=8&timeout=30', '<code>offset = 8</code> — «update 7 я вже отримав, давай новіші». І знову чекає.'],
+      ],
+      run: 'python -m news_hub.bot',
+      note: 'Для розробки: не потрібна публічна адреса — бот на ноутбуці сам ходить до Telegram. Перед стартом <code>bot.delete_webhook()</code>: обидва способи одночасно Telegram не дає.',
+    },
+    webhook: {
+      title: 'Webhook: Telegram стукає до нас',
+      steps: [
+        ['r', 'setWebhook url=https://…/api/telegram/webhook secret_token=…', 'Один раз при старті (lifespan у <code>api.py</code>): «надсилай update сюди, з цим секретом».'],
+        ['', '', 'Анна пише <code>/news 3</code>.'],
+        ['l', 'POST /api/telegram/webhook  + X-Telegram-Bot-Api-Secret-Token', 'Telegram <b>сам</b> робить POST з update на нашу адресу. Ніхто нічого не питає в циклі.'],
+        ['r', '200 {"ok": true}', 'Ми одразу кажемо 200 — обробка піде у фоні (<code>BackgroundTasks</code>).'],
+        ['r', 'sendMessage chat_id=2002', 'Handler відповідає Анні звичайним <code>sendMessage</code>.'],
+      ],
+      run: 'uvicorn news_hub.api:app  + TELEGRAM_WEBHOOK_URL',
+      note: 'Для сервера: потрібна публічна адреса з <b>https://</b>. Бот живе всередині FastAPI — один процес, одна база.',
+    },
+  };
+  let mode = 'polling';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як update доходить до бота</p>
+    <h2>Polling чи webhook</h2>
+    <p class="lead">Telegram отримав повідомлення для бота. Як воно потрапить у нашу програму? Є рівно <b>два способи</b>.</p>
+    <p><b>Polling</b> — бот постійно питає «є нове?» (<code>getUpdates</code>). <b>Webhook</b> — бот дає адресу, і Telegram сам надсилає кожен update POST-запитом.</p>
+    <p class="tip">🔮 Передбач: що буде, якщо webhook увімкнений, а ти запускаєш polling? Telegram не віддає update обома способами — <code>getUpdates</code> поверне помилку, поки webhook не видалено. Тому <code>python -m news_hub.bot</code> спершу викликає <code>delete_webhook()</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="polling" type="button">Polling (розробка)</button><button class="btn ghost t" data-k="webhook" type="button">Webhook (сервер)</button></div>
+    <span class="wlabel" id="wl"></span>
+    <div class="wire" id="wire"><div class="box"><span class="ic">☁️</span>Telegram</div><div class="lane-line"></div><div class="box"><span class="ic">🐍</span>news_hub</div><div class="packet" id="pk"></div></div>
+    <div class="steps" id="st"></div>
+    <div class="caption" id="cap"></div>
+    <pre class="log" id="log"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+  </div>`;
+  const pk = $('#pk', el);
+  const reset = () => {
+    const m = M[mode];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === mode));
+    $('#wl', el).textContent = m.title;
+    $('#st', el).innerHTML = m.steps.map(() => '<i></i>').join('');
+    $('#cap', el).innerHTML = m.note;
+    $('#log', el).innerHTML = `<span class="dim">$ ${esc(m.run)}</span>`;
+    pk.style.opacity = 0;
+  };
+  const fly = async (dir, label, my) => {
+    const w = $('#wire', el).clientWidth;
+    pk.textContent = label.length > 34 ? label.slice(0, 34) + '…' : label;
+    pk.className = 'packet' + (dir === 'l' ? ' back' : '');
+    pk.style.transition = 'none';
+    pk.style.left = (dir === 'r' ? w - 140 - pk.offsetWidth : 130) + 'px';
+    pk.style.opacity = 1; void pk.offsetWidth;
+    pk.style.transition = '';
+    pk.style.left = (dir === 'r' ? 130 : w - 140 - pk.offsetWidth) + 'px';
+    await sleep(1200); return my === ctx.run;
+  };
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, m = M[mode]; reset();
+    for (let i = 0; i < m.steps.length; i++) {
+      const [dir, label, cap] = m.steps[i];
+      $$('#st i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+      $('#cap', el).innerHTML = cap;
+      if (label) $('#log', el).innerHTML += `\n<span class="${dir === 'l' ? 'ok' : 'warn'}">${dir === 'l' ? 'Telegram → бот' : 'бот → Telegram'}</span>  ${esc(label)}`;
+      else $('#log', el).innerHTML += `\n<span class="dim">📱 Анна: /news 3</span>`;
+      if (dir) { if (!await fly(dir, label, my)) return; } else { pk.style.opacity = 0; await sleep(1100); if (my !== ctx.run) return; }
+    }
+    pk.style.opacity = 0; $('#cap', el).innerHTML = m.note;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => { ctx.run++; mode = b.dataset.k; reset(); });
+  reset();
+});
+
+/* 9. Анатомія update */
+add('update', 'Як приходять update', (el) => {
+  const J = [
+    ['{', ''],
+    [' "update_id": 1,', 'Номер update. У polling наступний <code>offset</code> = останній <code>update_id</code> + 1 — так Telegram знає, що ти вже отримав.'],
+    [' "message": {', 'Тип update. Буває ще <code>callback_query</code> (натиснули кнопку), <code>edited_message</code> тощо. Ми просимо лише <code>allowed_updates=["message"]</code>.'],
+    ['  "message_id": 1,', 'Номер повідомлення в цьому чаті.'],
+    ['  "date": 1796431696,', 'Час у секундах Unix.'],
+    ['  "text": "/news 3",', 'Те, що написала людина. Для aiogram: <code>message.text</code>; аргумент команди — <code>command.args == "3"</code>.'],
+    ['  "chat": {"id": 2002, "type": "private", "first_name": "Анна"},', '<b>Куди відповідати.</b> <code>message.chat.id</code> — розмова. Підписки зберігаємо за <code>chat_id</code>. У групах id від’ємні й довгі: <code>-1001234567890</code> не влазить у 32 біти → <code>BigInteger</code>.'],
+    ['  "from": {"id": 2002, "is_bot": false, "first_name": "Анна", "username": "anna"},', '<b>Хто написав.</b> <code>message.from_user.id</code> — людина. Права адміна (<code>/scrape</code>) перевіряємо саме за ним. <code>first_name</code> — будь-який текст, який людина вписала в профіль!'],
+    ['  "entities": [{"type": "bot_command", "offset": 0, "length": 5}]', 'Telegram сам позначив: символи 0–5 — це команда <code>/news</code>. Фільтр <code>Command("news")</code> дивиться саме сюди.'],
+    [' }', ''],
+    ['}', ''],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Update зсередини</p>
+    <h2>Що саме приносить Telegram</h2>
+    <p class="lead">Update — звичайний JSON. Ось справжній update для <code>/news 3</code> від Анни (чат 2002) — так його будує двійник Telegram у ноутбуці уроку.</p>
+    <p>Натискай рядки — побачиш, навіщо кожне поле боту.</p>
+    <p class="tip">🔮 Анна пише <code>/scrape</code> у груповому чаті, де є адмін. Перевіряти права за <code>chat.id</code> чи за <code>from.id</code>? <br><b>За <code>from.id</code></b>: у групі один <code>chat_id</code> на всіх — перевірка за чатом дала б права адміна кожному учаснику.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">update від Telegram (JSON)</span>
+    <pre class="raw" id="js">${J.map((l, i) => `<span class="ln" data-i="${i}" style="cursor:${l[1] ? 'pointer' : 'default'}">${esc(l[0])}</span>`).join('')}</pre>
+    <div class="caption" id="cap">Натисни рядок з полем.</div>
+  </div>`;
+  $$('#js .ln', el).forEach(ln => ln.onclick = () => {
+    const i = +ln.dataset.i; if (!J[i][1]) return;
+    $$('#js .ln', el).forEach(x => x.classList.toggle('pick', x === ln));
+    $('#cap', el).innerHTML = J[i][1];
+  });
+});
+
+/* 10. АРХІТЕКТУРА — мапа компонентів */
+add('arch', 'Архітектура і шлях update', (el) => {
+  const A = {
+    user: ['📱', 'Користувач у Telegram', 'клієнт Telegram (телефон, ПК)', 'Пише команди й отримує відповіді. З нашим сервером напряму <b>не</b> говорить.', 'надсилає: текст «/news 3»', 'отримує: повідомлення бота'],
+    tg: ['☁️', 'Telegram Bot API', 'api.telegram.org (зовнішній сервіс)', 'Посередник: приймає повідомлення людей, віддає їх боту як update і виконує методи бота (<code>sendMessage</code>, <code>setWebhook</code>…).', 'приймає: sendMessage(chat_id, text, parse_mode=HTML)', 'віддає: update (JSON) → POST на наш webhook'],
+    wh: ['🚪', 'Webhook-ендпоінт', 'news_hub/api.py · POST /api/telegram/webhook', 'Двері для update: перевіряє секрет у заголовку, розбирає JSON у <code>Update</code>, ставить обробку у фон і одразу відповідає.', 'приймає: JSON update + X-Telegram-Bot-Api-Secret-Token', 'повертає: 200 {"ok": true} | 401 | 400 | 503'],
+    start: ['🔧', 'start_bot у lifespan', 'news_hub/api.py', 'При старті FastAPI: читає налаштування, збирає Bot і Dispatcher, реєструє webhook і меню команд.', 'бере: BOT_TOKEN, TELEGRAM_WEBHOOK_URL, TELEGRAM_WEBHOOK_SECRET', 'кладе: app.state.bot, app.state.dispatcher'],
+    factory: ['🏭', 'Фабрики create_bot / create_dispatcher', 'news_hub/bot/factory.py', 'Збирають бота: HTTP-клієнт з <code>parse_mode=HTML</code>, диспетчер з middleware і новим роутером.', 'приймає: токен, api_url, session_factory, redis, llm, admin_ids', 'повертає: Bot, Dispatcher'],
+    rate: ['⏳', 'RateLimitMiddleware (outer)', 'news_hub/bot/middlewares.py', 'До маршрутизації: рахує повідомлення людини в Redis. Більше 20 за 60 с — один раз попереджає і далі мовчить.', 'читає: from_user.id', 'Redis: INCR rate:bot:tg2002'],
+    router: ['🧭', 'Router: handlers по черзі', 'news_hub/bot/handlers.py · build_router()', 'Перевіряє фільтри згори донизу: <code>CommandStart()</code>, <code>Command("help")</code>, … , <code>F.text</code>. Бере <b>перший</b>, що підійшов.', 'приймає: Message', 'обирає: один handler'],
+    inject: ['💉', 'InjectMiddleware (inner)', 'news_hub/bot/middlewares.py', '«Depends для бота»: на кожен update — своя сесія бази, репозиторії в параметри handler, COMMIT після.', 'дає handler: news, subscriptions, redis, llm, admin_ids', 'після: session.commit()'],
+    handler: ['⚙️', 'Handlers: cmd_news, cmd_digest, cmd_subscribe…', 'news_hub/bot/handlers.py', 'Наша логіка команд. Свого SQL немає — лише репозиторії й сервіси, що вже є в API.', 'приймає: message, command, news…', 'робить: message.answer(HTML)'],
+    fmt: ['🧹', 'esc / link / split_message', 'news_hub/bot/formatting.py', 'Усе ззовні — через <code>esc</code>; посилання — <code>link</code>; довге — частинами ≤ 4096 між рядками.', 'приймає: рядки з даними', 'повертає: валідний HTML Telegram'],
+    repo: ['📚', 'NewsRepository · SubscriptionRepository', 'news_hub/repository.py', 'Ті самі репозиторії, що в API: <code>latest</code>, <code>insert_new</code>, <code>subscribe</code>, <code>by_chat</code>…', 'приймає: AsyncSession', 'повертає: NewsRow, списки підписок'],
+    db: ['🐘', 'PostgreSQL (SQLite у тестах)', 'таблиці news, subscriptions (міграція 0004)', 'Новини й підписки «чат + слово». <code>chat_id</code> — <code>BigInteger</code>.', 'SQL: SELECT / INSERT … ON CONFLICT', 'рядки'],
+    redis: ['🧠', 'Redis', 'ліміти, кеш аналізу, circuit breaker', 'Лічильники <code>rate:bot:tg&lt;id&gt;</code>, кеш відповідей LLM.', 'INCR / EXPIRE NX', 'число'],
+    llm: ['🤖', 'analyze_news + GuardedLLM', 'news_hub/analysis.py, llm.py', 'Для <code>/digest</code>: аналіз заголовка моделлю (урок 44) з кешем і запобіжником.', 'приймає: заголовок', 'повертає: тема, тональність, summary'],
+    notify: ['🔔', 'Notifier / notify_subscribers', 'news_hub/notify.py', 'Після збору новин: кому що надіслати; 403 → видалити підписки, 429 → чекати.', 'приймає: щойно вставлені новини', 'повертає: NotifyReport'],
+    scrape: ['🗞️', 'API збору: POST /api/scrape, jobs, sources', 'news_hub/api.py (AdminDep)', 'Збирає новини і після COMMIT фоново запускає розсилку.', 'приймає: JWT адміна', 'запускає: Notifier(new_news)'],
+  };
+  const ORDER = ['user', 'tg', 'wh', 'start', 'factory', 'rate', 'router', 'inject', 'handler', 'fmt', 'repo', 'db', 'redis', 'llm', 'notify', 'scrape'];
+  const COL = { user: 'c-g', tg: 'c-g', wh: 'c-m', start: 'c-m', factory: 'c-m', rate: 'c-m', router: 'c-m', inject: 'c-m', handler: 'c-s', fmt: 'c-s', repo: 'c-s', db: 'c-e', redis: 'c-e', llm: 'c-e', notify: 'c-s', scrape: 'c-m' };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура · уся система на одному екрані</p>
+    <h2>З чого складається бот news_hub</h2>
+    <p class="lead">Натисни будь-який компонент: що це, у якому файлі живе, що отримує і що віддає. Кольори: <span class="pill info">зовні</span> <span class="pill hot">вхід і aiogram</span> <span class="pill ok">наша логіка</span> <span class="pill bad">сховища й сервіси</span></p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Компоненти (зверху вниз — шлях update)</span>
+      <div class="fgrid" id="g">${ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${A[k][0]}</span><span><b>${esc(A[k][1])}</b><br><span class="nd">${A[k][2]}</span></span></button>`).join('')}</div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="io"></pre>
+      <p class="tip green">Бот не має свого SQL і своєї логіки аналізу: репозиторії, <code>analyze_news</code>, <code>RateLimiter</code>, <code>verify_secret_token</code> — ті самі, що в API.</p>
+    </div>
+  </div>`;
+  const show = k => {
+    const a = A[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).textContent = a[2].replace(/<[^>]+>/g, '');
+    $('#nt', el).textContent = `${a[0]} ${a[1]}`;
+    $('#nl', el).innerHTML = a[3];
+    $('#io', el).innerHTML = `<span class="warn">→</span> ${esc(a[4])}\n<span class="ok">←</span> ${esc(a[5])}`;
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('wh');
+});
+
+/* 11. Bot / Dispatcher / Router */
+add('trio', 'Архітектура і шлях update', (el) => {
+  const T = {
+    bot: ['Bot — HTTP-клієнт Bot API', [
+      ['def create_bot(token: str, api_url: str | None = None) -> Bot:', ''],
+      ['    session = AiohttpSession(api=TelegramAPIServer.from_base(api_url)) if api_url else None', 'dim'],
+      ['    return Bot(token=token, session=session,', ''],
+      ['               default=DefaultBotProperties(parse_mode=ParseMode.HTML))', 'ok'],
+    ], '<code>Bot</code> уміє викликати методи: <code>send_message</code>, <code>set_webhook</code>… Усі відповіді — у режимі HTML. З <code>api_url</code> бот ходить на двійник Telegram замість api.telegram.org.'],
+    dp: ['Dispatcher — веде update до handler', [
+      ['def create_dispatcher(session_factory, redis, llm, admin_ids=frozenset()) -> Dispatcher:', ''],
+      ['    dp = Dispatcher()', ''],
+      ['    dp.message.outer_middleware(RateLimitMiddleware(redis, BOT_RATE_LIMIT, BOT_RATE_WINDOW))', 'warn'],
+      ['    dp.message.middleware(InjectMiddleware(session_factory, redis, llm, admin_ids))', 'warn'],
+      ['    dp.include_router(handlers.build_router())', 'ok'],
+      ['    return dp', ''],
+    ], 'Залежності — <b>параметрами</b>, а не глобальним <code>config</code>: ті самі фабрики збирають бота для webhook у FastAPI, для polling і для тестів.'],
+    router: ['Router — набір handler з фільтрами', [
+      ['def build_router() -> Router:', ''],
+      ['    router = Router(name="news_hub")', ''],
+      ['    router.message(CommandStart())(cmd_start)', ''],
+      ['    router.message(Command("help"))(cmd_help)', ''],
+      ['    router.message(Command("news"))(cmd_news)', 'ok'],
+      ['    router.message(Command("digest"))(cmd_digest)', ''],
+      ['    router.message(Command("subscribe"))(cmd_subscribe)', ''],
+      ['    ...', 'dim'],
+      ['    router.message(F.text)(unknown)          # будь-який текст — останнім', 'warn'],
+      ['    return router', ''],
+    ], 'Новий роутер на <b>кожен</b> диспетчер. У стартовому <code>ai_bot</code> роутер був змінною модуля — і другий диспетчер у тому ж процесі падав: <code>Router is already attached to &lt;Dispatcher …&gt;</code>.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">aiogram 3 · три деталі</p>
+    <h2>Bot, Dispatcher, Router</h2>
+    <p class="lead">Бот на aiogram складається з трьох частин. Порівняй з FastAPI: <b>Router</b> — як <code>APIRouter</code>, handler — як ендпоінт, фільтр <code>Command("news")</code> — як шлях <code>/api/news</code>.</p>
+    <table class="tbl"><tbody>
+      <tr><td><b>Bot</b></td><td>говорить з Telegram (вихідні запити)</td></tr>
+      <tr><td><b>Dispatcher</b></td><td>отримує update і веде крізь middleware</td></tr>
+      <tr><td><b>Router</b></td><td>знаходить handler за фільтром</td></tr>
+    </tbody></table>
+    <p class="note">Поглиблено: ${book('tutorials/09_telegram_bot/bot_structure/', 'Крок 9 · Фабрики, роутер, залежності')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0].split(' — ')[0]}</button>`).join('')}</div>
+    <span class="wlabel" id="wl"></span>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#wl', el).textContent = 'news_hub/bot/' + (k === 'router' ? 'handlers.py' : 'factory.py') + ' · ' + T[k][0]; $('#c', el).innerHTML = codeLines(T[k][1]); $('#cap', el).innerHTML = T[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('dp');
+});
+
+/* 12. ФЛОВ UPDATE — серце уроку */
+add('flow', 'Архітектура і шлях update', (el, ctx) => {
+  const UPD = (t, id) => `{"update_id": ${id}, "message": {"message_id": ${id}, "text": "${t}",\n  "chat": {"id": 2002, "type": "private", "first_name": "Анна"},\n  "from": {"id": 2002, "is_bot": false, "first_name": "Анна"}${t.startsWith('/') ? ',\n  "entities": [{"type": "bot_command", "offset": 0, "length": 5}]' : ''}}}`;
+  const N = {
+    user: ['📱', 'Анна в Telegram', 'пише боту', 'Людина набирає текст і натискає «Надіслати». Повідомлення йде на сервери Telegram.',
+      { ok: 'Анна (chat 2002): /news 3', unk: 'Анна (chat 2002): привіт', limit: 'Анна (chat 2002): /news 3\n# 21-ше повідомлення за останні 60 секунд' },
+      'Наш сервер поки нічого не знає.'],
+    stranger: ['🕵️', 'Хтось в інтернеті', 'знає адресу webhook', 'Адреса <code>/api/telegram/webhook</code> публічна. Будь-хто може надіслати туди «update» — наприклад, підробити команду від адміна.',
+      'POST https://news.example/api/telegram/webhook\nContent-Type: application/json\n\n{"update_id": 1, "message": {"text": "/help", …}}', 'Секретного заголовка в нього немає — він не знає <code>TELEGRAM_WEBHOOK_SECRET</code>.'],
+    tg: ['☁️', 'Telegram Bot API', 'POST на наш webhook', 'Telegram загортає повідомлення в update і сам робить HTTP POST на адресу з <code>setWebhook</code>, додаючи секрет у заголовок.',
+      { ok: 'POST /api/telegram/webhook\nX-Telegram-Bot-Api-Secret-Token: <секрет із setWebhook>\nContent-Type: application/json\n\n' + UPD('/news 3', 1), unk: 'POST /api/telegram/webhook\nX-Telegram-Bot-Api-Secret-Token: <секрет із setWebhook>\n\n' + UPD('привіт', 2), limit: 'POST /api/telegram/webhook\nX-Telegram-Bot-Api-Secret-Token: <секрет із setWebhook>\n\n' + UPD('/news 3', 21) },
+      'Update — звичайний JSON. Telegram чекає на відповідь недовго.'],
+    secret: ['🔑', 'verify_secret_token', 'кордон довіри', 'Порівнюємо заголовок з нашим секретом за сталий час — <code>hmac.compare_digest</code>, як webhook уроку 47.',
+      { ok: 'verify_secret_token(b"<секрет>", request.headers.get("X-Telegram-Bot-Api-Secret-Token"))\n→ True', unk: 'verify_secret_token(…)\n→ True', limit: 'verify_secret_token(…)\n→ True', bad: 'verify_secret_token(b"<секрет>", None)\n→ False   # заголовка немає' },
+      'Не <code>==</code>: за часом відповіді секрет можна підбирати по символу.'],
+    e401: ['⛔', '401 Unauthorized', 'update не прийнято', 'Секрет не збігся — <code>HTTPException(401)</code>. До aiogram, бази й Telegram справа не доходить.',
+      'HTTP/1.1 401 Unauthorized\n{"detail": "неправильний секрет webhook"}', 'JWT адміна тут не допоможе: у Telegram немає JWT, захист цього ендпоінта — лише секретний заголовок.'],
+    parse: ['🧾', 'Update.model_validate', 'JSON → об’єкт aiogram', 'Pydantic-модель aiogram перевіряє JSON. Не update → <b>400</b> «це не update Telegram».',
+      { ok: "Update(update_id=1, message=Message(\n  text='/news 3', chat=Chat(id=2002, type='private'),\n  from_user=User(id=2002, first_name='Анна')))", unk: "Update(update_id=2, message=Message(text='привіт', chat=Chat(id=2002, …), …))", limit: "Update(update_id=21, message=Message(text='/news 3', …))" },
+      'Далі код працює з об’єктами, а не зі словником.'],
+    ack: ['✅', '200 {"ok": true}', 'Telegram отримав відповідь', 'Обробку ставимо у фон і <b>одразу</b> відповідаємо 200. Не дочекавшись відповіді, Telegram надіслав би той самий update ще раз — і бот відповів би двічі.',
+      'background.add_task(dispatcher.feed_update, bot, update)\nreturn {"ok": True}\n\nHTTP/1.1 200 OK\n{"ok": true}', 'Обробка — після відповіді, у тому ж процесі (<code>BackgroundTasks</code>, урок 39).'],
+    rate: ['⏳', 'RateLimitMiddleware', 'outer: до роутера', 'Лічильник у Redis на людину: ключ <code>rate:bot:tg2002</code>, вікно 60 с, ліміт 20.',
+      { ok: 'INCR   rate:bot:tg2002        → 1\nEXPIRE rate:bot:tg2002 60 NX\n1 ≤ 20 → handler(event, data)', unk: 'INCR rate:bot:tg2002 → 2\n2 ≤ 20 → далі', limit: 'INCR rate:bot:tg2002 → 21\n21 > 20 → handler НЕ викликається' },
+      'Той самий <code>RateLimiter</code>, що й rate limit API (урок 40).'],
+    limited: ['🛑', 'Одне попередження — і тиша', 'count == limit + 1', 'Лише на перше перевищення бот пише попередження. 22-ге, 23-тє повідомлення — тиша: не спамимо у відповідь на спам.',
+      'sendMessage chat_id=2002\ntext=⏳ Забагато запитів: 20 за 60 с. Спробуй через 60 с.\n\n# 22-ге повідомлення → []  (бот мовчить)', 'Справжній вивід тесту: 20-те → відповідь, 21-ше → попередження, 22-ге → нічого.'],
+    router: ['🧭', 'Router: фільтри по черзі', 'перший, що підійшов', 'aiogram перевіряє handlers згори донизу і зупиняється на першому, чий фільтр підійшов.',
+      { ok: 'CommandStart()      ✗\nCommand("help")     ✗\nCommand("news")     ✓  → cmd_news', unk: 'CommandStart() ✗  Command("help") ✗  Command("news") ✗\nCommand("digest") ✗  …  Command("scrape") ✗\nF.text              ✓  → unknown' },
+      '<code>F.text</code> пропускає будь-який текст, тому він — останній.'],
+    inject: ['💉', 'InjectMiddleware', 'inner: сесія бази', 'Відкриваємо <b>свою</b> сесію бази на цей update і кладемо залежності в <code>data</code> — aiogram передасть їх у параметри handler за іменем.',
+      'async with session_factory() as session:\n    data["news"] = NewsRepository(session)\n    data["subscriptions"] = SubscriptionRepository(session)\n    data["redis"], data["llm"], data["admin_ids"] = …\n    result = await handler(event, data)', 'Як <code>Depends(get_db)</code> у FastAPI.'],
+    handler: ['⚙️', 'cmd_news(message, command, news)', 'наш handler', 'Аргумент команди — рядок <code>"3"</code>. Перевіряємо, що це число, обмежуємо 1–10 і просимо репозиторій.',
+      'command.args   = "3"\n"3".isdigit()  → True\ncount = max(1, min(int("3"), 10)) → 3\nrows = await news.latest(3)', '<code>/news abc</code> → «Використання: /news [1–10]».'],
+    unknown: ['🤷', 'unknown(message)', 'жодна команда не підійшла', 'Будь-який інший текст — коротка підказка.',
+      'await message.answer("Не знаю такої команди. /help — що я вмію")', 'Навіть тут працюють обидва middleware: ліміт і сесія.'],
+    sql: ['🗄️', 'NewsRepository.latest(3)', 'SQL у базу', 'ORM перекладає запит у SQL. Той самий метод, що віддає <code>GET /api/news</code>.',
+      'SELECT news.id, news.title, news.url, news.category, …\nFROM news ORDER BY news.id DESC LIMIT 3\n\n→ [NewsRow(id=168, title="Катар спасет переговоры США и Ирана? …"),\n   NewsRow(id=167, title="У Путина зашкаливает паранойя: …"),\n   NewsRow(id=166, title="Администрация Трампа обжаловала …")]', 'Найновіші — за <code>id</code>: він зростає разом із часом збору.'],
+    fmt: ['🧹', 'esc · link · split_message', 'дані → безпечний HTML', 'Кожен заголовок — через <code>link(url, title)</code>, категорія — через <code>esc</code>. Частини ≤ 4096 символів.',
+      '📰 <b>Останні новини</b> (3)\n\n• <a href="https://www.rbc.ua/ukr/news/katar-vryatue-peregovori-ssha-ta-iranu-vens-1778281213.html">Катар спасет переговоры США и Ирана? Вэнс встретился с главным посредником</a> <i>Новини</i>\n• <a href="…putina-zashkalyue-paranoya…">У Путина зашкаливает паранойя: …</a> <i>Новини</i>\n• <a href="…administratsiya-trampa…">Администрация Трампа обжаловала …</a> <i>Новини</i>', 'Заголовок з «&» чи «<» інакше зламав би все повідомлення.'],
+    send: ['📤', 'message.answer → sendMessage', 'HTTP до Telegram', 'Бот робить звичайний HTTP-запит до Bot API. Тепер уже <b>ми</b> клієнт, а Telegram — сервер.',
+      { ok: 'POST https://api.telegram.org/bot<TOKEN>/sendMessage\nchat_id=2002  parse_mode=HTML\ndisable_web_page_preview=true\ntext=📰 <b>Останні новини</b> (3) …\n\n← 200 {"ok": true, "result": {"message_id": …}}', unk: 'POST …/sendMessage\nchat_id=2002  parse_mode=HTML\ntext=Не знаю такої команди. /help — що я вмію\n\n← 200 {"ok": true, …}' },
+      'Відповідь іде <b>окремим</b> запитом, а не у відповідь на webhook.'],
+    commit: ['💾', 'session.commit()', 'кінець InjectMiddleware', 'Handler завершився — фіксуємо зміни і закриваємо сесію. Для <code>/news</code> змін немає, для <code>/subscribe</code> тут з’являється рядок у таблиці.',
+      'await session.commit()\n# async with → сесія закрита', 'Без COMMIT <code>/subscribe</code> відповів би «✅», а підписки в базі не було б.'],
+    reply: ['💬', 'Анна бачить відповідь', 'Telegram показує повідомлення', 'Telegram відмальовує HTML: жирний заголовок, посилання, курсив.',
+      { ok: '📰 Останні новини (3)\n\n• Катар спасет переговоры США и Ирана? …   Новини\n• У Путина зашкаливает паранойя: …   Новини\n• Администрация Трампа обжаловала …   Новини', unk: 'Не знаю такої команди. /help — що я вмію', limit: '⏳ Забагато запитів: 20 за 60 с. Спробуй через 60 с.' },
+      'Від натискання до відповіді — десяті частки секунди.'],
+  };
+  const SC = {
+    ok: ['① /news 3 — успіх ✅', ['user', 'tg', 'secret', 'parse', 'ack', 'rate', 'router', 'inject', 'handler', 'sql', 'fmt', 'send', 'commit', 'reply']],
+    unk: ['② «привіт» — жодна команда', ['user', 'tg', 'secret', 'parse', 'ack', 'rate', 'router', 'inject', 'unknown', 'send', 'commit', 'reply']],
+    bad: ['③ чужий POST без секрету ⛔', ['stranger', 'secret', 'e401']],
+    limit: ['④ 21-ше повідомлення за хвилину', ['user', 'tg', 'secret', 'parse', 'ack', 'rate', 'limited', 'reply']],
+  };
+  const COL = { user: 'c-g', stranger: 'c-e', tg: 'c-g', secret: 'c-m', e401: 'c-e', parse: 'c-m', ack: 'c-m', rate: 'c-m', limited: 'c-e', router: 'c-m', inject: 'c-m', handler: 'c-s', unknown: 'c-s', sql: 'c-s', fmt: 'c-s', send: 'c-s', commit: 'c-s', reply: 'c-g' };
+  const ORDER = ['user', 'stranger', 'tg', 'secret', 'e401', 'parse', 'ack', 'rate', 'limited', 'router', 'inject', 'handler', 'unknown', 'sql', 'fmt', 'send', 'commit', 'reply'];
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Шлях update: від Анни до бази й назад</h2>
+    <p class="lead">Одна адреса <code>POST /api/telegram/webhook</code> — і чотири різні долі update. Обери сценарій і йди кроками: на кожному кроці видно <b>справжні дані</b> в цей момент.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    const data = typeof n[4] === 'string' ? n[4] : (n[4][sc] || n[4].ok);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = n[3];
+    $('#nc', el).textContent = data;
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 13. Код webhook: чотири результати */
+add('outcomes', 'Архітектура і шлях update', (el) => {
+  const CODE = [
+    ['@app.post("/api/telegram/webhook", tags=["telegram"], summary="Update від Telegram")', '', 'all'],
+    ['async def telegram_webhook(request: Request, background: BackgroundTasks) -> dict[str, bool]:', '', 'all'],
+    ['    bot, dispatcher, settings = request.app.state.bot, request.app.state.dispatcher, request.app.state.telegram', '', 'all'],
+    ['    if bot is None or dispatcher is None or settings is None or settings.webhook_secret is None:', '', 'all'],
+    ['        raise HTTPException(503, detail="бот вимкнений або працює через polling")', 'bad', 'off'],
+    ['    if not verify_secret_token(settings.webhook_secret.encode(), request.headers.get(TELEGRAM_SECRET_HEADER)):', '', 'sec bad ok'],
+    ['        raise HTTPException(401, detail="неправильний секрет webhook")', 'bad', 'sec'],
+    ['    try:', '', 'bad ok'],
+    ['        update = Update.model_validate(await request.json(), context={"bot": bot})', '', 'bad ok'],
+    ['    except (ValueError, ValidationError) as error:', '', 'bad'],
+    ['        raise HTTPException(400, detail="це не update Telegram") from error', 'bad', 'bad'],
+    ['    background.add_task(dispatcher.feed_update, bot, update)', 'ok', 'ok'],
+    ['    return {"ok": True}', 'ok', 'ok'],
+  ];
+  const O = {
+    off: ['Без BOT_TOKEN', '<span class="pill bad">503</span> <code>{"detail":"бот вимкнений або працює через polling"}</code>', 'Бота немає (або він на polling) — ендпоінт чесно каже, що приймати нікому.'],
+    sec: ['Без секрету', '<span class="pill bad">401</span> <code>{"detail":"неправильний секрет webhook"}</code>', 'Хтось інший постукав без заголовка. Ні JSON, ні aiogram навіть не торкаємось.'],
+    bad: ['Не update', '<span class="pill warn">400</span> <code>{"detail":"це не update Telegram"}</code>', 'Секрет правильний, але тіло — <code>{"hello": 1}</code>. Pydantic-модель <code>Update</code> його не прийняла.'],
+    ok: ['Справжній update', '<span class="pill ok">200</span> <code>{"ok":true}</code> → у фоні <code>feed_update</code> → «📰 Останні новини (1) …»', 'Усе гаразд: відповідаємо одразу, а бот відповідає Анні вже після.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову</p>
+    <h2>Один ендпоінт — чотири результати</h2>
+    <p class="lead">Ось увесь вхід update у коді <code>news_hub/api.py</code>. Обери сценарій — підсвітяться рядки, які реально виконаються. Статуси — справжні відповіді застосунку.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Порядок перевірок — від дешевого до дорогого: є бот? → правильний секрет? → валідний JSON? Лише потім — робота.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">news_hub/api.py</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2] === 'all' || CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on && CODE[j][2] !== 'all'); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ok');
+});
+
+/* 14. Порядок handler */
+add('order', 'Архітектура і шлях update', (el, ctx) => {
+  const H = [['cmd_start', 'CommandStart()', t => /^\/start\b/.test(t)], ['cmd_help', 'Command("help")', t => /^\/help\b/.test(t)], ['cmd_news', 'Command("news")', t => /^\/news\b/.test(t)], ['cmd_digest', 'Command("digest")', t => /^\/digest\b/.test(t)], ['cmd_subscribe', 'Command("subscribe")', t => /^\/subscribe\b/.test(t)], ['cmd_unsubscribe', 'Command("unsubscribe")', t => /^\/unsubscribe\b/.test(t)], ['cmd_subscriptions', 'Command("subscriptions")', t => /^\/subscriptions\b/.test(t)], ['cmd_scrape', 'Command("scrape")', t => /^\/scrape\b/.test(t)], ['unknown', 'F.text', t => true]];
+  const REPLY = { cmd_help: '<b>Команди</b> /news [N] — …', cmd_subscribe: '✅ Підписка на «бюджет»', cmd_subscriptions: 'Твої підписки: «бюджет»', unknown: 'Не знаю такої команди. /help — що я вмію' };
+  let first = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Експеримент · змінити й подивитись</p>
+    <h2>Порядок handler має значення</h2>
+    <p class="lead">aiogram перевіряє handlers <b>згори донизу</b> і бере перший, чий фільтр підійшов. Порядок решти команд не важливий — їхні фільтри не перетинаються. А от <code>F.text</code> («будь-який текст») підходить і до команд.</p>
+    <p class="tip">🔮 Перенеси <code>F.text</code> на самий початок. Що бот відповість на <code>/help</code>, <code>/subscribe бюджет</code>, <code>/subscriptions</code>? Передбач — потім натисни.</p>
+    <p class="note">Справжній вивід цього експерименту з уроку: на всі три — <code>['Не знаю такої команди. /help — що я вмію']</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="controls"><button class="btn ghost" id="tog" type="button"></button></div>
+    <div class="onion" id="hs"></div>
+    <div class="controls">${['/help', '/subscribe бюджет', '/subscriptions', 'привіт'].map(t => `<button class="btn c" type="button">${t}</button>`).join('')}</div>
+    <div class="caption" id="cap">Обери повідомлення.</div>
+  </div>`;
+  const list = () => first ? [H[8]].concat(H.slice(0, 8)) : H;
+  const draw = () => {
+    $('#tog', el).textContent = first ? '↩ Повернути F.text останнім' : '⚠ Перенести F.text на початок';
+    $('#hs', el).innerHTML = list().map(h => `<div class="layer"><span>${h[1]}</span><span class="note">${h[0]}</span></div>`).join('');
+  };
+  $('#tog', el).onclick = () => { ctx.run++; first = !first; draw(); $('#cap', el).textContent = 'Обери повідомлення.'; };
+  $$('.c', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, t = b.textContent, L = $$('#hs .layer', el), hs = list();
+    L.forEach(l => l.classList.remove('in', 'out', 'core'));
+    for (let i = 0; i < hs.length; i++) {
+      const hit = hs[i][2](t);
+      L[i].classList.add(hit ? 'out' : 'in');
+      $('#cap', el).innerHTML = `${hs[i][1]} → ${hit ? '<b>✓ підійшов</b>' : '✗'}`;
+      await sleep(380); if (my !== ctx.run) return;
+      if (hit) { $('#cap', el).innerHTML = `<b>${hs[i][0]}</b> → «${REPLY[hs[i][0]]}»`; return; }
+    }
+  });
+  draw();
+});
+
+/* 15. Middleware і COMMIT */
+add('middleware', 'Архітектура і шлях update', (el, ctx) => {
+  let commit = true;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · middleware</p>
+    <h2>Outer і inner: ліміт до роутера, сесія — навколо handler</h2>
+    <p class="lead"><b>Outer</b> middleware бачить <b>кожен</b> update ще до роутера — ідеально для ліміту. <b>Inner</b> працює лише коли handler знайдено — там відкриваємо сесію бази і робимо COMMIT.</p>
+    ${codeLines([
+      ['async def __call__(self, handler, event, data):', ''],
+      ['    async with self._factory() as session:', ''],
+      ['        data["news"] = NewsRepository(session)', ''],
+      ['        data["subscriptions"] = SubscriptionRepository(session)', ''],
+      ['        result = await handler(event, data)', 'ok'],
+      ['        await session.commit()', 'warn'],
+      ['        return result', ''],
+    ], 'mc')}
+    <p class="note">Поглиблено: aiogram — <a href="https://docs.aiogram.dev/en/latest/dispatcher/middlewares.html" target="_blank" rel="noopener">Middlewares</a>, <a href="https://docs.aiogram.dev/en/latest/dispatcher/dependency_injection.html" target="_blank" rel="noopener">Dependency injection</a>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Експеримент: прибери COMMIT</span>
+    <div class="controls"><button class="btn ghost" id="tog" type="button"></button><button class="btn" id="go" type="button">/subscribe бюджет → /subscriptions</button></div>
+    ${phoneHTML('mp', 'news_hub_bot', 'бот')}
+    <div class="caption" id="cap">Передбач: що побачить користувач без <code>session.commit()</code>?</div>
+  </div>`;
+  const draw = () => { $('#tog', el).textContent = commit ? 'Зараз: з commit()' : 'Зараз: БЕЗ commit()'; $$('#mc .ln', el)[5].style.opacity = commit ? 1 : .3; };
+  $('#tog', el).onclick = () => { ctx.run++; commit = !commit; draw(); $('#mp', el).innerHTML = ''; };
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, box = $('#mp', el); box.innerHTML = '';
+    bubble(box, 'me', '/subscribe бюджет'); await sleep(600); if (my !== ctx.run) return;
+    bubble(box, 'bot', '✅ Підписка на «бюджет»'); await sleep(900); if (my !== ctx.run) return;
+    bubble(box, 'me', '/subscriptions'); await sleep(600); if (my !== ctx.run) return;
+    bubble(box, 'bot', commit ? 'Твої підписки: «бюджет»' : 'Підписок немає. Додай: /subscribe &lt;слово&gt;');
+    $('#cap', el).innerHTML = commit ? 'INSERT виконався, COMMIT зафіксував — підписка в базі.' : '<b>Бот «пообіцяв» те, чого немає в базі.</b> INSERT виконався в сесії, а без COMMIT вона закрилась з ROLLBACK. Тест <code>test_subscriptions</code> це ловить.';
+  };
+  draw();
+});
+
+/* 16. Кордон довіри: що приходить ззовні */
+add('trust', 'HTML-відповідь', (el) => {
+  const P = {
+    'Олена': [null, 'Привіт, <b>Олена</b>!'],
+    '<Олена>': ["Bad Request: can't parse entities: unexpected character at byte offset 11", 'Привіт, <b>&lt;Олена&gt;</b>!'],
+    'Tom & Jerry': ["Bad Request: can't parse entities: unsupported entity at byte offset 15", 'Привіт, <b>Tom &amp; Jerry</b>!'],
+    '<Олена & Ко>': ["Bad Request: can't parse entities: unexpected character at byte offset 11", 'Привіт, <b>&lt;Олена &amp; Ко&gt;</b>!'],
+  };
+  let name = 'Tom & Jerry';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>Усе ззовні — через esc, і лише потім у HTML</h2>
+    <p class="lead">Бот відповідає з <code>parse_mode=HTML</code>. Telegram сам розбирає розмітку і <b>відхиляє все повідомлення</b>, якщо «&lt;», «&gt;» чи «&amp;» стоять поза тегом. Користувач просто не отримує відповіді.</p>
+    <table class="tbl"><thead><tr><th>🌐 Ззовні (будь-що)</th><th>🛃</th><th>✅ У повідомленні</th></tr></thead><tbody>
+      <tr><td><code>from_user.first_name</code></td><td>esc</td><td><code>&lt;b&gt;Tom &amp;amp; Jerry&lt;/b&gt;</code></td></tr>
+      <tr><td>заголовок новини з rbc.ua</td><td>link</td><td><code>&lt;a href="…"&gt;Бюджет &amp;amp; податки&lt;/a&gt;</code></td></tr>
+      <tr><td>слово з <code>/subscribe</code></td><td>normalize + esc</td><td>«бюджет»</td></tr>
+      <tr><td>summary від LLM</td><td>esc</td><td>текст, не розмітка</td></tr>
+      <tr><td><code>from_user.id</code> для <code>/scrape</code></td><td><code>in admin_ids</code></td><td>право змінювати</td></tr>
+    </tbody></table>
+    <p class="tip">Правило проєкту: <b>усе, що прийшло ззовні</b>, іде в текст лише через <code>esc</code> (<code>html.escape(text, quote=False)</code>) або <code>link</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Стартовий /start проти двійника Telegram (справжній вивід)</span>
+    <div class="tabs">${Object.keys(P).map(k => `<button class="btn ghost t" type="button" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+    <pre class="log" id="old"></pre>
+    <span class="wlabel">news_hub: f"Привіт, &lt;b&gt;{esc(name)}&lt;/b&gt;!"</span>
+    <pre class="log" id="new"></pre>
+    ${phoneHTML('tp', 'news_hub_bot', 'що бачить людина')}
+  </div>`;
+  const show = () => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === name));
+    const [err, fixed] = P[name];
+    $('#old', el).innerHTML = `text = f"Привіт, &lt;b&gt;{user.first_name}&lt;/b&gt;!"\n→ ${esc('Привіт, <b>' + name + '</b>!')}\n${err ? `<span class="bad">✗ ${esc(err)}</span>\n<span class="dim">бот мовчить</span>` : '<span class="ok">✓ надіслано</span>'}`;
+    $('#new', el).innerHTML = `→ ${esc(fixed)}\n<span class="ok">✓ надіслано</span>`;
+    const box = $('#tp', el); box.innerHTML = ''; bubble(box, 'me', '/start'); bubble(box, 'bot', fixed);
+  };
+  $$('.t', el).forEach(b => b.onclick = () => { name = b.dataset.k; show(); });
+  show();
+});
+
+/* 17. Ліміт 4096 */
+add('split', 'HTML-відповідь', (el) => {
+  const BAD = ["unexpected character at byte offset 3998", 'unexpected end tag at byte offset 43', 'can\'t find end tag corresponding to start tag "a"', 'unexpected end tag at byte offset 6', 'unexpected end tag at byte offset 38', 'can\'t find end tag corresponding to start tag "a"', 'unexpected end tag at byte offset 18'];
+  const GOOD = [4079, 4017, 4029, 4031, 4031, 4031, 755];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Довге повідомлення</p>
+    <h2>4096 символів — і різати лише між рядками</h2>
+    <p class="lead">Telegram приймає до 4096 символів. Довше — <code>400 Bad Request: message is too long</code>. Наївне рішення стартового коду: різати кожні 4000.</p>
+    ${codeLines([['# ai_bot (стартовий код)', 'dim'], ['return [text[i: i + 4000] for i in range(0, len(text), 4000)]', 'bad']])}
+    <p>Розріз падає посеред <code>&lt;a href="…"&gt;</code> чи <code>&amp;amp;</code> — і обидві половини стають невалідним HTML.</p>
+    ${codeLines([['# news_hub/bot/formatting.py', 'dim'], ['def split_message(lines: list[str], limit: int = MAX_MESSAGE) -> list[str]:', 'ok'], ['    """Рядки → частини ≤ limit, розріз лише між рядками."""', 'dim']])}
+    <p class="note">Бот складає повідомлення з <b>рядків</b>, кожен рядок — цілий HTML. Ділимо лише між ними.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">300 посилань «Новина N: бюджет &amp; податки» — 24 979 символів (вправа 5 ноутбука)</span>
+    <div class="tabs"><button class="btn ghost t" data-k="bad" type="button">кожні 4000</button><button class="btn ghost t" data-k="good" type="button">split_message</button></div>
+    <div id="parts" class="flow"></div>
+    <pre class="log" id="cut"></pre>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#parts', el).innerHTML = (k === 'bad' ? BAD : GOOD).map((x, i) => `<div class="node pop"><span class="ic">${k === 'bad' ? '❌' : '✅'}</span><span><span class="nt">Частина ${i + 1}${k === 'good' ? ` · ${x} символів` : ''}</span><br><span class="nd">${k === 'bad' ? "400 can't parse entities: " + esc(x) : 'валідний HTML'}</span></span></div>`).join('');
+    $('#cut', el).innerHTML = k === 'bad'
+      ? `<span class="dim">кінець частини 1:</span>\n…Новина 48: бюджет &amp;amp; податки&lt;/a&gt;\n<span class="bad">&lt;a</span>\n<span class="dim">початок частини 2:</span>\n<span class="bad"> href="https://www.rbc.ua/ukr/news/49.html"&gt;Новина 49: бюдже</span>…`
+      : '<span class="ok">7 частин, невалідних 0, кожна ≤ 4096</span>';
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('bad');
+});
+
+/* 18. Підписки: збіг за початком слова */
+add('match', 'Підписки і кнопки', (el) => {
+  const TITLES = ['Бюджету бракує 100 млрд', 'Верховна Рада ухвалила закон', 'Це зрада, кажуть експерти', 'Газета вийшла вранці', 'Зеленський дозволив проведення параду в Москві 9 травня', 'Дожди и грозы накроют часть Украины: в каких регионах ждать осадки сегодня'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Підписки</p>
+    <h2>/subscribe бюджет — що вважати збігом?</h2>
+    <p class="lead"><code>/subscribe бюджет</code> записує пару «чат + слово» в таблицю <code>subscriptions</code>. Після збору треба вирішити: ця новина — про бюджет?</p>
+    <p>Як би ти порівнював? <b>Точний збіг слова</b> пропустить «бюджету» — українська змінює закінчення. <b>Підрядок будь-де</b> знайде «рада» в «зрада». Компроміс проєкту — слово заголовка <b>починається</b> з ключового.</p>
+    ${codeLines([['def matches(keyword: str, title: str) -> bool:', ''], ['    return any(word.startswith(keyword) for word in WORD.findall(title.casefold()))', 'ok']])}
+    <p class="tip">Межа методу: «газ» знаходить «Газета». Початок слова ≠ корінь — і це чесно написано в уроці.</p>
+  </div>
+  <div class="widget">
+    <div class="field"><label for="kw" class="note">/subscribe</label><input id="kw" value="бюджет" aria-label="ключове слово"></div>
+    <div class="controls">${['бюджет', 'рада', 'газ', 'зеленськ', 'два слова'].map(w => `<button class="btn ghost w" type="button">${w}</button>`).join('')}</div>
+    <div id="nk" class="note"></div>
+    <table class="tbl"><thead><tr><th>Заголовок</th><th>Збіг?</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>`;
+  const draw = () => {
+    const kw = normKw($('#kw', el).value);
+    $('#nk', el).innerHTML = kw ? `normalize_keyword → <code>${esc(kw)}</code>` : '<span class="pill bad">None</span> → «Використання: /subscribe &lt;слово&gt; — одне слово, 2–40 літер»';
+    $('#tb', el).innerHTML = TITLES.map(t => `<tr><td>${esc(t)}</td><td>${kw ? (matchesKw(kw, t) ? '<span class="pill ok">так</span>' : '<span class="pill wait">ні</span>') : '—'}</td></tr>`).join('');
+  };
+  $('#kw', el).oninput = draw;
+  $$('.w', el).forEach(b => b.onclick = () => { $('#kw', el).value = b.textContent; draw(); });
+  draw();
+});
+
+/* 19. Розсилка */
+add('notify', 'Підписки і кнопки', (el, ctx) => {
+  const C = [
+    ['2002', 'Анна', 'зеленськ', 'ok', 'sendMessage → 200', '🔔 Нові новини за підписками (зеленськ): • У Путіна образилися на дозвіл Зеленського провести парад 9 травня • Зеленський дозволив проведення параду в Москві 9 травня …'],
+    ['3003', 'Боб', 'погода', 'none', 'збігів немає → нічого', 'Жоден заголовок не починається на «погода».'],
+    ['4004', 'Іра', 'україн', 'bad', 'sendMessage → 403 blocked', '{"ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user"} → remove_chat(4004)'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Сповіщення</p>
+    <h2>Нова новина прийшла сама</h2>
+    <p class="lead">Коли сповіщати? Стартовий <code>production_bot</code> мав <code>while True</code> + <code>sleep(3600)</code> і слав по повідомленню на запис. У <code>news_hub</code> розсилку запускає <b>збір</b>, з новинами, які <b>щойно</b> з’явились у базі.</p>
+    <table class="tbl"><thead><tr><th>Відповідь Telegram</th><th>Що робить notify.py</th></tr></thead><tbody>
+      <tr><td><span class="pill ok">200</span></td><td>далі; пауза 0.05 с між повідомленнями</td></tr>
+      <tr><td><span class="pill bad">403</span> blocked</td><td>видалити підписки чату — інакше стукали б щоразу</td></tr>
+      <tr><td><span class="pill warn">429</span> retry_after</td><td>почекати стільки секунд і спробувати ще раз</td></tr>
+      <tr><td>інша помилка</td><td>у звіт; решті розсилка триває</td></tr>
+    </tbody></table>
+    <p class="note"><code>insert_new</code> повертає (<code>RETURNING</code>) лише вставлені рядки: повторний збір тих самих 168 новин → <code>[]</code> → розсилки немає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Збір знімка: 168 нових новин · три підписники (справжній запуск)</span>
+    <div class="flow" id="fl">${C.map(c => `<div class="node"><span class="ic">💬</span><span><span class="nt">чат ${c[0]} · ${c[1]} · «${c[2]}»</span><br><span class="nd st"></span></span></div>`).join('')}</div>
+    <pre class="log" id="out"><span class="dim">subscriptions.by_chat() → {2002: ['зеленськ'], 3003: ['погода'], 4004: ['україн']}</span></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити розсилку</button><button class="btn ghost" id="again" type="button">Зібрати ті самі новини ще раз</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, N = $$('#fl .node', el);
+    N.forEach(n => { n.classList.remove('on', 'done'); $('.st', n).textContent = ''; });
+    $('#out', el).innerHTML = `<span class="dim">subscriptions.by_chat() → {2002: ['зеленськ'], 3003: ['погода'], 4004: ['україн']}</span>`;
+    for (let i = 0; i < C.length; i++) {
+      N[i].classList.add('on'); await sleep(900); if (my !== ctx.run) return;
+      $('.st', N[i]).innerHTML = `<span class="pill ${C[i][3] === 'ok' ? 'ok' : C[i][3] === 'bad' ? 'bad' : 'wait'}">${C[i][4]}</span>`;
+      $('#out', el).innerHTML += `\n<span class="${C[i][3] === 'bad' ? 'bad' : C[i][3] === 'ok' ? 'ok' : 'dim'}">${esc(C[i][0])}: ${esc(C[i][5])}</span>`;
+      N[i].classList.replace('on', 'done'); await sleep(500); if (my !== ctx.run) return;
+    }
+    $('#out', el).innerHTML += `\n\n<span class="warn">NotifyReport(chats=2, sent=1, blocked=[4004], failed={})</span>\nпідписки 4004 після розсилки: []`;
+  };
+  $('#again', el).onclick = () => { ctx.run++; $$('#fl .node', el).forEach(n => { n.classList.remove('on', 'done'); $('.st', n).textContent = ''; }); $('#out', el).innerHTML = `insert_new(ті самі 168) → <span class="ok">[]</span>\nnotify_subscribers(bot, subs, []) → NotifyReport(chats=0, sent=0, …)\n<span class="dim">нікого не сповіщено вдруге</span>`; };
+});
+
+/* 20. Кнопки і callback (самостійне завдання) */
+add('buttons', 'Підписки і кнопки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Спробуй самостійно · кнопки</p>
+    <h2>Кнопка «Відписатися» під сповіщенням</h2>
+    <p class="lead">Набирати <code>/unsubscribe бюджет</code> незручно. Під сповіщенням можна поставити <b>inline-кнопку</b>. Її натискання приходить не як <code>message</code>, а як окремий тип update — <code>callback_query</code> з рядком <code>callback_data</code>.</p>
+    <p>Бот обробляє його (у aiogram — <code>router.callback_query(...)</code>), видаляє підписку і обов’язково відповідає <code>answerCallbackQuery</code> — інакше кнопка «крутиться».</p>
+    <p class="tip"><b>Критерії з уроку:</b> <code>callback_data</code> ≤ 64 байти і лише слово; натискання з <b>іншого</b> чату не видаляє чужу підписку (<code>callback_query.message.chat.id</code>); двійник отримує <code>answerCallbackQuery</code>; є тест.</p>
+    <p class="note">Не забудь: зараз webhook просить <code>allowed_updates=["message"]</code> — для кнопок туди треба додати <code>"callback_query"</code>.</p>
+  </div>
+  <div class="widget">
+    ${phoneHTML('bp', 'news_hub_bot', 'бот')}
+    <pre class="log" id="cb"><span class="dim">… натисни кнопку під сповіщенням</span></pre>
+    <div class="field"><label for="cd" class="note">callback_data:</label><input id="cd" class="wide" value="unsub:бюджет" aria-label="callback_data"></div>
+    <p id="bytes"></p>
+  </div>`;
+  const box = $('#bp', el);
+  bubble(box, 'bot', '🔔 Нові новини за підписками (бюджет):\n\n• <a href="#">Бюджету бракує 100 млрд</a><div class="ikb"><button type="button" class="btn ghost" id="ub">Відписатися від «бюджет»</button></div>');
+  $('#ub', el).onclick = () => {
+    $('#cb', el).innerHTML = `<span class="ok">Telegram → бот</span>\n{"update_id": …, "callback_query": {\n  "id": "…", "from": {"id": 2002, …},\n  "message": {"chat": {"id": 2002}, …},\n  "data": "${esc($('#cd', el).value)}"}}\n\n<span class="warn">бот → Telegram</span>  answerCallbackQuery(callback_query_id="…", text="Відписано")`;
+    if (!$('.toast', box)) box.insertAdjacentHTML('beforeend', '<div class="toast pop">Відписано від «бюджет»</div>');
+  };
+  const bytes = () => { const n = new TextEncoder().encode($('#cd', el).value).length; $('#bytes', el).innerHTML = `${n} байт ${n >= 1 && n <= 64 ? '<span class="pill ok">≤ 64 — ок</span>' : '<span class="pill bad">поза межами 1–64 — Telegram не прийме кнопку</span>'} <span class="note">кирилиця в UTF-8 — 2 байти на літеру</span>`; };
+  $('#cd', el).oninput = bytes; bytes();
+});
+
+/* 21. Налаштування і деплой */
+add('settings', 'Продакшн і помилки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Деплой · змінні середовища</p>
+    <h2>Polling чи webhook вирішують змінні середовища</h2>
+    <p class="lead">Код той самий. <code>load_bot_settings()</code> дивиться на змінні і вирішує: бота немає, polling чи webhook. Помилка конфігурації — <b>при старті</b>, а не мовчазний бот.</p>
+    <table class="tbl"><tbody>
+      <tr><td><code>BOT_TOKEN</code></td><td>від @BotFather; немає — бота немає</td></tr>
+      <tr><td><code>TELEGRAM_WEBHOOK_URL</code></td><td>є — webhook; немає — <code>python -m news_hub.bot</code> (polling)</td></tr>
+      <tr><td><code>TELEGRAM_WEBHOOK_SECRET</code></td><td>32–256 символів <code>A-Z a-z 0-9 _ -</code></td></tr>
+      <tr><td><code>TELEGRAM_API_URL</code></td><td>двійник або локальний Bot API server</td></tr>
+      <tr><td><code>BOT_ADMIN_IDS</code></td><td>user_id через кому — хто може <code>/scrape</code></td></tr>
+    </tbody></table>
+    <p class="note">Поглиблено: ${book('tutorials/09_telegram_bot/polling_webhook/', 'Крок 9 · Polling і webhook')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Спробуй конфігурацію — логіка bot/settings.py</span>
+    <div class="field"><label class="note" for="v1" style="width:220px">BOT_TOKEN</label><input id="v1" class="wide" value="123456:TEST-TOKEN"></div>
+    <div class="field"><label class="note" for="v2" style="width:220px">TELEGRAM_WEBHOOK_URL</label><input id="v2" class="wide" value="http://news.example/api/telegram/webhook"></div>
+    <div class="field"><label class="note" for="v3" style="width:220px">TELEGRAM_WEBHOOK_SECRET</label><input id="v3" class="wide" value="secret"></div>
+    <div class="field"><label class="note" for="v4" style="width:220px">TELEGRAM_API_URL</label><input id="v4" class="wide" value=""></div>
+    <div class="controls"><button class="btn ghost" id="fix" type="button">Виправити все</button><button class="btn ghost" id="poll" type="button">Режим розробки</button></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const run = () => {
+    const [tok, url, sec, api] = ['#v1', '#v2', '#v3', '#v4'].map(s => $(s, el).value);
+    let r;
+    if (!tok) r = '<span class="dim">load_bot_settings() → None</span>\nбота немає — API працює як в уроці 47';
+    else if (url && !url.startsWith('https://') && !api) r = '<span class="bad">RuntimeError: TELEGRAM_WEBHOOK_URL: Telegram надсилає webhook лише на https://</span>\nзастосунок не стартує';
+    else if (url && !/^[A-Za-z0-9_-]{32,256}$/.test(sec)) r = `<span class="bad">RuntimeError: TELEGRAM_WEBHOOK_SECRET: 32–256 символів A-Z a-z 0-9 _ - (згенеруй: python -c 'import secrets; print(secrets.token_urlsafe(48))')</span>\nзараз: ${sec.length} символів`;
+    else if (url) r = `<span class="ok">webhook</span>: lifespan → bot.set_webhook(${esc(url)},\n    secret_token=…, allowed_updates=["message"])\n${api ? 'бот ходить на ' + esc(api) : 'бот ходить на api.telegram.org'}`;
+    else r = '<span class="ok">polling</span>: python -m news_hub.bot\n→ delete_webhook() → set_my_commands → start_polling (getUpdates)';
+    $('#out', el).innerHTML = r;
+  };
+  $$('input', el).forEach(i => i.oninput = run);
+  $('#fix', el).onclick = () => { $('#v2', el).value = 'https://news.example/api/telegram/webhook'; $('#v3', el).value = 'kR3v_9xQm2LwPz8Tn4Hc7Ys1Ub6Ja0Ve5Gd'; run(); };
+  $('#poll', el).onclick = () => { $('#v2', el).value = ''; $('#v3', el).value = ''; run(); };
+  run();
+});
+
+/* 22. Продакшн: webhook на сервері */
+add('production', 'Продакшн і помилки', (el) => {
+  const R = [
+    ['Секрет у шляху /webhook/{SECRET}, порівняння !=', 'Шлях без секрету; заголовок X-Telegram-Bot-Api-Secret-Token через verify_secret_token', 'Шлях потрапляє в журнали nginx і uvicorn; compare_digest — сталий час.'],
+    ['await dp.feed_update(...) до відповіді', '200 одразу, обробка — BackgroundTasks', 'Telegram чекає недовго і, не дочекавшись, надсилає update повторно — бот відповів би кілька разів.'],
+    ['При зупинці await bot.delete_webhook()', 'Webhook лишається', 'Під час перезапуску новий процес уже поставив webhook. Старий, зупиняючись, прибрав би його — і Telegram перестав би надсилати update.'],
+    ['Бот створюється завжди, BOT_TOKEN обов’язковий', 'Без BOT_TOKEN бота немає', 'Один застосунок: розробка без бота, сервер з ботом.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Production</p>
+    <h2>Webhook на сервері: HTTPS, 200 одразу, не видаляти</h2>
+    <p class="lead">Telegram надсилає webhook <b>лише на https://</b>. Тому на сервері перед FastAPI стоїть проксі з сертифікатом — як у будь-якого сайту.</p>
+    <pre class="log">  Telegram ── HTTPS ──▶ <span class="warn">nginx :443</span>  (сертифікат)
+                             ▼
+                      <span class="warn">uvicorn</span> → <span class="ok">news_hub (FastAPI)</span>
+                             │  POST /api/telegram/webhook
+                             ▼
+                <span class="warn">PostgreSQL</span>      <span class="warn">Redis</span></pre>
+    <p class="note">Уроки 49–51: <code>news_hub</code>, PostgreSQL, Redis і бот — у контейнерах; <code>BOT_TOKEN</code> і секрети — у змінних середовища, не в образі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Було (production_bot) → стало (news_hub). Натисни — чому</span>
+    <table class="tbl"><thead><tr><th>Було</th><th>Стало</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="note">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">Натисни рядок.</div>
+    <pre class="log"><span class="dim"># справжній запуск з уроку</span>
+webhook: http://127.0.0.1:8047/api/telegram/webhook   <span class="dim">← lifespan</span>
+POST /api/telegram/webhook без секрету      → <span class="bad">401</span>
+(uvicorn зупинено) getWebhookInfo → …/api/telegram/webhook   <span class="ok">← лишився</span></pre>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); $('#cap', el).textContent = R[+tr.dataset.i][2]; });
+});
+
+/* 23. Двійник Telegram */
+add('twin', 'Продакшн і помилки', (el) => {
+  const R = {
+    '401': ['неправильний токен', 'POST /botWRONG/getMe', '401 {"ok": false, "error_code": 401, "description": "Unauthorized"}'],
+    '403': ['заблокований чат', 'POST /bot<TOKEN>/sendMessage  chat_id=4004', '403 {"ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user"}'],
+    '429': ['ліміт', 'POST /bot<TOKEN>/sendMessage  (twin.retry_after = 1)', '429 {"ok": false, "error_code": 429, "description": "Too Many Requests: retry after 1",\n     "parameters": {"retry_after": 1}}'],
+    'html': ['HTML поза тегом', 'POST /bot<TOKEN>/sendMessage  text=Tom & Jerry  parse_mode=HTML', '400 {"ok": false, "error_code": 400,\n     "description": "Bad Request: can\'t parse entities: unsupported entity at byte offset 4"}'],
+    '4096': ['понад 4096', 'POST /bot<TOKEN>/sendMessage  text=x * 4097', '400 {"ok": false, "error_code": 400, "description": "Bad Request: message is too long"}'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · тести</p>
+    <h2>«Telegram» без Telegram: двійник Bot API</h2>
+    <p class="lead">Токена немає ні в Colab, ні в CI. Тому тести й ноутбук працюють проти <b>двійника</b> — <code>tests/telegram_twin.py</code>: aiohttp-сервер, що відповідає у форматі Bot API і <b>записує кожен виклик</b>.</p>
+    ${codeLines([['bot = create_bot(twin.token, twin.url)   # не api.telegram.org', 'ok'], ['[reply] = await telegram.say("/start", first_name="<Олена & Ко>")', ''], ['assert "<b>&lt;Олена &amp; Ко&gt;</b>" in reply', 'warn']])}
+    <p class="tip blue">Двійник — не Telegram. Він відтворює лише задокументовані правила. Справжню доставку, реальні ліміти й нові зміни API перевіряє тільки тестовий бот зі справжнім токеном.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Правила двійника (справжні відповіді)</span>
+    <div class="tabs">${Object.entries(R).map(([k, v]) => `<button class="btn ghost t" type="button" data-k="${k}">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <pre class="log"><span class="dim">$ pytest</span>
+335 passed, 2 deselected
+<span class="dim">$ mypy --strict news_hub</span>
+Success: no issues found in 26 source files</pre>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); const r = R[k]; $('#out', el).innerHTML = `<span class="warn">${esc(r[1])}</span>\n<span class="bad">${esc(r[2])}</span>`; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('403');
+});
+
+/* 24. Типові помилки */
+add('mistakes', 'Продакшн і помилки', (el) => {
+  const M = [
+    ['🔑 Токен у коді або в Git', 'BOT_TOKEN — лише змінна середовища. Потрапив у Git → /revoke у @BotFather.'],
+    ['🧨 Ім’я чи заголовок у HTML без esc', 'Telegram відхиляє все повідомлення — бот мовчить. esc / link для всього ззовні.'],
+    ['🕳️ F.text зареєстровано першим', 'Перехоплює всі команди: «Не знаю такої команди» на /help. F.text — останній.'],
+    ['💾 Немає COMMIT у middleware', '«✅ Підписка» — а в базі порожньо. COMMIT після handler.'],
+    ['🔁 Polling і webhook одночасно', 'Telegram віддає update лише одним способом. Polling спершу викликає delete_webhook().'],
+    ['🐢 Довга обробка до відповіді webhook', 'Telegram надсилає update повторно — бот відповідає кілька разів. 200 одразу, обробка у фоні.'],
+    ['🔢 chat_id як Integer', 'Id груп на кшталт -1001234567890 не влазять у 32 біти. BigInteger.'],
+    ['👥 Права адміна за chat_id', 'У групі один chat_id на всіх. Перевіряти from_user.id in admin_ids.'],
+    ['♻️ Router як змінна модуля', '«Router is already attached» на другому диспетчері. build_router() — новий щоразу.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Дебаг</p>
+    <h2>Дев’ять помилок, які ловить цей урок</h2>
+    <p class="lead">Кожна з них — справжня: або була в стартовому коді, або її ловить тест <code>news_hub</code>.</p>
+    <p>Спершу спробуй сам сказати, що буде і як виправити, — потім натисни картку.</p>
+    <p class="tip">Перший крок дебагу бота: <b>подивись, що відповів Telegram</b>. 400/401/403/429 з <code>description</code> майже завжди прямо каже, що не так.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${m[0]}</h3><span class="note fx"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => { c.classList.toggle('sel'); $('.fx', c).innerHTML = c.classList.contains('sel') ? esc(M[+c.dataset.i][1]) : ''; });
+});
+
+/* 25. Знайди помилку */
+add('findbug', 'Продакшн і помилки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Тест зелений. Кому бот не відповість ніколи?</h2>
+    <p class="lead">Handler зі стартового коду і його тест. Тест проходить.</p>
+    ${codeLines([
+      ['@router.message(CommandStart())', 'warn'],
+      ['async def cmd_start(message: Message, history_repo: HistoryRepository) -> None:', ''],
+      ['    user = message.from_user', ''],
+      ['    await history_repo.clear(user.id)', ''],
+      ['    await message.answer(', ''],
+      ['        f"Привіт, <b>{user.first_name}</b>! 🤖\\n\\n"', 'bad'],
+      ['        f"Просто напиши своє запитання.",', ''],
+      ['        parse_mode="HTML",', ''],
+      ['    )', ''],
+      ['', ''],
+      ['async def test_start_greets_user():', 'dim'],
+      ['    update = make_update("/start", first_name="Олена")', 'dim'],
+      ['    await dp.feed_update(bot, update)', 'dim'],
+      ['    assert "Привіт, <b>Олена</b>!" in sent_messages[-1]', 'dim'],
+    ])}
+  </div>
+  <div class="widget">
+    <details class="reveal"><summary>Справжній вивід проти двійника</summary>
+      <pre class="log">/start від 'Олена': <span class="ok">надіслано</span>
+/start від '&lt;Олена&gt;': <span class="bad">TelegramBadRequest: … can't parse entities:
+   unexpected character at byte offset 11</span>
+/start від 'Tom &amp; Jerry': <span class="bad">TelegramBadRequest: … can't parse entities:
+   unsupported entity at byte offset 15</span></pre>
+    </details>
+    <details class="reveal"><summary>Відповідь</summary>
+      <p>Ім’я вставлено в HTML без екранування. Для Telegram «&lt;» і «&amp;» поза тегом — зламана розмітка, і він відхиляє все повідомлення. Бот мовчить, а користувач не розуміє чому. Тест перевіряв лише «звичайне» ім’я.</p>
+    </details>
+    <details class="reveal"><summary>Виправлення і тест</summary>
+      ${codeLines([['await message.answer(f"Привіт, <b>{esc(name)}</b>! Я бот новинного агрегатора news_hub.\\n\\n{HELP}")', 'ok'], ['', ''], ['async def test_start_escapes_user_name(telegram: BotHarness) -> None:', ''], ['    [reply] = await telegram.say("/start", first_name="<Олена & Ко>")', ''], ['    assert "<b>&lt;Олена &amp; Ко&gt;</b>" in reply', 'ok']])}
+      <p class="note">Двійник, як Telegram, не пропустить невалідну розмітку — тож кожна прийнята ним відповідь заодно перевіряє HTML.</p>
+    </details>
+  </div>`;
+});
+
+/* 26. Що далі */
+add('route', 'Що далі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Що далі: Docker, Compose, CI/CD</h2>
+    <p class="lead">Бот працює, тести зелені. Наступний крок — запустити <code>news_hub</code>, PostgreSQL, Redis і бота разом у контейнерах і перевіряти кожну зміну автоматично.</p>
+    <p class="tip green">Практика уроку: розібраний приклад <code>/search &lt;слово&gt;</code> (той самий <code>NewsRepository.search</code>, що й <code>GET /api/news/search</code>), «Зміни приклад» і кнопка «Відписатися» — у тексті уроку і ноутбуці (бот розмовляє з двійником прямо в ноутбуці).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Де читати в книзі News Hub: FastAPI Zero to Hero</span>
+    <div class="route">
+      <span class="ls">9 ·</span><span>${book('tutorials/09_telegram_bot/bot_structure/', 'Фабрики, роутер, залежності')} — як влаштовано бота над API; довідник: ${book('09_integrations/telegram_bots/', 'Telegram-бот')}</span>
+      <span class="ls">9 ·</span><span>${book('tutorials/09_telegram_bot/html_replies/', 'HTML: екранування і 4096')}</span>
+      <span class="ls">9 ·</span><span>${book('tutorials/09_telegram_bot/subscriptions_notify/', 'Підписки і сповіщення')}</span>
+      <span class="ls">9 ·</span><span>${book('tutorials/09_telegram_bot/polling_webhook/', 'Polling і webhook')}; довідник: ${book('08_security/webhooks_and_signatures/', 'Webhook і підписи')}</span>
+      <span class="ls">✔</span><span>${book('tutorials/09_telegram_bot/', 'Крок 9 цілком')} → ${book('tutorials/09_telegram_bot/checkpoint/', 'контрольна точка')}</span>
+      <span class="ls">49–51</span><span>Docker, Compose, CI/CD — бот і секрети в контейнерах</span>
+    </div>
+    <span class="wlabel">А як це в Django</span>
+    <p>Бібліотека та сама (aiogram / python-telegram-bot); webhook — звичайна view з <code>@csrf_exempt</code> і перевіркою секрету. Сповіщення після події — сигнали <code>post_save</code> або явний виклик у сервісі + Celery: <a href="${DJ}08_background_tasks/implementation/" target="_blank" rel="noopener">Django-книга, крок 8</a>.</p>
+    <p class="note">Документація: <a href="https://core.telegram.org/bots/api" target="_blank" rel="noopener">Telegram Bot API</a> · <a href="https://docs.aiogram.dev/en/latest/" target="_blank" rel="noopener">aiogram 3</a> · <a href="${BOOK}reference/django_to_fastapi/" target="_blank" rel="noopener">Від Django до FastAPI</a></p>
+  </div>`;
+});
+
+/* 27. Квіз */
+add('quiz', 'Що далі', (el) => {
+  const Q = [
+    ['Хто викликає наш handler cmd_news?', ['Телефон Анни напряму', 'Telegram — після POST на webhook і маршрутизації aiogram', 'База даних', 'Redis'], 1, 'Анна говорить лише з Telegram. Telegram робить POST на наш webhook, а Dispatcher aiogram знаходить handler за фільтром.'],
+    ['Webhook відповідає Telegram через 2 хвилини. Що буде?', ['Нічого страшного', 'Telegram надішле той самий update повторно — бот відповість кілька разів', 'Telegram заблокує бота', '401'], 1, 'Telegram вважає доставку невдалою і повторює. Тому 200 — одразу, обробка — у <code>BackgroundTasks</code>.'],
+    ['F.text зареєстрували першим. Відповідь на /help?', ['Довідка', 'Не знаю такої команди. /help — що я вмію', 'Нічого', 'Помилка'], 1, 'aiogram бере перший handler, чий фільтр підійшов. <code>F.text</code> підходить до будь-якого тексту, зокрема до команд.'],
+    ['Користувач з ім’ям «Tom & Jerry» пише /start старому боту. Що станеться?', ['Привітання з Tom & Jerry', 'Telegram відхилить повідомлення (400 can’t parse entities) — бот мовчить', 'Бот впаде назавжди', 'Ім’я обріжеться'], 1, '«&» поза тегом — невалідний HTML. Виправлення — <code>esc(name)</code>.'],
+    ['Користувач заблокував бота. Що після наступного збору?', ['Помилка зупиняє розсилку всім', 'sendMessage → 403 → підписки цього чату видалено, решті розсилка триває', 'Бот пише йому ще раз через годину', 'Нічого'], 1, 'Наступного разу чату вже немає серед підписок — запитів до нього немає.'],
+    ['Навіщо розсилці insert_new, якщо є add_many?', ['Швидше', 'Треба знати, ЯКІ саме новини нові — інакше повторний збір знову сповістив би всіх', 'Для логів', 'Так вимагає Telegram'], 1, '<code>add_many</code> повертає лише кількість, <code>insert_new</code> — вставлені рядки (<code>RETURNING</code>).'],
+    ['Чому бот у webhook-режимі не видаляє webhook при зупинці?', ['Забули', 'При перезапуску новий процес уже поставив webhook — старий, видаляючи, залишив би бота без update', 'Telegram забороняє', 'Щоб зекономити запит'], 1, 'Старий процес зупиняється <b>після</b> старту нового. <code>delete_webhook</code> у ньому вимкнув би доставку.'],
+    ['Чим захищений POST /api/telegram/webhook?', ['JWT адміна', 'Секретний заголовок X-Telegram-Bot-Api-Secret-Token + compare_digest', 'Нічим — він публічний', 'Секретом у шляху URL'], 1, 'JWT у Telegram немає. Секрет передаємо в <code>setWebhook(secret_token=…)</code>, Telegram повертає його в заголовку кожного запиту.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 28. Підсумок */
+add('summary', 'Що далі', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Бот — програма, яка отримує <b>update</b> (JSON) і відповідає HTTP-запитами до Bot API. Токен — її пароль.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>Polling</b> — для розробки, <b>webhook</b> — для сервера: https, секрет у заголовку, 200 одразу.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>aiogram: Dispatcher → outer middleware → Router (перший фільтр, <code>F.text</code> останній) → inner middleware → handler.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Усе ззовні — через <code>esc</code>/<code>link</code>; довге — частинами між рядками, ≤ 4096.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Бот — ще один вхід у той самий застосунок: ті самі репозиторії, ліміти й правила доступу.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['@BotFather → BOT_TOKEN у змінній середовища', 'create_bot + create_dispatcher + build_router', 'update → RateLimit → Router → Inject → handler', 'esc / link / split_message — безпечний HTML', '/subscribe → insert_new → notify_subscribers (403, 429)', 'POST /api/telegram/webhook: секрет, 200, фон', 'двійник Telegram → 335 passed'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює CI/CD</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+.fn.sel { border-color: var(--hot); background: var(--hot-soft); }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працює CI/CD» --- */
+.node.bad { border-color: var(--bad); background: var(--bad-soft); transform: translateY(-4px); }
+.node.skip { opacity: .35; }
+.code .ln.badp { background: rgba(255,156,148,.32); }
+.zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.zone { border: 2px dashed var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.zone.untrusted { border-color: var(--hot); background: var(--hot-soft); }
+.zone.trusted { border-color: var(--ok); background: var(--ok-soft); }
+.zone h3 { font-size: 17px; }
+.gantt { display: flex; flex-direction: column; gap: 6px; }
+.g-row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.g-row .gl { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-track { position: relative; height: 20px; background: #ECE8DC; border-radius: 5px; }
+.g-bar { position: absolute; top: 0; height: 20px; border-radius: 5px; background: var(--ok); width: 0; transition: width .6s linear; color: #fff; font-family: var(--mono); font-size: 11px; line-height: 20px; padding-left: 6px; overflow: hidden; white-space: nowrap; }
+.g-bar.skip { background: var(--warn-soft); color: var(--warn); }
+.g-axis { display: grid; grid-template-columns: 150px 1fr; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.g-axis div { display: flex; justify-content: space-between; }
+.checks { display: flex; flex-direction: column; gap: 6px; }
+.chk { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; font-size: 15px; }
+.chk .mono { font-size: 13px; }
+.merge { padding: 12px 16px; border-radius: 12px; font-weight: 800; text-align: center; }
+.merge.ok { background: var(--ok); color: #fff; }
+.merge.no { background: #ECE8DC; color: var(--muted); }
+.yn { display: flex; gap: 8px; }
+@media (max-width: 900px) { .zones { grid-template-columns: 1fr; } .g-row, .g-axis { grid-template-columns: 100px 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працює CI/CD</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const FBOOK = 'https://nikoriakviktor.github.io/news_hub/';
+const fbook = (path, text) => `<a href="${FBOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* шлях проєкту в репозиторії курсу — той самий у workflow */
+const P = 'module_5/lessons/lesson_51_ci_cd/news_hub';
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул: увесь конвеєр */
+add('start', 'Навіщо CI/CD', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 51 · CI/CD (GitHub Actions)</p>
+    <h1>Як працює CI/CD</h1>
+    <p class="lead">Ти пишеш <code>git push</code> — і через три хвилини в pull request з’являється зелена галочка або червоний хрестик з журналом. Між цими моментами чужий комп’ютер сам ставить залежності, проганяє тести, збирає образ і перевіряє весь стек.</p>
+    <p>Приклад — наші проєкти: <code>news_hub</code> (FastAPI) і нотатки <code>crispy_notes_project</code> (Django) та їхні справжні workflows.</p>
+    <p class="tip">Головне речення: <span class="key">CI — це автомат, який не забуває</span>. Кожна зміна проходить ті самі перевірки, і перший червоний крок зупиняє конвеєр.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і коміт пройде весь конвеєр</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім кроків від push до образу в реєстрі. Спершу — коли все добре, потім — зламай тест.</div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити push</button><button class="btn ghost" id="bad" type="button">Зламати тест і запустити</button></div>
+  </div>`;
+  const N = [
+    ['⬆️', 'git push', 'коміт іде на GitHub, у гілку pull request'],
+    ['📥', 'checkout', 'actions/checkout@v5 — код на чисту віртуальну машину'],
+    ['📦', 'install', 'pip install -r requirements-dev.txt (з кешем pip)'],
+    ['🔎', 'lint / типи', 'mypy --strict news_hub — помилки типів'],
+    ['🧪', 'test', 'pytest -m unit -q, потім pytest -q'],
+    ['🐳', 'build image + smoke', 'тести образу і весь стек Compose через nginx'],
+    ['🚀', 'publish → deploy', 'з main: образ у ghcr.io; на сервері — docker compose pull'],
+  ];
+  const C = [
+    '<b>git push</b>: GitHub отримав новий коміт у гілці PR і створив подію <code>pull_request</code>.',
+    '<b>checkout</b>: GitHub узяв порожню віртуальну машину <code>ubuntu-latest</code> і поклав на неї код саме цього коміту. Нічого з твого ноутбука там немає.',
+    '<b>install</b>: залежності ставляться з нуля за <code>requirements-dev.txt</code>. Забув пакет у requirements — впаде тут, а не в продакшні.',
+    '<b>lint / типи</b>: у <code>news_hub</code> роль статичної перевірки грає <code>mypy --strict</code>. Часто поруч ставлять і лінтер (наприклад, ruff).',
+    '<b>test</b>: спершу швидкі <code>unit</code>-тести (падають за секунди), потім усі.',
+    '<b>build image + smoke</b>: збираємо образ Docker, перевіряємо його і піднімаємо весь стек через nginx — як побачить користувач.',
+    '<b>publish</b>: лише після злиття в <code>main</code> образ іде в GitHub Container Registry. Деплой на сервер у курсі — свідомий ручний крок (урок 50).',
+  ];
+  $('#fl', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join('');
+  const run = async (broken) => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done', 'bad', 'skip'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      if (broken && i === 4) {
+        nodes[i].classList.add('bad');
+        $('#cap', el).innerHTML = '<span class="pill bad">✗ test</span> <code>pytest</code> повернув код виходу <b>1</b> → <code>Error: Process completed with exit code 1.</code> Наступні кроки не запускаються: образ з кодом, що не пройшов тести, ніхто не збере і не опублікує.';
+        for (let j = i + 1; j < nodes.length; j++) nodes[j].classList.add('skip');
+        return;
+      }
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = C[i];
+      await sleep(1500); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+    $('#cap', el).innerHTML = '<span class="pill ok">✓ усе зелене</span> У справжньому workflow частина кроків іде <b>паралельно</b> на різних машинах — це побачимо далі.';
+  };
+  $('#go', el).onclick = () => run(false);
+  $('#bad', el).onclick = () => run(true);
+});
+
+/* 2. Проблема */
+add('problem', 'Навіщо CI/CD', (el) => {
+  const R = [
+    ['«У мене працює»', 'Написати в README: «ставте Python 3.12 і pip install»', 'Ніхто не перевіряє README. У тебе на ноутбуці давно стоїть setuptools — а в чистому venv <code>simplejwt 5.3.0</code> падає з <code>No module named \'pkg_resources\'</code> (реальний випадок проєкту нотаток).', 'Кожен прогін — <b>чиста машина</b>; matrix з двох версій Python; job з мінімальними версіями залежностей.'],
+    ['Забуті тести', 'Домовитися: «перед push завжди запускаємо pytest»', 'Люди втомлюються й поспішають: «це ж дрібниця». А smoke-тест стеку йде дві хвилини — його не запускатиме ніхто.', 'Тести запускаються <b>самі на кожен PR</b>, статус видно в PR. Зелене — можна зливати.'],
+    ['Тести, яких ніхто не запускає', 'Перелічити модулі тестів у команді', 'Список старіє: у нотатках <code>tests_deploy.py</code> (5 тестів уроку 50) не потрапив би в список — 76 тестів замість 81, і всі «зелені».', '<code>python manage.py test</code> і <code>pytest</code> знаходять тести самі — <b>без списку</b>.'],
+    ['Ручний деплой', 'ssh на сервер, <code>git pull</code>, збірка там же', 'Яка версія зараз на сервері? Що, як збірка впала посеред ночі? Відкат — знову руками.', 'CD: з <code>main</code> — образ у реєстрі з тегом коміту <code>sha-…</code>. Деплой = <code>docker compose pull</code> готового образу; відкат = попередній тег.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>Перевірки є. Але їх треба не забути</h2>
+    <p class="lead">За уроки 37–50 у <code>news_hub</code> з’явилося 343 тести, <code>mypy --strict</code>, тести образу і smoke-тест Compose. У нотатках — 81 тест і <code>check --deploy</code>. Усе це працює, лише коли хтось <b>не забуває</b> запустити.</p>
+    <p><b>Як би ти це розв’язав?</b> Подумай, а потім натискай рядки: спершу наївне рішення, далі — чому воно ламається.</p>
+    <p class="tip">Відсутня перевірка виглядає так само, як успішна: нічого червоного. Тому їй і вірять.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Чотири болі без CI (натисни рядок)</span>
+    <table class="tbl"><thead><tr><th>Біль</th><th>Наївно</th><th>Що з цього вийде</th></tr></thead>
+    <tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td class="note">${r[1]}</td><td class="fx"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">Обери біль.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const r = R[+tr.dataset.i];
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    $('.fx', tr).innerHTML = `<span class="note">${r[2]}</span>`;
+    $('#cap', el).innerHTML = `<span class="pill ok">CI/CD</span> ${r[3]}`;
+  });
+});
+
+/* 3. Історія */
+add('history', 'Навіщо CI/CD', (el, ctx) => {
+  const T = [
+    ['1991', 'Термін', 'Ґрейді Буч (Grady Booch) уживає вираз <b>continuous integration</b>: зливати роботу команди часто, а не раз на місяці.'],
+    ['1999', 'Extreme Programming', 'Кент Бек (Kent Beck) у XP робить інтеграцію щоденною практикою: кілька разів на день, з автоматичними тестами.'],
+    ['2000', 'Стаття Фаулера', 'Мартін Фаулер описує CI як процес: один репозиторій, автоматична збірка, тести на кожну зміну, зламана збірка — пріоритет №1.'],
+    ['2001', 'CruiseControl', 'Перший популярний CI-сервер: окрема машина стежить за репозиторієм і запускає збірку.'],
+    ['2011', 'Jenkins і Travis CI', 'Jenkins (форк Hudson) — свій CI-сервер, який адмініструє команда. Travis CI — CI «як сервіс» для open-source на GitHub: файл у репозиторії замість сервера.'],
+    ['2019', 'GitHub Actions', 'CI/CD вбудовано в сам GitHub: workflow — YAML у <code>.github/workflows/</code>, готові дії з Marketplace, статус прямо в PR.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки взялося</p>
+    <h2>Від «пекла інтеграції» до галочки в PR</h2>
+    <p class="lead">Колись команди тижнями писали код окремо, а потім довго й болісно зливали його разом — «integration hell». Чим рідше зливаєш, тим більше конфліктів і помилок за раз.</p>
+    <p>Відповідь: зливати <b>часто й малими шматками</b>, і щоразу автоматично перевіряти, що все ще працює. Для цього потрібен автомат — CI-сервер.</p>
+    <p class="tip blue">Ідея не змінилась за 30 років. Змінилось лише, <b>де</b> живе автомат: від окремого сервера в офісі до YAML-файлу поруч із кодом.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шлях ідеї</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:56px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1500); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 4. CI vs CD */
+add('cicd', 'Навіщо CI/CD', (el) => {
+  const ST = ['push', 'збірка', 'тести', 'артефакт (образ)', 'деплой на сервер'];
+  const M = {
+    ci: ['Continuous Integration', [1, 1, 1, 0, 0], '<b>CI</b>: кожна зміна автоматично збирається й перевіряється. Результат — статус у PR: зелений чи червоний. Далі нічого не відбувається.'],
+    cdel: ['Continuous Delivery', [1, 1, 1, 1, 2], '<b>Continuous delivery</b>: те, що пройшло перевірки в <code>main</code>, автоматично стає <b>готовим до встановлення</b> артефактом. У нас — образ у ghcr.io. Деплой — одна команда, яку людина запускає свідомо. <b>Так зроблено в курсі.</b>'],
+    cdep: ['Continuous Deployment', [1, 1, 1, 1, 1], '<b>Continuous deployment</b>: зелений <code>main</code> сам їде на продакшн, без людини. Потрібні сильні тести, сумісні міграції і швидкий відкат.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Терміни</p>
+    <h2>CI, continuous delivery, continuous deployment</h2>
+    <p class="lead">Літери «CD» означають дві різні речі. Різниця — <b>де закінчується автомат</b> і починається рішення людини.</p>
+    <p>Обери варіант праворуч: ✅ — робить автомат, ✋ — людина, — — не робиться.</p>
+    <p class="tip">У курсі: <b>CI</b> на кожен PR + <b>continuous delivery</b> з <code>main</code>. Деплой на сервер — вручну, як в уроці 50.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(M).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="chain" id="ch" style="grid-template-columns:repeat(5,minmax(0,1fr))"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#ch', el).innerHTML = ST.map((s, i) => { const v = M[k][1][i]; return `<div class="node ${v === 1 ? 'done' : ''}" style="min-height:90px"><span class="ic">${v === 1 ? '✅' : v === 2 ? '✋' : '—'}</span><span class="nt">${s}</span><span class="nd">${v === 1 ? 'автомат' : v === 2 ? 'людина' : 'нема'}</span></div>`; }).join('');
+    $('#cap', el).innerHTML = M[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ci');
+});
+
+/* 5. Інструменти і слабкі місця */
+add('tools', 'Навіщо CI/CD', (el) => {
+  const W = [
+    ['🐢 Повільний зворотний зв’язок', 'Щоб перевірити зміну у workflow, треба push і чекати прогону.', '<code>actionlint</code> локально, <code>workflow_dispatch</code>, ті самі команди — в терміналі'],
+    ['🎲 Нестабільні тести (flaky)', 'Тест іноді падає сам: час, мережа, порядок. Команда звикає натискати «Re-run» і перестає вірити червоному.', 'Двійники замість мережі (Telegram, LLM), фіксований час'],
+    ['🧩 Чужі дії — чужий код', '<code>uses: хтось/дія@v1</code> виконується з доступом до твого коду й токена.', 'Офіційні дії, фіксовані версії, мінімальні <code>permissions</code>'],
+    ['💸 Хвилини раннерів', 'Для приватних репозиторіїв хвилини лімітовані; подвійні прогони їх подвоюють.', '<code>paths</code>, <code>concurrency</code>, без дублю push+PR'],
+    ['🔒 Прив’язка до платформи', 'Синтаксис workflow — лише для GitHub.', 'Уся логіка — у скриптах і командах (<code>pytest</code>, <code>smoke.sh</code>), YAML лише вирішує, коли й де'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Інструменти · чесно про мінуси</p>
+    <h2>GitHub Actions і його сусіди</h2>
+    <p class="lead">Усі CI-системи роблять одне: на подію запускають команди на чистій машині й повідомляють результат. Різниця — де вони живуть і хто їх адмініструє.</p>
+    <table class="tbl"><thead><tr><th>Система</th><th>Де живе</th></tr></thead><tbody>
+      <tr><td><b>GitHub Actions</b></td><td>вбудовано в GitHub; YAML у <code>.github/workflows/</code></td></tr>
+      <tr><td><b>GitLab CI/CD</b></td><td>вбудовано в GitLab; <code>.gitlab-ci.yml</code></td></tr>
+      <tr><td><b>Jenkins</b></td><td>свій сервер; плагіни, <code>Jenkinsfile</code></td></tr>
+      <tr><td><b>CircleCI</b></td><td>окремий сервіс; <code>.circleci/config.yml</code></td></tr>
+    </tbody></table>
+    <p class="note">Код у GitHub → найпростіше Actions: ні сервера, ні окремого акаунта.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Слабкі місця (натисни — що з цим роблять)</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el) => {
+  const W = {
+    news: ['news_hub.yml · 6 jobs', [
+      ['pytest · Python 3.10 / 3.13', 'matrix: код, що працює лише на одній версії Python', '62 с / 56 с'],
+      ['pytest · мінімальні версії (Python 3.10)', 'неправдиві нижні межі в requirements', '35 с'],
+      ['pytest і Alembic · PostgreSQL 16 + Redis 7', 'різниця SQLite і PostgreSQL; моделі ≠ міграції', '94 с'],
+      ['mypy --strict', 'помилки типів', '42 с'],
+      ['образ і smoke-тест Compose', 'зібрана система не працює через nginx', '115 с'],
+      ['публікація образу в ghcr.io', 'лише push у main', 'skipped'],
+    ]],
+    notes: ['crispy_notes.yml · 5 jobs', [
+      ['manage.py test · Python 3.10 / 3.13 · PostgreSQL', 'тести + makemigrations --check', '90 с / 87 с'],
+      ['manage.py test · мінімальні версії', 'неправдиві нижні межі (simplejwt!)', '40 с'],
+      ['manage.py check --deploy', 'налаштування сервера: DEBUG=0, ключ, HTTPS', '32 с'],
+      ['образ і smoke-тест Compose', 'вхід формою і статика через nginx', '57 с'],
+      ['публікація образу в ghcr.io', 'лише push у main', 'skipped'],
+    ]],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>Два проєкти — два workflows</h2>
+    <p class="lead">Сьогодні обидва проєкти курсу отримують справжні workflows GitHub Actions. Нових тестів ми не пишемо: CI запускає <b>те, що вже є</b>, — але сам, на кожну зміну, на чистих машинах.</p>
+    <p>Основа — <code>.github/workflows/django-tests.yml</code> з Django-книги. Ми беремо з нього хороше і виправляємо те, що на практиці підводить.</p>
+    <p class="tip green">Правило уроку: <b>усе, що робить CI, можна запустити локально тими самими командами</b> — <code>pytest</code>, <code>mypy</code>, <code>pytest -m docker</code>, <code>./scripts/smoke.sh</code>. Workflow лише вирішує, коли й де.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(W).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">Справжній прогін на PR уроку (коміт 5c6f1b3)</span>
+    <table class="tbl"><thead><tr><th>Job</th><th>Що ловить</th><th>Час</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#tb', el).innerHTML = W[k][1].map(r => `<tr><td class="mono" style="font-size:13px">${r[0]}</td><td>${r[1]}</td><td>${r[2] === 'skipped' ? '<span class="pill warn">skipped</span>' : `<span class="pill ok">✓ ${r[2]}</span>`}</td></tr>`).join('');
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('news');
+});
+
+/* 7. Стартовий код з книги */
+add('startcode', 'Наш проєкт', (el) => {
+  const L = [
+    ['on:', '', ''],
+    ['  push:', '', ''],
+    ['    branches: [ main, master ]', '', 'pb'],
+    ['    paths: [\'notes_app/**\', \'notes_project/**\', …]', '', 'paths'],
+    ['  pull_request:', '', ''],
+    ['    branches: [ main, master ]', 'bad', 'prb'],
+    ['  workflow_dispatch:', '', 'wd'],
+    ['jobs:', '', ''],
+    ['  unit-and-integration:', '', ''],
+    ['    runs-on: ubuntu-latest', '', ''],
+    ['    services:', '', 'svc'],
+    ['      db: {image: postgres:16-alpine, options: --health-cmd pg_isready …}', '', 'svc'],
+    ['    steps:', '', ''],
+    ['      - uses: actions/checkout@v4', '', ''],
+    ['      - uses: actions/cache@v4   # ~/.cache/pip', '', 'cache'],
+    ['      - run: pip install -r requirements.txt', '', ''],
+    ['      - run: python manage.py check', '', 'check'],
+    ['      - run: python manage.py test notes_app.tests.test_models …', 'bad', 'list'],
+    ['      - run: coverage run manage.py test notes_app.tests.test_models …', 'bad', 'cov'],
+    ['  selenium-e2e:', '', ''],
+    ['    needs: unit-and-integration', '', 'needs'],
+  ];
+  const WHY = {
+    pb: ['ok', '<code>push</code> лише в <code>main/master</code> — добре: не буде дубля push + PR на кожен коміт гілки.'],
+    paths: ['ok', '<code>paths</code> — workflow не запускається, коли змінились файли, що до проєкту не стосуються.'],
+    prb: ['bad', '<code>branches</code> у <code>pull_request</code> — гілка, <b>у яку</b> зливають PR. PR цього уроку націлений на гілку попереднього PR, тож workflow <b>не запустився б зовсім</b> — без хрестика і без галочки.'],
+    wd: ['ok', '<code>workflow_dispatch</code> — кнопка «Run workflow» у вкладці Actions: запуск руками.'],
+    svc: ['ok', 'PostgreSQL як <code>services</code> з healthcheck — тести на тій самій базі, що в продакшні.'],
+    cache: ['ok', 'Кеш pip — залежності не качаються щоразу з нуля.'],
+    check: ['ok', '<code>manage.py check</code> перед тестами — дешево ловить помилки налаштувань.'],
+    list: ['bad', 'Список модулів руками. У нотатках новий <code>tests_deploy.py</code> не потрапив би в список: <b>76</b> тестів замість <b>81</b>. Рішення — просто <code>python manage.py test</code>.'],
+    cov: ['bad', 'Другий повний прогін тих самих тестів — удвічі довше без нового знання. Покриття — одним прогоном (<code>coverage run</code> або <code>pytest --cov</code>).'],
+    needs: ['ok', '<code>needs</code> — повільні E2E лише після швидких тестів.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Старт · з якого коду починаємо</p>
+    <h2>Workflow з книги: що лишаємо, що виправляємо</h2>
+    <p class="lead">Ось <code>django-tests.yml</code> з Django-книги (скорочено). Більшість — правильно. Але три рядки на практиці тихо пропускають помилки.</p>
+    <p>🔮 Спершу знайди сам: який рядок може зробити так, що CI <b>не запуститься взагалі</b>? Потім натискай рядки.</p>
+    <div class="caption" id="cap">Натисни рядок workflow.</div>
+    <p class="note">Повний файл з поясненнями: ${book('tutorials/06_testing/ci_github_actions/', 'книга Django · GitHub Actions CI')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">notes_chat_app/.github/workflows/django-tests.yml</span>
+    ${codeLines(L.map(l => [l[0], '']), 'wf')}
+    <div class="stats"><div class="stat"><span class="sl">Знайдено проблем</span><span class="big" id="cnt">0 / 3</span></div></div>
+  </div>`;
+  const found = new Set();
+  $$('#wf .ln', el).forEach(ln => ln.onclick = () => {
+    const k = L[+ln.dataset.i][2]; if (!k) return;
+    $$('#wf .ln', el).forEach((x, j) => { x.classList.toggle('pick', L[j][2] === k && WHY[k][0] === 'ok'); x.classList.toggle('badp', L[j][2] === k && WHY[k][0] === 'bad'); });
+    if (WHY[k][0] === 'bad') found.add(k);
+    $('#cnt', el).textContent = `${found.size} / 3`;
+    $('#cap', el).innerHTML = `<span class="pill ${WHY[k][0] === 'ok' ? 'ok' : 'bad'}">${WHY[k][0] === 'ok' ? 'лишаємо' : 'виправляємо'}</span> ${WHY[k][1]}`;
+  });
+});
+
+/* 8. Архітектура */
+add('arch', 'Архітектура і потік даних', (el) => {
+  const A = {
+    dev: ['💻', 'Ноутбук розробника', 'c-m', 'Тут пишеш код і запускаєш ті самі перевірки локально.', 'твій репозиторій, <code>pytest</code>, <code>./scripts/smoke.sh</code>', 'код, який ти написав', '<code>git push</code> — коміт у гілці PR'],
+    repo: ['🐙', 'GitHub-репозиторій', 'c-m', 'Зберігає код і файли workflow. Кожен push, PR, злиття — <b>подія</b>.', '<code>.github/workflows/news_hub.yml</code>, <code>crispy_notes.yml</code> — у корені репозиторію', 'коміти з <code>git push</code>, злиття PR', 'подію: <code>push</code>, <code>pull_request</code>, <code>workflow_dispatch</code>'],
+    actions: ['⚡', 'GitHub Actions', 'c-m', 'Диспетчер: для кожної події перевіряє <code>on:</code> кожного workflow (гілки, <code>paths</code>) і ставить jobs у чергу.', 'блоки <code>on</code>, <code>concurrency</code>, <code>jobs.*.needs</code>, <code>if</code>', 'подію + змінені файли', 'jobs, призначені на раннери (з урахуванням <code>needs</code>)'],
+    runner: ['🖥️', 'Runner · ubuntu-latest', 'c-g', 'Чиста віртуальна машина на <b>один job</b>. Після job її знищують — нічого не переходить у наступний прогін, крім кешу й артефактів.', '<code>runs-on: ubuntu-latest</code>, <code>timeout-minutes</code>', 'job: список steps', 'код виходу кожного кроку → статус job'],
+    steps: ['🧩', 'Steps: uses / run', 'c-g', '<code>uses</code> — готова дія з Marketplace (checkout, setup-python, setup-uv, docker/*). <code>run</code> — команда shell у папці проєкту.', '<code>steps:</code> кожного job; <code>defaults.run.working-directory</code>', 'код репозиторію, env, секрети', 'код виходу: 0 — зелений, інше — червоний'],
+    svc: ['🐘', 'services: PostgreSQL, Redis', 'c-g', 'Контейнери поруч з job: справжня база й Redis на <code>localhost</code>. Живуть, поки йде job.', '<code>jobs.postgres.services</code>: <code>postgres:16-alpine</code>, <code>redis:7-alpine</code>', 'env (<code>POSTGRES_DB</code>…), healthcheck', 'порти <code>localhost:5432</code>, <code>:6379</code> для тестів'],
+    secrets: ['🔐', 'Secrets і GITHUB_TOKEN', 'c-e', 'Сейф репозиторію і тимчасовий токен кожного прогону. Права токена задає <code>permissions</code>.', 'Settings → Secrets and variables → Actions; <code>permissions:</code> у workflow', 'запит job на <code>${{ secrets.… }}</code>', 'значення в env кроку; у журналі — <code>***</code>'],
+    pr: ['🔀', 'Pull request · статуси', 'c-s', 'Сюди повертається результат: кожен job — окремий рядок-перевірка з ✓ або ✗ і посиланням на журнал.', 'вкладка Checks у PR; правило гілки (branch protection)', 'статуси jobs', 'дозвіл чи заборону кнопки Merge'],
+    reg: ['📦', 'ghcr.io (реєстр образів)', 'c-s', 'GitHub Container Registry: сховище образів Docker. Сюди job <code>publish</code> кладе образ з <code>main</code>.', 'job <code>publish</code>: <code>docker/login-action</code>, <code>metadata-action</code>, <code>build-push-action</code>', 'образ від <code>build-push-action</code> з <code>GITHUB_TOKEN</code> (packages: write)', 'образ <code>…/news_hub:sha-…</code> і <code>:latest</code>'],
+    server: ['🖧', 'Сервер (продакшн)', 'c-s', 'Те, що зібрали в уроці 50: Compose, nginx, PostgreSQL. CI сюди не ходить — деплой запускає людина.', '<code>docker-compose.yml</code> на сервері', 'образ з реєстру (<code>docker compose pull</code>)', 'новий стек після <code>up -d --wait</code>'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>Хто з ким говорить, коли ти робиш push</h2>
+    <p class="lead">CI/CD — не одна програма, а ланцюг: твій ноутбук → GitHub → диспетчер Actions → одноразові машини → статус у PR, а з <code>main</code> — ще й реєстр образів.</p>
+    <pre class="log">💻 push → 🐙 GitHub → ⚡ Actions
+           (on · paths · needs)
+    ┌──────────┼──────────┐
+    ▼          ▼          ▼
+ 🖥️ job     🖥️ job+🐘   🖥️ job
+    └── статуси ──▶ 🔀 PR ✓/✗
+з main: 🖥️ publish → 📦 ghcr.io
+🖧 сервер ← docker compose pull</pre>
+    <p class="tip blue">Натисни будь-який вузол: що це, де воно описане, що приймає і що віддає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Компоненти (натисни)</span>
+    <div class="fgrid">${Object.entries(A).map(([k, a]) => `<button type="button" class="fn ${a[2]}" data-k="${k}"><span class="ic">${a[0]}</span><span><b>${a[1]}</b></span></button>`).join('')}</div>
+    <table class="tbl" id="det"><tbody>
+      <tr><td style="width:110px"><span class="pill info">Що це</span></td><td id="d1"></td></tr>
+      <tr><td><span class="pill hot">Де живе</span></td><td id="d2"></td></tr>
+      <tr><td><span class="pill wait">Приймає</span></td><td id="d3"></td></tr>
+      <tr><td><span class="pill ok">Віддає</span></td><td id="d4"></td></tr>
+    </tbody></table>
+  </div>`;
+  const show = k => {
+    $$('.fn', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const a = A[k]; $('#d1', el).innerHTML = a[3]; $('#d2', el).innerHTML = a[4]; $('#d3', el).innerHTML = a[5]; $('#d4', el).innerHTML = a[6];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('actions');
+});
+
+/* 9. Потік даних — серце уроку */
+add('dataflow', 'Архітектура і потік даних', (el, ctx) => {
+  const N = {
+    dev: ['💻', 'git push', 'коміт з ноутбука', 'c-m'],
+    event: ['📨', 'Подія', 'pull_request / push', 'c-m'],
+    filter: ['🚦', 'on: + paths', 'запускати чи ні?', 'c-m'],
+    conc: ['⏹️', 'concurrency', 'скасувати застарілий прогін', 'c-m'],
+    wave: ['🖥️', 'Jobs паралельно', 'кожен — своя чиста VM', 'c-g'],
+    svc: ['🐘', 'services', 'PostgreSQL + Redis поруч', 'c-g'],
+    steps: ['🧩', 'Steps', 'uses / run по черзі', 'c-g'],
+    fail: ['❌', 'Код виходу ≠ 0', 'крок і job червоні', 'c-e'],
+    needs: ['⛓️', 'needs', 'docker чекає tests', 'c-g'],
+    ifp: ['🔀', 'if: push у main?', 'publish або skipped', 'c-g'],
+    reg: ['📦', 'ghcr.io', 'образ з тегом коміту', 'c-s'],
+    status: ['🔀', 'Статус у PR', '✓ / ✗ по кожному job', 'c-s'],
+    merge: ['🛡️', 'Кнопка Merge', 'правило гілки', 'c-s'],
+    server: ['🖧', 'Сервер', 'docker compose pull', 'c-s'],
+  };
+  const SC = {
+    ok: ['① PR — усе зелене ✅', [
+      ['dev', 'Розробник пушить коміт у гілку свого PR. Від цього моменту все робить GitHub.', '$ git push\n# GitHub: новий коміт 5c6f1b3 у гілці PR\n# змінено файли в ' + P + '/…', 'Нічого не треба пам’ятати: ні «запусти тести», ні «збери образ».'],
+      ['event', 'GitHub створює подію <code>pull_request</code> і передає її всім workflows репозиторію.', '10:52:19  подія\ngithub.event_name  = "pull_request"\ngithub.event.action = "synchronize"     # новий коміт у PR\ngithub.base_ref    = <гілка попереднього PR>   # не main!\ngithub.ref         = "refs/pull/<номер>/merge"', '<code>base_ref</code> — гілка, <b>у яку</b> зливають. Саме її перевіряє фільтр <code>branches</code>.'],
+      ['filter', 'Actions читає <code>on:</code> у <code>news_hub.yml</code>: для <code>pull_request</code> фільтра гілок немає, а <code>paths</code> збігся.', 'pull_request:                 # без branches → будь-яка base\n  paths:\n    - \'' + P + '/**\'     ✓ збіг\n    - \'.github/workflows/news_hub.yml\'\n→ workflow «news_hub — CI/CD» запускається', 'У <code>crispy_notes.yml</code> paths не збігся — той workflow на цей коміт не запускається взагалі.'],
+      ['conc', 'Якщо для цього PR уже йде прогін попереднього коміту — його скасують: результат застарілого коду нікому не потрібен.', 'concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n# = "news_hub — CI/CD-refs/pull/<номер>/merge"\n  cancel-in-progress: true', 'Один PR — один актуальний прогін. Хвилини раннерів не горять даремно.'],
+      ['wave', 'Jobs без <code>needs</code> стартують одночасно, кожен на своїй віртуальній машині <code>ubuntu-latest</code>.', '10:52:23  хвиля 1 — п’ять jobs паралельно\n  pytest · Python 3.10                    62 с\n  pytest · Python 3.13                    56 с\n  pytest · мінімальні версії (3.10)       35 с\n  mypy --strict                           42 с\n  pytest і Alembic · PostgreSQL 16 + Redis 7  94 с', 'Matrix з двох версій Python дав два jobs з одного опису.'],
+      ['svc', 'Для job <code>postgres</code> GitHub спершу піднімає контейнери й чекає, поки healthcheck скаже «готово».', 'services:\n  postgres: postgres:16-alpine   pg_isready → healthy\n  redis:    redis:7-alpine       redis-cli ping → healthy\nenv:\n  TEST_DATABASE_URL=postgresql+asyncpg://news:news@localhost:5432/news_hub_test\n  TEST_REDIS_URL=redis://localhost:6379/15', 'Тести бачать справжню PostgreSQL на <code>localhost</code> — як у продакшні, а не SQLite.'],
+      ['steps', 'Усередині job кроки йдуть по черзі. Кожен — або готова дія (<code>uses</code>), або команда (<code>run</code>).', '▶ actions/checkout@v5\n▶ actions/setup-python@v6   python 3.13, cache: pip\n▶ pip install -r requirements-dev.txt\n▶ alembic upgrade head && alembic check\n▶ pytest -q\n✓ кожен крок: код виходу 0', '<code>alembic check</code> падає, якщо моделі не збігаються з міграціями.'],
+      ['needs', 'Job <code>docker</code> має <code>needs: tests</code>: він стартує, коли <b>обидва</b> варіанти matrix зелені.', '10:53:28  хвиля 2: образ і smoke-тест Compose (115 с)\n10:55:18.79  ✓ готовність через nginx\n10:55:18.80  ✓ nginx відповідає\n10:55:19.08  ✓ вхід адміна\n10:55:19.09  ✓ запис без токена\n10:55:19.15  ✓ збір зі знімка\n10:55:19.16  ✓ новини в PostgreSQL\n10:55:19.24  ✓ база й Redis без портів назовні\n10:55:19.24  smoke: усе гаразд', 'Нема сенсу 2 хвилини збирати образ з кодом, що не пройшов тести.'],
+      ['ifp', 'Job <code>publish</code> чекає всіх, але має умову — і на PR вона хибна.', 'if: github.event_name == \'push\' && github.ref == \'refs/heads/main\'\n    "pull_request"   == \'push\'  → false\n→ публікація образу в ghcr.io: skipped', '<code>skipped</code> — не помилка. Образ з неперевіреного PR у реєстр не потрапляє.'],
+      ['status', 'Статуси всіх jobs повертаються в PR. Від push до зеленого — близько трьох хвилин.', '10:55:23  news_hub — CI/CD\n  ✓ pytest · Python 3.10\n  ✓ pytest · Python 3.13\n  ✓ pytest · мінімальні версії (Python 3.10)\n  ✓ pytest і Alembic · PostgreSQL 16 + Redis 7\n  ✓ mypy --strict\n  ✓ образ і smoke-тест Compose\n  ⊘ публікація образу в ghcr.io (skipped)', 'Рев’юер бачить: код перевірено на двох Python, з мінімальними версіями, на PostgreSQL і в зібраному стеку.'],
+    ]],
+    red: ['② PR — червоний крок ❌', [
+      ['dev', 'У <code>requirements.txt</code> нотаток повертаємо стару нижню межу simplejwt і пушимо.', '- djangorestframework-simplejwt>=5.3.1\n+ djangorestframework-simplejwt>=5.3\n$ git push', 'На ноутбуці все працює: там давно стоїть свіжа версія і setuptools.'],
+      ['event', 'Та сама подія <code>pull_request</code>.', 'github.event_name = "pull_request"\nзмінено: module_5/lessons/lesson_51_ci_cd/crispy_notes_project/requirements.txt', 'Подія одна — далі кожен workflow сам вирішує, чи стосується вона його.'],
+      ['filter', 'Цього разу збігся <code>paths</code> у <code>crispy_notes.yml</code>, а не в <code>news_hub.yml</code>.', 'crispy_notes.yml:\n  paths: \'…/crispy_notes_project/**\'   ✓ збіг\nnews_hub.yml:\n  paths: \'…/news_hub/**\'              ✗ — не запускається', 'Кожен проєкт перевіряється лише тоді, коли змінився саме він.'],
+      ['wave', 'Хвиля 1: чотири jobs паралельно.', 'manage.py test · Python 3.10 · PostgreSQL\nmanage.py test · Python 3.13 · PostgreSQL\nmanage.py test · мінімальні версії (Python 3.10, SQLite)\nmanage.py check --deploy (налаштування сервера)', 'Звичайні тести ставлять <b>найновіші</b> версії — для них нижня межа невидима.'],
+      ['steps', 'Job мінімальних версій ставить <b>найменші дозволені</b> версії кожної залежності.', '▶ astral-sh/setup-uv@v6\n▶ uv venv --python 3.10 .venv\n▶ uv pip install --resolution lowest-direct -r requirements.txt\n   djangorestframework-simplejwt==5.3.0   # найменша для >=5.3\n▶ .venv/bin/python manage.py test', '<code>>=5.3</code> — це обіцянка «працює з 5.3». Цей job перевіряє обіцянку.'],
+      ['fail', 'Django не стартує: simplejwt 5.3.0 імпортує <code>pkg_resources</code>, а в чистому venv setuptools немає.', 'ImportError: Could not import \'rest_framework_simplejwt.authentication.JWTAuthentication\'\nfor API setting \'DEFAULT_AUTHENTICATION_CLASSES\'.\nModuleNotFoundError: No module named \'pkg_resources\'.\nError: Process completed with exit code 1.', 'Код виходу ≠ 0 → крок червоний → решта кроків цього job не виконуються → job червоний.'],
+      ['needs', '<code>docker</code> у нотатках має <code>needs: tests</code> — а <code>tests</code> зелені, тож образ і smoke ідуть далі.', 'needs: tests      # лише tests, не min-versions\n✓ manage.py test · Python 3.10 / 3.13\n→ образ і smoke-тест Compose: запускається', 'Червоний один job — не всі. Видно <b>першу причину</b>, а не лавину наслідків.'],
+      ['status', 'У PR — червоний хрестик з назвою job і посиланням на журнал.', '✓ manage.py test · Python 3.10 · PostgreSQL\n✓ manage.py test · Python 3.13 · PostgreSQL\n✗ manage.py test · мінімальні версії (Python 3.10, SQLite)\n✓ manage.py check --deploy (налаштування сервера)\n✓ образ і smoke-тест Compose\n⊘ публікація образу в ghcr.io (skipped)', 'Виправлення: нижня межа <code>>=5.3.1</code> (5.3.1 і 5.4.0 працюють).'],
+      ['merge', 'Якщо в правилі гілки цей check обов’язковий — кнопку Merge заблоковано, доки він не стане зеленим.', 'Settings → Branches / Rules:\n  ☑ Require status checks to pass before merging\n    manage.py test · мінімальні версії (Python 3.10, SQLite)\n→ Merge: заблоковано', 'Без правила гілки червоний CI — лише порада. З правилом — замок.'],
+    ]],
+    main: ['③ Злиття в main — CD 🚀', [
+      ['dev', 'PR пройшов рев’ю, його зливають у <code>main</code>. Для GitHub це push у <code>main</code>.', 'Merge pull request → main\n# новий коміт у main', 'Тепер код — «офіційний». Саме з нього збирається образ.'],
+      ['event', 'Подія вже <code>push</code>, а не <code>pull_request</code>.', 'github.event_name = "push"\ngithub.ref        = "refs/heads/main"', 'Ці два значення перевірить умова <code>if</code> job-а <code>publish</code>.'],
+      ['filter', '<code>push</code> дозволено лише в <code>main</code> — збігається. <code>paths</code> теж.', 'push:\n  branches: [main]    ✓\n  paths: \'' + P + '/**\'  ✓', 'У гілках PR <code>push</code> не запускає workflow — інакше кожен коміт перевірявся б двічі.'],
+      ['wave', 'Ті самі jobs, що й на PR: <code>main</code> перевіряється ще раз — уже як злитий результат.', 'хвиля 1: tests ×2, min-versions, postgres, types\nхвиля 2: docker (needs: tests)\nхвиля 3: publish (needs: усі п’ять)', 'Злиття двох зелених PR може дати червоний <code>main</code> — тому перевірка повторюється.'],
+      ['ifp', 'Умова істинна, і <code>publish</code> отримує <b>окремий</b> дозвіл писати в реєстр.', 'if: "push" == \'push\' && "refs/heads/main" == \'refs/heads/main\'  → true\npermissions:\n  contents: read\n  packages: write     # лише цьому job\n▶ docker/login-action@v3   registry: ghcr.io\n   password: ${{ secrets.GITHUB_TOKEN }}   # тимчасовий токен прогону', 'Особистий пароль не потрібен: токен живе лише під час прогону.'],
+      ['reg', '<code>metadata-action</code> складає імена й теги, <code>build-push-action</code> збирає образ і відправляє в ghcr.io.', 'images: ghcr.io/${{ github.repository }}/news_hub\ntags:   type=sha, type=raw,value=latest\n→ ghcr.io/<власник>/<репозиторій>/news_hub:sha-5c6f1b3\n→ ghcr.io/<власник>/<репозиторій>/news_hub:latest\n  (ім’я в нижньому регістрі — вимога реєстру)', 'Тег <code>sha-…</code> відповідає на питання «яка версія на сервері?» — кожен образ прив’язаний до коміту.'],
+      ['server', 'Деплой у курсі — окремий свідомий крок на сервері (урок 50).', '$ docker compose pull\n$ docker compose up -d --wait\n# відкат: попередній тег sha-… у compose і знову up', 'Автоматичний деплой — окремим job з SSH-ключем у секретах, коли CI достатньо сильний.'],
+    ]],
+  };
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · потік даних</p>
+    <h2>Шлях коміту: від push до галочки й образу</h2>
+    <p class="lead">Один <code>git push</code> — і три різні сценарії. Обери сценарій і йди кроками: праворуч — <b>справжні дані</b> на кожному кроці з прогонів CI уроку.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол на шляху)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = Object.entries(N).map(([k, n]) => `<button type="button" class="fn ${n[3]}" data-k="${k}"><span class="ic">${n[0]}</span><span><b>${esc(n[1])}</b><br><span class="nd">${esc(n[2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], s = path[i], k = s[0], keys = path.map(p => p[0]);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = keys.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${N[k][0]} ${N[k][1]}`;
+    $('#nl', el).innerHTML = s[1];
+    $('#nc', el).textContent = s[2];
+    $('#nn', el).innerHTML = s[3];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    const j = SC[sc][1].findIndex(p => p[0] === b.dataset.k);
+    if (j >= 0) { i = j; show(); }
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1800); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 10. Шлях коду workflow */
+add('outcomes', 'Архітектура і потік даних', (el) => {
+  /* [рядок, клас, сценарії, у яких рядок виконується; 'x' — рядок падає] */
+  const CODE = [
+    ['on:', '', 'ok fail main'],
+    ['  push: {branches: [main], paths: [news_hub/**, …]}', '', 'main'],
+    ['  pull_request: {paths: [news_hub/**, …]}', '', 'ok fail'],
+    ['jobs:', '', 'ok fail main'],
+    ['  tests:            # matrix: 3.10, 3.13', 'warn', 'ok fail main'],
+    ['    - run: pip install -r requirements-dev.txt', '', 'ok fail main'],
+    ['    - run: pytest -m unit -q', '', 'ok fail main x'],
+    ['    - run: pytest -q', '', 'ok main'],
+    ['  min-versions:     # uv --resolution lowest-direct', 'warn', 'ok fail main'],
+    ['  postgres:         # services + alembic check', 'warn', 'ok fail main'],
+    ['  types:            # mypy --strict news_hub', 'warn', 'ok fail main'],
+    ['  docker:', 'warn', 'ok main'],
+    ['    needs: tests', '', 'ok fail main'],
+    ['    - run: pytest -m docker -q', '', 'ok main'],
+    ['    - run: ./scripts/smoke.sh', '', 'ok main'],
+    ['  publish:', 'warn', 'main'],
+    ['    needs: [tests, min-versions, postgres, types, docker]', '', 'ok fail main'],
+    ['    if: github.event_name == \'push\' && github.ref == \'refs/heads/main\'', '', 'ok fail main'],
+    ['    - uses: docker/build-push-action@v6   # push: true', '', 'main'],
+  ];
+  const O = {
+    ok: ['PR, усе зелене', '<span class="pill ok">✓ 6 перевірок</span> <span class="pill warn">publish: skipped</span>', 'Подія <code>pull_request</code>: виконуються всі jobs, крім кроків <code>publish</code> — умова <code>if</code> хибна.'],
+    fail: ['PR, впав unit-тест', '<span class="pill bad">✗ tests</span> <span class="pill warn">docker, publish: skipped</span>', 'Уяви, що <code>pytest -m unit -q</code> повернув код 1. Решта кроків job <code>tests</code> не йдуть; <code>min-versions</code>, <code>postgres</code>, <code>types</code> доходять до кінця (вони не залежать від <code>tests</code>); <code>docker</code> — skipped через <code>needs: tests</code>.'],
+    main: ['push у main', '<span class="pill ok">✓ усі jobs</span> <span class="pill info">образ у ghcr.io</span>', 'Подія <code>push</code> у <code>main</code>: <code>if</code> істинний, <code>publish</code> збирає і публікує образ.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код потоку</p>
+    <h2>Один workflow — три результати</h2>
+    <p class="lead">Ось скорочений <code>news_hub.yml</code>. Обери сценарій — підсвітяться рядки, які реально виконаються, а червоним — крок, що впав.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Хитрість: <code>needs</code> і <code>if</code> не запускають нічого самі — вони лише <b>вимикають</b> jobs, коли попередні впали або подія не та.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">.github/workflows/news_hub.yml (скорочено)</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const t = CODE[j][2].split(' '); const on = t.includes(k); const bad = k === 'fail' && t.includes('x'); ln.classList.toggle('pick', on && !bad); ln.classList.toggle('badp', bad); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ok');
+});
+
+/* 11. Кордон довіри */
+add('trust', 'Архітектура і потік даних', (el) => {
+  const R = [
+    ['GITHUB_TOKEN з правом запису', 'packages: write — лише job publish, лише push у main', false],
+    ['secrets.* (ключ LLM, токен бота, SSH)', 'на PR з форку не передаються; тестам не потрібні (FakeLLM)', false],
+    ['Пароль тестової бази news/news', 'можна: одноразова база на машині, що живе хвилини — не секрет', true],
+    ['Згенерований пароль адміна для smoke', 'можна, але з ::add-mask:: — у журналі буде ***', true],
+    ['Код з PR', 'так — його й перевіряють; але з токеном лише contents: read', true],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кордон довіри</p>
+    <h2>Код з PR — чужий, поки не злитий</h2>
+    <p class="lead">Pull request може відкрити будь-хто, зокрема з форку. Його код CI <b>запускає</b> на своїх машинах. Отже, все, що бачить job з PR-кодом, — бачить і автор PR.</p>
+    <p>Тому дві зони: ліворуч — неперевірений код з мінімальними правами; праворуч — <code>main</code> після рев’ю, де можна писати в реєстр.</p>
+    <p class="tip">Правило: <b>права й секрети — лише туди, де без них не обійтись</b>. Workflow: <code>permissions: contents: read</code>; job <code>publish</code>: + <code>packages: write</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="zones">
+      <div class="zone untrusted"><h3>🌐 PR (неперевірений код)</h3><span>jobs: tests, min-versions, postgres, types, docker</span><span class="mono" style="font-size:13px">permissions: contents: read</span><span class="note">з форку — без секретів репозиторію</span></div>
+      <div class="zone trusted"><h3>✅ main після рев’ю</h3><span>job: publish</span><span class="mono" style="font-size:13px">contents: read · packages: write</span><span class="note">if: push у main</span></div>
+    </div>
+    <span class="wlabel">🔮 Що може потрапити в зону PR? (натисни рядок)</span>
+    <table class="tbl"><tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td class="v" style="width:52%"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; $('.v', tr).innerHTML = `<span class="pill ${r[2] ? 'ok' : 'bad'} pop">${r[2] ? 'так' : 'ні'}</span> <span class="note">${r[1]}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 12. Анатомія: workflow рядок за рядком */
+add('anatomy', 'Анатомія workflow', (el, ctx) => {
+  const ST = [
+    [[['name: news_hub — CI/CD', '']], '<b>Файл</b> лежить у <code>.github/workflows/news_hub.yml</code> у <b>корені</b> репозиторію — в іншій папці GitHub його не побачить. <code>name</code> — підпис у вкладці Actions і в PR.'],
+    [[['on:', ''], ['  push:', ''], ['    branches: [main]', ''], ['    paths: [\'' + P + '/**\', …]', ''], ['  pull_request:', ''], ['    paths: [\'' + P + '/**\', …]', ''], ['  workflow_dispatch:', '']], '<b>on</b> — <i>коли</i> запускати: push у <code>main</code>, будь-який PR, кнопка «Run workflow». <code>paths</code> — лише якщо змінився наш проєкт.'],
+    [[['permissions:', ''], ['  contents: read', '']], '<b>permissions</b> — що може тимчасовий токен прогону. Для тестів досить читати код.'],
+    [[['defaults:', ''], ['  run:', ''], ['    working-directory: ' + P, '']], '<b>defaults.run.working-directory</b> — усі команди <code>run</code> виконуються в папці проєкту, а не в корені репозиторію курсу.'],
+    [[['jobs:', ''], ['  tests:', ''], ['    name: pytest · Python ${{ matrix.python }}', ''], ['    runs-on: ubuntu-latest', ''], ['    timeout-minutes: 15', '']], '<b>job</b> — набір кроків на окремій чистій машині. <code>runs-on</code> — яка машина. <code>timeout-minutes</code> — зависли тести? Через 15 хвилин job вбивають, а не за 6 годин за замовчуванням.'],
+    [[['    strategy:', ''], ['      fail-fast: false', ''], ['      matrix:', ''], ['        python: ["3.10", "3.13"]', '']], '<b>matrix</b> — один опис, кілька jobs: тут два, для Python 3.10 і 3.13. <code>${{ matrix.python }}</code> підставить значення.'],
+    [[['    steps:', ''], ['      - uses: actions/checkout@v5', '']], '<b>steps</b> — кроки по черзі. <code>uses</code> — готова дія: <code>actions/checkout</code> кладе код коміту на машину. Без цього кроку машина порожня!'],
+    [[['      - uses: actions/setup-python@v6', ''], ['        with:', ''], ['          python-version: ${{ matrix.python }}', ''], ['          cache: pip', ''], ['          cache-dependency-path: ${{ env.PROJECT }}/requirements*.txt', '']], '<code>with</code> — параметри дії: яку версію Python поставити і що кешувати.'],
+    [[['      - run: pip install -r requirements-dev.txt', ''], ['      - run: pytest -m unit -q', ''], ['      - run: pytest -q', '']], '<b>run</b> — звичайна команда shell, та сама, що в тебе в терміналі. Спершу швидкі unit-тести (падають за секунди), потім усі.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Анатомія workflow</p>
+    <h2>Збираємо job <code>tests</code> рядок за рядком</h2>
+    <p class="lead">Workflow — YAML-файл з кількома ключами. Будуємо справжній <code>news_hub.yml</code>: кожен крок додає кілька рядків і відповідає на одне питання.</p>
+    <table class="tbl"><tbody>
+      <tr><td><b>workflow</b></td><td>файл у <code>.github/workflows/</code></td></tr>
+      <tr><td><b>on</b></td><td>коли запускати</td></tr>
+      <tr><td><b>job</b></td><td>кроки на одній чистій машині</td></tr>
+      <tr><td><b>runs-on</b></td><td>на якій машині</td></tr>
+      <tr><td><b>step</b></td><td><code>uses: дія@версія</code> або <code>run: команда</code></td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Додати рядки →</button><button class="btn ghost" id="auto" type="button">Зібрати все</button></div>
+  </div>`;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#wl', el).textContent = `.github/workflows/news_hub.yml · крок ${i + 1} / ${ST.length}`;
+    const lines = []; ST.slice(0, i + 1).forEach((s, j) => s[0].forEach(l => lines.push([l[0], j === i])));
+    $('#c', el).innerHTML = codeLines(lines.map(l => [l[0], '']), 'yml');
+    $$('#yml .ln', el).forEach((ln, j) => ln.classList.toggle('pick', lines[j][1]));
+    $('#cap', el).innerHTML = ST[i][1];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < ST.length; i++) { show(); await sleep(1400); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 13. Код виходу */
+add('exitcode', 'Анатомія workflow', (el) => {
+  const C = [
+    ['pytest -q', 'усі тести пройшли', 0, 'Код 0 — успіх. Крок зелений, йдемо далі.'],
+    ['pytest -q', 'один тест упав', 1, 'pytest повертає 1, коли є провалені тести. Крок червоний, решта кроків job не виконуються.'],
+    ['pytest -m unit -q', 'маркер з помилкою — жоден тест не зібрано', 5, 'pytest повертає <b>5</b>, коли не зібрано жодного тесту. Це теж червоний — і добре: «нуль тестів» не має виглядати як успіх.'],
+    ['pytest -q || true', 'один тест упав', 0, '<code>|| true</code> перетворює будь-який результат на 0. CI зелений, хоча тести впали. <b>Зелений CI, що нічого не перевіряє, гірший за відсутній: йому вірять.</b>'],
+    ['mypy --strict news_hub', 'знайдено помилку типів', 1, 'mypy повертає 1, коли знайшов помилки, — job <code>types</code> червоний.'],
+    ['grep -q "задай DJANGO_SECRET_KEY" err.txt', 'рядок є у файлі', 0, 'З job <code>deploy-check</code> нотаток: <code>grep -q</code> повертає 0, якщо знайшов рядок, і 1 — якщо ні. Так CI перевіряє, що Django <b>відмовився</b> стартувати без ключа.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як CI вирішує: зелений чи червоний</p>
+    <h2>Усе вирішує код виходу</h2>
+    <p class="lead">CI не читає, що надрукувала програма. Він дивиться лише на <b>код виходу</b> команди: <code>0</code> — успіх, будь-що інше — помилка. Як <code>set -e</code> у bash.</p>
+    <p>Багаторядковий <code>run: |</code> на Linux за замовчуванням іде через <code>bash -e</code>: перша команда з ненульовим кодом зупиняє крок.</p>
+    <p class="tip">🔮 Для кожного рядка спершу скажи вголос: зелений чи червоний? Потім натисни.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Команда · ситуація · результат</span>
+    <table class="tbl"><thead><tr><th>run:</th><th>Ситуація</th><th>Код</th></tr></thead>
+    <tbody>${C.map((c, i) => `<tr class="click" data-i="${i}"><td class="mono" style="font-size:13px">${esc(c[0])}</td><td>${c[1]}</td><td class="v"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">Натисни рядок.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const c = C[+tr.dataset.i];
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    $('.v', tr).innerHTML = `<span class="pill ${c[2] === 0 ? 'ok' : 'bad'} pop">${c[2]} · ${c[2] === 0 ? 'зелений' : 'червоний'}</span>`;
+    $('#cap', el).innerHTML = c[3];
+  });
+});
+
+/* 14. Тригери: симулятор */
+add('triggers', 'Анатомія workflow', (el) => {
+  const FILES = [P + '/news_hub/api.py', 'module_5/lessons/lesson_51_ci_cd/crispy_notes_project/requirements.txt', 'docs/modules/m5/lesson_51.md', '.github/workflows/news_hub.yml'];
+  const COURSE = { push: { branches: ['main'], paths: [P + '/**', '.github/workflows/news_hub.yml'] }, pull_request: { paths: [P + '/**', '.github/workflows/news_hub.yml'] } };
+  const BOOKWF = { push: { branches: ['main', 'master'], paths: [P + '/**'] }, pull_request: { branches: ['main', 'master'], paths: [P + '/**'] } };
+  const glob = (path, pat) => new RegExp('^' + pat.split('**').map(s => s.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*') + '$').test(path);
+  const why = (wf, ev, base, file) => {
+    const r = wf[ev];
+    if (r.branches && !r.branches.includes(base)) return [false, `гілка <code>${esc(base)}</code> не в <code>branches</code>`];
+    if (r.paths && !r.paths.some(p => glob(file, p))) return [false, 'змінений файл не збігся з <code>paths</code>'];
+    return [true, r.branches ? 'гілка і paths збіглися' : 'branches немає, paths збігся'];
+  };
+  let ev = 'pull_request', base = 'prev', fi = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Коли CI запускається</p>
+    <h2>Запуститься чи ні? Симулятор <code>on:</code></h2>
+    <p class="lead">Найнебезпечніша помилка CI — не червоний прогін, а <b>відсутній</b>. Його ніхто не помічає: у PR просто нічого немає.</p>
+    <p><code>branches</code> у <code>pull_request</code> — гілка, <b>у яку</b> зливають PR. Цей урок прийшов у PR поверх іншого PR — base не <code>main</code>.</p>
+    <p class="tip">Ще пастка: <code>push</code> без гілок + <code>pull_request</code> = кожен коміт у гілці PR перевіряється <b>двічі</b>. У журналі Actions курсу так і було: <code>run 205 push</code> і <code>run 206 pull_request</code> — той самий коміт.</p>
+    <p class="note"><code>concurrency</code> з <code>cancel-in-progress: true</code> скасовує попередній прогін того самого PR, коли приходить новий коміт.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Подія</span>
+    <div class="tabs" id="ev"><button class="btn ghost" data-v="pull_request" type="button">pull_request</button><button class="btn ghost" data-v="push" type="button">push</button></div>
+    <span class="wlabel" id="bl"></span>
+    <div class="tabs" id="bs"><button class="btn ghost" data-v="main" type="button">main</button><button class="btn ghost" data-v="prev" type="button">гілка попереднього PR</button></div>
+    <span class="wlabel">Змінений файл</span>
+    <div class="tabs" id="fs">${FILES.map((f, i) => `<button class="btn ghost" data-v="${i}" type="button" style="font-size:13px">${esc(f.replace('module_5/lessons/lesson_51_ci_cd/', '…/'))}</button>`).join('')}</div>
+    <table class="tbl"><thead><tr><th>Workflow</th><th>Результат</th></tr></thead><tbody id="res"></tbody></table>
+  </div>`;
+  const draw = () => {
+    const b = base === 'prev' ? 'claude/m5-production' : 'main';
+    $$('#ev .btn', el).forEach(x => x.classList.toggle('sel', x.dataset.v === ev));
+    $$('#bs .btn', el).forEach(x => x.classList.toggle('sel', x.dataset.v === base));
+    $$('#fs .btn', el).forEach(x => x.classList.toggle('sel', +x.dataset.v === fi));
+    $('#bl', el).textContent = ev === 'pull_request' ? 'Base-гілка PR (куди зливають)' : 'Гілка, у яку push';
+    const rows = [['news_hub.yml (курс)', COURSE], ['стиль книги: branches [main, master]', BOOKWF]];
+    $('#res', el).innerHTML = rows.map(([n, wf]) => { const [ok, w] = why(wf, ev, b, FILES[fi]); return `<tr><td>${n}</td><td><span class="pill ${ok ? 'ok' : 'wait'}">${ok ? '▶ запускається' : '— не запускається'}</span><br><span class="note">${w}</span></td></tr>`; }).join('');
+  };
+  $$('#ev .btn', el).forEach(x => x.onclick = () => { ev = x.dataset.v; draw(); });
+  $$('#bs .btn', el).forEach(x => x.onclick = () => { base = x.dataset.v; draw(); });
+  $$('#fs .btn', el).forEach(x => x.onclick = () => { fi = +x.dataset.v; draw(); });
+  draw();
+});
+
+/* 15. Що перевіряти */
+add('checks', 'Що перевіряти', (el) => {
+  const R = [
+    ['pytest · Python 3.10 / 3.13 (matrix)', 'код, що працює лише на новому Python (або лише на старому)'],
+    ['мінімальні версії', 'неправдиві нижні межі в requirements.txt'],
+    ['PostgreSQL 16 + Redis 7', 'відмінності SQLite і PostgreSQL; alembic check — моделі збігаються з міграціями'],
+    ['makemigrations --check (нотатки)', 'змінили модель і забули міграцію'],
+    ['mypy --strict', 'помилки типів'],
+    ['check --deploy (нотатки)', 'налаштування сервера: DEBUG=0 без ключа не стартує, HTTPS без помилок'],
+    ['образ і smoke-тест', 'зібрана система працює: тести образу + стек через nginx'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що саме перевіряти</p>
+    <h2>Одне середовище бачить не все</h2>
+    <p class="lead">Звичайний <code>pytest</code> на твоєму ноутбуці — це одна версія Python, найновіші пакети і SQLite у пам’яті. Продакшн інший. Кожен job CI перевіряє <b>інше середовище</b>.</p>
+    <p>🔮 Для кожного job спершу вгадай, яку помилку він ловить, потім натисни.</p>
+    <p class="tip green">Тести — без списку: <code>pytest</code> і <code>manage.py test</code> знаходять їх самі. І <b>один</b> прогін: покриття — через <code>pytest --cov</code>, а не другим запуском.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Job → що ловить</span>
+    <table class="tbl"><tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono" style="font-size:13px;width:44%">${esc(r[0])}</td><td class="v"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { $('.v', tr).innerHTML = `<span class="pop">${esc(R[+tr.dataset.i][1])}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 16. services: PostgreSQL у CI */
+add('services', 'Що перевіряти', (el, ctx) => {
+  const LOG = [
+    ['dim', '▶ Initialize containers'],
+    ['', '  docker pull postgres:16-alpine'],
+    ['', '  docker pull redis:7-alpine'],
+    ['', '  docker create … --health-cmd pg_isready --health-interval 5s …'],
+    ['warn', '  postgres: health = starting'],
+    ['warn', '  postgres: health = starting'],
+    ['ok', '  postgres service is healthy.'],
+    ['ok', '  redis service is healthy.'],
+    ['dim', '▶ actions/checkout@v5 · setup-python · pip install'],
+    ['', '▶ alembic upgrade head        # міграції на чистій базі'],
+    ['', '▶ alembic check               # моделі == міграції?'],
+    ['', '▶ pytest -q                   # TEST_DATABASE_URL → localhost:5432'],
+    ['ok', '✓ pytest і Alembic · PostgreSQL 16 + Redis 7 — 94 с'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">services</p>
+    <h2>Справжня PostgreSQL на одну хвилину</h2>
+    <p class="lead">Більшість тестів <code>news_hub</code> бігають на SQLite в пам’яті й fakeredis — швидко. Але продакшн — PostgreSQL і Redis, а SQLite багато чого прощає.</p>
+    <p><code>services</code> — контейнери поруч з job. GitHub піднімає їх <b>до</b> першого кроку і чекає healthcheck. Порти прокинуто на <code>localhost</code>.</p>
+    <p class="tip">Без <code>--health-cmd</code> тести стартували б, поки PostgreSQL ще ініціалізується, — і падали б через раз (flaky).</p>
+    <p class="note">Паролі тут — не секрет: база живе хвилини на одноразовій машині.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">jobs.postgres у news_hub.yml</span>
+    ${codeLines([
+      ['services:', ''], ['  postgres:', ''], ['    image: postgres:16-alpine', 'warn'],
+      ['    env: {POSTGRES_DB: news_hub_test, POSTGRES_USER: news, POSTGRES_PASSWORD: news}', ''],
+      ['    ports: ["5432:5432"]', ''], ['    options: >-', ''], ['      --health-cmd pg_isready', 'ok'], ['      --health-interval 5s --health-timeout 5s --health-retries 10', 'ok'],
+      ['  redis: {image: redis:7-alpine, ports: ["6379:6379"], …}', ''],
+      ['env:', ''], ['  TEST_DATABASE_URL: postgresql+asyncpg://news:news@localhost:5432/news_hub_test', ''],
+    ])}
+    <pre class="log" id="out"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити job</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, out = $('#out', el); out.innerHTML = '';
+    for (const [c, t] of LOG) { out.innerHTML += (c ? `<span class="${c}">${esc(t)}</span>` : esc(t)) + '\n'; await sleep(420); if (my !== ctx.run) return; }
+  };
+});
+
+/* 17. Мінімальні версії */
+add('minver', 'Що перевіряти', (el) => {
+  const M = {
+    pip: ['pip install (як у звичайному job)', 'djangorestframework-simplejwt — найновіша версія\n$ python manage.py test\n…\nOK', 'ok', 'Звичайний job ставить <b>найновіші</b> версії. Нижню межу <code>>=5.3</code> ніхто не перевіряє — зелений.'],
+    uv: ['uv --resolution lowest-direct', '$ uv pip install --resolution lowest-direct -r requirements.txt\n   djangorestframework-simplejwt==5.3.0\n$ .venv/bin/python manage.py test\nImportError: Could not import \'rest_framework_simplejwt.authentication.JWTAuthentication\'\nfor API setting \'DEFAULT_AUTHENTICATION_CLASSES\'.\nModuleNotFoundError: No module named \'pkg_resources\'.', 'bad', 'simplejwt 5.3.0 імпортує <code>pkg_resources</code> з setuptools, а в чистому venv його немає. 5.3.1 і 5.4.0 працюють — нова межа <code>>=5.3.1</code>.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · мінімальні версії</p>
+    <h2><code>>=5.3</code> — це обіцянка. Хто її перевіряє?</h2>
+    <p class="lead"><code>requirements.txt</code> нотаток обіцяв: <code>djangorestframework-simplejwt>=5.3</code> — «працює з 5.3 і новішими». Але CI зазвичай ставить найновіші, тож нижню межу ніхто не перевіряв.</p>
+    <p><code>uv</code> уміє поставити <b>найменші дозволені</b> версії прямих залежностей: <code>--resolution lowest-direct</code>.</p>
+    <p class="tip">🔮 Передбач: що покаже кожен варіант? Потім натисни. Для <code>news_hub</code> усі тести пройшли з мінімальними версіями одразу; для нотаток — перший же запуск знайшов помилку.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(M).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out"><span class="dim"># обери спосіб встановлення</span></pre>
+    <div class="caption" id="cap">Обидва варіанти — той самий <code>requirements.txt</code> з <code>>=5.3</code>.</div>
+  </div>`;
+  $$('.t', el).forEach(b => b.onclick = () => {
+    const m = M[b.dataset.k];
+    $$('.t', el).forEach(x => x.classList.toggle('sel', x === b));
+    $('#out', el).innerHTML = `${esc(m[1])}\n<span class="${m[2]}">${m[2] === 'ok' ? '✓ job зелений' : '✗ Error: Process completed with exit code 1.'}</span>`;
+    $('#cap', el).innerHTML = m[3];
+  });
+});
+
+/* 18. Smoke */
+add('smoke', 'Що перевіряти', (el, ctx) => {
+  const OK = ['10:54:59.87  Container news_hub-postgres-1  Healthy', '10:55:01.01  Container news_hub-migrate-1  Exited', '10:55:08.13  Container news_hub-api-1  Healthy', '10:55:18.78  Container news_hub-nginx-1  Healthy', '10:55:18.79  ✓ готовність через nginx', '10:55:18.80  ✓ nginx відповідає', '10:55:19.08  ✓ вхід адміна', '10:55:19.09  ✓ запис без токена', '10:55:19.15  ✓ збір зі знімка', '10:55:19.16  ✓ новини в PostgreSQL', '10:55:19.24  ✓ база й Redis без портів назовні', '10:55:19.24  smoke: усе гаразд'];
+  const BAD = ['✓ готовність через nginx', '✓ статика з тому nginx', '✓ DEBUG вимкнено (404 без трасування)', '✗ вхід формою через nginx: очікували 302 http://localhost:8080/notes/, отримали 403'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Smoke-тест стеку</p>
+    <h2>Тести перевіряють код. Smoke — зібрану систему</h2>
+    <p class="lead"><code>scripts/smoke.sh</code> піднімає весь стек у Compose і проходить шлях користувача через nginx. У CI — той самий скрипт, що й локально.</p>
+    ${codeLines([['set -euo pipefail', ''], ['trap cleanup EXIT    # і при помилці: журнали, потім docker compose down -v', 'dim'], ['docker compose up -d --build --wait --wait-timeout 180', ''], ['check "готовність через nginx" 200 "$(curl … $base/health/ready)"', 'ok'], ['check "збір зі знімка" 168 "$saved"', 'ok']])}
+    <p class="tip">Чи ловить smoke справжню поломку? Повертаємо в nginx нотаток <code>$host</code> замість <code>$http_host</code> (урок 50). Жоден з 81 тесту Django цього не бачить — вони не проходять через nginx.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl">Журнал job «образ і smoke-тест Compose»</span>
+    <pre class="log" id="out"></pre>
+    <div class="controls"><button class="btn" id="ok" type="button">news_hub: справжній прогін</button><button class="btn ghost" id="bad" type="button">нотатки: $host замість $http_host</button></div>
+  </div>`;
+  const play = async (L, label) => {
+    const my = ++ctx.run, out = $('#out', el); out.innerHTML = ''; $('#wl', el).textContent = label;
+    for (const t of L) { const c = t.includes('✗') ? 'bad' : t.includes('✓') || t.includes('усе гаразд') ? 'ok' : 'dim'; out.innerHTML += `<span class="${c}">${esc(t)}</span>\n`; await sleep(300); if (my !== ctx.run) return; }
+    if (L === BAD) out.innerHTML += '<span class="bad">Error: Process completed with exit code 1.</span>';
+  };
+  $('#ok', el).onclick = () => play(OK, 'news_hub · журнал прогону на PR уроку');
+  $('#bad', el).onclick = () => play(BAD, 'crispy_notes · зламаний nginx');
+});
+
+/* 19. Хвилі jobs: needs */
+add('waves', 'Порядок, кеш, matrix', (el, ctx) => {
+  const J = [['pytest 3.10', 0, 62], ['pytest 3.13', 0, 56], ['мін. версії', 0, 35], ['mypy', 0, 42], ['PostgreSQL', 0, 94], ['образ + smoke', 65, 115], ['publish', 180, 0]];
+  const MAX = 200;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порядок і паралельність</p>
+    <h2><code>needs</code> будує граф, решта — паралельно</h2>
+    <p class="lead">Jobs без <code>needs</code> стартують одночасно, кожен на своїй машині. <code>docker</code> має <code>needs: tests</code>, <code>publish</code> — усі п’ять.</p>
+    <div class="stats">
+      <div class="stat"><span class="sl">Модель: хвилі паралельно</span><span class="big">209 с</span></div>
+      <div class="stat"><span class="sl">Якби все одним job</span><span class="big">404 с</span></div>
+    </div>
+    <p>Справжній прогін — ~3 хвилини (10:52:23 → 10:55:23): <code>docker</code> чекав лише <code>tests</code> (62 с), а не найдовший job хвилі.</p>
+    <p class="tip"><code>needs</code> — лише де справді треба чекати. Зайвий <code>needs</code> робить CI повільнішим; відсутній — збирає образ з коду, що не пройшов тести.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Прогін на PR уроку · секунди від 10:52:23</span>
+    <div class="gantt">${J.map(j => `<div class="g-row"><span class="gl">${j[0]}</span><div class="g-track"><div class="g-bar ${j[2] ? '' : 'skip'}" style="left:${j[1] / MAX * 100}%"></div></div></div>`).join('')}</div>
+    <div class="g-axis"><span></span><div><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span></div></div>
+    <div class="caption" id="cap">Натисни «Програти».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, bars = $$('.g-bar', el);
+    bars.forEach(b => { b.style.transition = 'none'; b.style.width = '0'; b.textContent = ''; });
+    await sleep(50); if (my !== ctx.run) return;
+    bars.forEach(b => b.style.transition = '');
+    $('#cap', el).innerHTML = '<b>Хвиля 1</b>: п’ять jobs стартують разом.';
+    for (let k = 0; k < 5; k++) { bars[k].style.width = J[k][2] / MAX * 100 + '%'; bars[k].textContent = J[k][2] + ' с'; }
+    await sleep(1200); if (my !== ctx.run) return;
+    $('#cap', el).innerHTML = '<b>Хвиля 2</b>: обидва <code>tests</code> зелені → <code>docker</code> стартує о 10:53:28, не чекаючи PostgreSQL-job.';
+    bars[5].style.width = J[5][2] / MAX * 100 + '%'; bars[5].textContent = '115 с';
+    await sleep(1400); if (my !== ctx.run) return;
+    bars[6].style.width = '5%'; bars[6].textContent = 'skip';
+    $('#cap', el).innerHTML = '<b>Хвиля 3</b>: о 10:55:23 усі готові → <code>publish</code> перевіряє <code>if</code> і на PR — <span class="pill warn">skipped</span>.';
+  };
+});
+
+/* 20. Matrix */
+add('matrix', 'Порядок, кеш, matrix', (el, ctx) => {
+  const V = ['3.10', '3.11', '3.12', '3.13'];
+  let on = new Set(['3.10', '3.13']), ff = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">matrix</p>
+    <h2>Один опис — кілька jobs</h2>
+    <p class="lead">Перевірити на двох версіях Python — не значить скопіювати job. <code>strategy.matrix</code> розгортає один опис у кілька jobs, а <code>${'$'}{{ matrix.python }}</code> підставляє значення.</p>
+    <p>Чому 3.10 і 3.13? Найстаріша і найновіша версії, які обіцяє проєкт. Середні рідко ламаються інакше.</p>
+    <p class="tip"><code>fail-fast</code> за замовчуванням <code>true</code>: упав один варіант — решту скасовують. У курсі <code>false</code>: видно, проблема в одній версії чи в обох.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">matrix.python (натисни версії)</span>
+    <div class="tabs" id="vs">${V.map(v => `<button class="btn ghost" data-v="${v}" type="button">${v}</button>`).join('')}</div>
+    <div class="tabs"><button class="btn ghost" id="ff" type="button"></button><button class="btn" id="go" type="button">Прогнати: перша версія падає</button></div>
+    <pre class="code" id="y"></pre>
+    <div class="checks" id="jobs"></div>
+    <div class="caption" id="cap">Jobs у PR — по одному на кожну версію.</div>
+  </div>`;
+  const draw = () => {
+    const vs = V.filter(v => on.has(v));
+    $$('#vs .btn', el).forEach(b => b.classList.toggle('sel', on.has(b.dataset.v)));
+    $('#ff', el).textContent = `fail-fast: ${ff}`;
+    $('#y', el).textContent = `strategy:\n  fail-fast: ${ff}\n  matrix:\n    python: [${vs.map(v => `"${v}"`).join(', ')}]`;
+    $('#jobs', el).innerHTML = vs.map(v => `<div class="chk"><span class="pill wait">…</span><span class="mono">pytest · Python ${v}</span></div>`).join('');
+  };
+  $$('#vs .btn', el).forEach(b => b.onclick = () => { ctx.run++; if (on.has(b.dataset.v)) { if (on.size > 1) on.delete(b.dataset.v); } else on.add(b.dataset.v); draw(); });
+  $('#ff', el).onclick = () => { ctx.run++; ff = !ff; draw(); };
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run; draw();
+    const rows = $$('#jobs .chk', el);
+    await sleep(700); if (my !== ctx.run) return;
+    $('.pill', rows[0]).outerHTML = '<span class="pill bad">✗ failed</span>';
+    for (let k = 1; k < rows.length; k++) {
+      await sleep(500); if (my !== ctx.run) return;
+      $('.pill', rows[k]).outerHTML = ff ? '<span class="pill warn">⊘ cancelled</span>' : '<span class="pill ok">✓ passed</span>';
+    }
+    $('#cap', el).innerHTML = ff ? '<b>fail-fast: true</b> — інші варіанти скасовано. Ти не знаєш, чи вони пройшли б.' : '<b>fail-fast: false</b> — решта доходить до кінця: тепер видно, що зламано <b>лише</b> на одній версії.';
+  };
+  draw();
+});
+
+/* 21. Кеш */
+add('cache', 'Порядок, кеш, matrix', (el) => {
+  let cache = null, req = 'v1', n = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кешування</p>
+    <h2>Не качати те саме щоразу</h2>
+    <p class="lead">Кожен job — чиста машина. Без кешу <code>pip install</code> щоразу завантажує всі пакети з інтернету.</p>
+    <p><code>actions/setup-python</code> з <code>cache: pip</code> зберігає <b>кеш завантажень pip</b> між прогонами. Ключ кешу — хеш файлів з <code>cache-dependency-path</code>: змінив <code>requirements*.txt</code> — новий ключ.</p>
+    <p class="note">У книзі те саме зроблено окремою дією <code>actions/cache@v4</code> з шляхом <code>~/.cache/pip</code>. Ефект однаковий.</p>
+    <p class="tip">Кеш лише пришвидшує. Пакети все одно <b>ставляться</b> заново — тому перевірка «чистого середовища» не страждає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">setup-python · cache: pip</span>
+    ${codeLines([['- uses: actions/setup-python@v6', ''], ['  with:', ''], ['    python-version: "3.13"', ''], ['    cache: pip', 'ok'], ['    cache-dependency-path: ${{ env.PROJECT }}/requirements*.txt', 'ok']])}
+    <pre class="log" id="out"><span class="dim"># ще жодного прогону</span></pre>
+    <div class="controls"><button class="btn" id="run" type="button">Новий прогін</button><button class="btn ghost" id="chg" type="button">Змінити requirements.txt</button></div>
+  </div>`;
+  $('#run', el).onclick = () => {
+    n++;
+    const key = `pip-<хеш requirements*.txt: ${req}>`;
+    const hit = cache === key;
+    $('#out', el).innerHTML = `<span class="dim">прогін #${n} · ключ ${esc(key)}</span>\n` + (hit
+      ? '<span class="ok">кеш знайдено → ~/.cache/pip відновлено</span>\npip install: пакети беруться з кешу, не з інтернету'
+      : '<span class="warn">кешу з таким ключем немає (miss)</span>\npip install: усе завантажується з PyPI\n<span class="dim">після job: кеш збережено під цим ключем</span>');
+    cache = key;
+  };
+  $('#chg', el).onclick = () => { req = req === 'v1' ? 'v2' : 'v1'; $('#out', el).innerHTML = `<span class="warn"># requirements.txt змінено → хеш інший → наступний прогін: miss</span>`; };
+});
+
+/* 22. Права токена */
+add('perms', 'Права, секрети, CD', (el) => {
+  const J = {
+    tests: ['contents: read', 'блоку в job немає → береться блок workflow'],
+    postgres: ['contents: read', 'блоку в job немає → береться блок workflow'],
+    docker: ['contents: read', 'блоку в job немає → береться блок workflow'],
+    publish: ['contents: read\npackages: write', 'свій блок у job — він заміняє блок workflow повністю'],
+    book: ['налаштування репозиторію', 'у workflow книги блоку permissions немає зовсім → права з Settings; у старших репозиторіях це запис у весь репозиторій'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">permissions</p>
+    <h2>Кожен job — лише потрібні права</h2>
+    <p class="lead">Кожен прогін отримує тимчасовий <code>GITHUB_TOKEN</code>. Що він може — вирішує ланцюжок: блок <code>permissions</code> job-а → блок workflow → налаштування репозиторію.</p>
+    <p>Тести запускають код з PR. Якщо в їхньому токені є запис — зловмисний PR міг би змінити репозиторій. Тому: читати — усім, писати в реєстр — лише <code>publish</code>.</p>
+    <p class="tip">Правило: <code>permissions: contents: read</code> на рівні workflow — завжди. Додаткові права — точково в job, якому вони потрібні.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни job — побачиш права його токена</span>
+    <div class="tabs">${Object.keys(J).map(k => `<button class="btn ghost t" data-k="${k}" type="button">${k === 'book' ? 'workflow книги' : k}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#out', el).innerHTML = `<span class="dim"># GITHUB_TOKEN у job ${esc(k)}</span>\n<span class="${J[k][0].includes('write') ? 'warn' : J[k][0].includes('налашт') ? 'bad' : 'ok'}">${esc(J[k][0])}</span>`; $('#cap', el).innerHTML = J[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('tests');
+});
+
+/* 23. Секрети */
+add('secrets', 'Права, секрети, CD', (el) => {
+  let mask = true;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Секрети</p>
+    <h2>Де живуть паролі, коли код — публічний</h2>
+    <p class="lead">Справжні секрети (ключ LLM, токен бота, SSH-ключ сервера) — лише в <b>Settings → Secrets and variables → Actions</b>, а у workflow — через <code>${'$'}{{ secrets.ІМ’Я }}</code>. У файлі workflow — ніколи: він у git назавжди.</p>
+    <p>На PR із форку секрети не передаються — інакше чужий код у PR міг би їх прочитати.</p>
+    <p>Для smoke-тесту пароль адміна <b>генерується на кожен прогін</b> і маскується: <code>::add-mask::</code> каже раннеру замінювати це значення на <code>***</code> у всьому подальшому журналі.</p>
+    <p class="tip">GitHub сам маскує значення з <code>secrets.*</code>. Згенероване в прогоні — маскуєш ти.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">jobs.docker · крок «.env для smoke»</span>
+    ${codeLines([['password="$(openssl rand -hex 16)"', ''], ['echo "::add-mask::$password"', 'ok'], ['echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"', ''], ['ADMIN_PASSWORD="$password" HTTP_PORT=8080 python scripts/make_env.py', '']], 'sc')}
+    <div class="controls"><button class="btn ghost" id="m" type="button"></button><button class="btn" id="go" type="button">Прогнати й надрукувати пароль</button></div>
+    <pre class="log" id="out"><span class="dim"># журнал кроку</span></pre>
+  </div>`;
+  const draw = () => { $('#m', el).textContent = mask ? 'з ::add-mask:: ✓' : 'без ::add-mask:: ✗'; $$('#sc .ln', el)[1].style.opacity = mask ? 1 : .3; };
+  $('#m', el).onclick = () => { mask = !mask; draw(); };
+  $('#go', el).onclick = () => {
+    const pw = Array.from({ length: 32 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    const shown = mask ? '***' : pw;
+    $('#out', el).innerHTML = `<span class="dim">Run password="$(openssl rand -hex 16)"</span>\nADMIN_PASSWORD=${shown}\n<span class="dim">… smoke: вхід адміна з паролем </span>${shown}\n` + (mask ? '<span class="ok">✓ значення в журналі замасковано</span>' : '<span class="bad">✗ пароль у журналі — його бачить кожен, хто бачить Actions</span>');
+  };
+  draw();
+});
+
+/* 24. CD: образ у ghcr.io */
+add('publish', 'Права, секрети, CD', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">CD · образ у реєстр</p>
+    <h2>З <code>main</code> — образ з тегом коміту</h2>
+    <p class="lead">Після злиття в <code>main</code> job <code>publish</code> збирає образ і кладе його в GitHub Container Registry. Тепер «версія на сервері» — це конкретний коміт.</p>
+    ${codeLines([['- uses: docker/login-action@v3', ''], ['  with: {registry: ghcr.io, username: ${{ github.actor }},', ''], ['         password: ${{ secrets.GITHUB_TOKEN }}}', 'ok'], ['- id: meta', ''], ['  uses: docker/metadata-action@v5', ''], ['  with:', ''], ['    images: ghcr.io/${{ github.repository }}/news_hub', 'warn'], ['    tags: |', ''], ['      type=sha', ''], ['      type=raw,value=latest', ''], ['- uses: docker/build-push-action@v6', ''], ['  with: {context: ${{ env.PROJECT }}, push: true, tags: ${{ steps.meta.outputs.tags }}}', '']])}
+    <p class="note">Поглиблення: пакет у ghcr.io <b>належить репозиторію, який опублікував його першим</b>. Якби образ звався просто <code>ghcr.io/&lt;власник&gt;/news_hub</code>, то копія курсу для іншої групи падала б з <code>denied: permission_denied: write_package</code>. Так і сталося — тому в імені є <code>github.repository</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Яке ім’я образу вийде? Введи власника/репозиторій</span>
+    <div class="field"><input class="wide" id="repo" value="MyName/My-Notes-Course" aria-label="власник і репозиторій"><input id="sha" value="5c6f1b3" style="width:120px" aria-label="коміт"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Скласти теги</button></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"><code>metadata-action</code> сам переводить ім’я в нижній регістр: <code>docker push ghcr.io/MyName/…</code> реєстр відхилив би.</div>
+  </div>`;
+  const make = () => {
+    const r = $('#repo', el).value.trim().toLowerCase() || 'owner/repo';
+    const s = ($('#sha', el).value.trim() || '5c6f1b3').slice(0, 7).toLowerCase();
+    $('#out', el).innerHTML = `<span class="dim"># docker/metadata-action → steps.meta.outputs.tags</span>\n<span class="ok">ghcr.io/${esc(r)}/news_hub:sha-${esc(s)}</span>\n<span class="ok">ghcr.io/${esc(r)}/news_hub:latest</span>\n\n<span class="dim"># на сервері (вручну, урок 50):</span>\ndocker compose pull && docker compose up -d --wait`;
+  };
+  $('#go', el).onclick = make; make();
+});
+
+/* 25. Захист гілки */
+add('protect', 'Права, секрети, CD', (el) => {
+  let rule = false, st = 'red';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Branch protection</p>
+    <h2>Червоний CI — порада чи замок?</h2>
+    <p class="lead">Сам по собі червоний хрестик нічого не забороняє: кнопку Merge можна натиснути. Щоб CI став замком, у репозиторії налаштовують <b>правило для гілки</b> <code>main</code>.</p>
+    <p><b>Settings → Branches</b> (або <b>Rules → Rulesets</b>): «Require a pull request before merging» і «Require status checks to pass» — і вибрати потрібні checks за назвами jobs.</p>
+    <p class="tip">Пастка з <code>paths</code>: якщо обов’язковий check з workflow, який на цей PR <b>не запустився</b> через фільтр шляхів, — він висить «Expected — Waiting for status to be reported» і блокує Merge. Обов’язковими роблять checks, які запускаються на кожен PR у <code>main</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Правило гілки main</span>
+    <div class="tabs"><button class="btn ghost" id="r" type="button"></button></div>
+    <span class="wlabel">Стан перевірки в PR</span>
+    <div class="tabs" id="ss"><button class="btn ghost" data-v="green" type="button">✓ зелений</button><button class="btn ghost" data-v="red" type="button">✗ червоний</button><button class="btn ghost" data-v="none" type="button">— не запустився</button></div>
+    <div class="checks" id="ck"></div>
+    <div class="merge" id="mg"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => {
+    $('#r', el).textContent = rule ? '☑ Require status checks to pass' : '☐ правила немає';
+    $('#r', el).classList.toggle('sel', rule);
+    $$('#ss .btn', el).forEach(b => b.classList.toggle('sel', b.dataset.v === st));
+    const pill = st === 'green' ? '<span class="pill ok">✓</span>' : st === 'red' ? '<span class="pill bad">✗</span>' : '<span class="pill wait">Expected — Waiting</span>';
+    $('#ck', el).innerHTML = `<div class="chk">${pill}<span class="mono">manage.py test · мінімальні версії (Python 3.10, SQLite)</span>${rule ? '<span class="pill info">Required</span>' : ''}</div>`;
+    const blocked = rule && st !== 'green';
+    $('#mg', el).className = 'merge ' + (blocked ? 'no' : 'ok');
+    $('#mg', el).textContent = blocked ? '🔒 Merge заблоковано' : 'Merge pull request';
+    $('#cap', el).innerHTML = !rule ? (st === 'green' ? 'Можна зливати — і це правильно.' : '<b>Можна злити</b> навіть з червоним або відсутнім CI. Тримається лише на дисципліні.') : (st === 'green' ? 'Обов’язковий check зелений — Merge дозволено.' : st === 'red' ? 'Check червоний — злити не можна, доки не виправиш.' : 'Check не запустився (наприклад, через <code>paths</code>) — PR висить заблокований.');
+  };
+  $('#r', el).onclick = () => { rule = !rule; draw(); };
+  $$('#ss .btn', el).forEach(b => b.onclick = () => { st = b.dataset.v; draw(); });
+  draw();
+});
+
+/* 26. Деплоїти автоматично? */
+add('deploy', 'Права, секрети, CD', (el) => {
+  const Q = [
+    ['CI перевіряє те, що ламається в продакшні? (smoke, PostgreSQL, міграції)', 'Спершу посилити CI: smoke, PostgreSQL, міграції. Автодеплой слабкого CI — автоматична поломка.'],
+    ['Міграції бази зворотно сумісні? (стара версія коду працює з новою схемою)', 'Ручний деплой: людина стежить за міграцією і готова втрутитися.'],
+    ['Є відкат за хвилину — попередній тег образу?', 'Ручний деплой, доки немає швидкого відкату.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · як обрати</p>
+    <h2>Деплоїти автоматично?</h2>
+    <p class="lead">Образ з <code>main</code> уже в реєстрі. Наступний крок — continuous deployment: окремий job після <code>publish</code>, що заходить на сервер по SSH. Але не завжди варто.</p>
+    <p>Для навчальних проєктів курсу — <b>ручний</b> деплой (урок 50): <code>docker compose pull</code> і <code>up -d --wait</code> на сервері.</p>
+    <p class="note">Автоматичний — з SSH-ключем у секретах і <code>environment: production</code>: GitHub може вимагати підтвердження людиною перед цим job.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <p class="q" id="q"></p>
+    <div class="yn"><button class="btn" id="y" type="button">Так</button><button class="btn ghost" id="n" type="button">Ні</button><button class="btn ghost" id="re" type="button">Почати знову</button></div>
+    <div class="caption" id="cap">Відповідай чесно про свій проєкт.</div>
+  </div>`;
+  const show = () => { $('#wl', el).textContent = `Питання ${i + 1} / ${Q.length}`; $('#q', el).textContent = Q[i][0]; $('#y', el).disabled = $('#n', el).disabled = false; };
+  $('#y', el).onclick = () => { if (i < Q.length - 1) { i++; show(); $('#cap', el).textContent = 'Добре. Далі.'; } else { $('#cap', el).innerHTML = '<span class="pill ok">✓ можна</span> Автоматичний деплой: job <code>deploy</code> після <code>publish</code>, SSH-ключ у секретах, <code>environment: production</code>.'; $('#y', el).disabled = $('#n', el).disabled = true; } };
+  $('#n', el).onclick = () => { $('#cap', el).innerHTML = `<span class="pill warn">✋ рано</span> ${Q[i][1]}`; $('#y', el).disabled = $('#n', el).disabled = true; };
+  $('#re', el).onclick = () => { i = 0; show(); $('#cap', el).textContent = 'Відповідай чесно про свій проєкт.'; };
+  show();
+});
+
+/* 27. Знайди помилку */
+add('findbug', 'Помилки', (el) => {
+  const L = [
+    ['on:', '', 'trig'], ['  push:', '', 'trig'], ['  pull_request:', '', 'trig'], ['    branches: [main]', '', 'trig'],
+    ['jobs:', '', ''], ['  test:', '', ''], ['    runs-on: ubuntu-latest', '', ''],
+    ['    env:', '', 'key'], ['      GEMINI_API_KEY: AIzaSyD-course-demo-key-not-real-0000000', '', 'key'],
+    ['    steps:', '', ''], ['      - uses: actions/checkout@v5', '', ''], ['      - uses: actions/setup-python@v6', '', ''], ['        with: {python-version: "3.13"}', '', ''],
+    ['      - run: pip install -r ' + P + '/requirements.txt', '', 'req'],
+    ['      - run: cd ' + P + ' && pytest || true', '', 'true'],
+  ];
+  const WHY = {
+    true: '<b><code>pytest || true</code></b> — код виходу кроку завжди 0. Тести можуть падати скільки завгодно, CI зелений.',
+    req: '<b><code>requirements.txt</code> замість <code>requirements-dev.txt</code></b> — pytest і fakeredis не встановлено; <code>pytest</code> падає з <code>command not found</code>, і <code>|| true</code> ховає й це.',
+    key: '<b>Ключ у файлі workflow</b> — він у git назавжди, і його бачить кожен, хто бачить репозиторій. Справжній — у Secrets (<code>${{ secrets.GEMINI_API_KEY }}</code>); тестам він не потрібен зовсім (<code>FakeLLM</code>, урок 44).',
+    trig: '<b>Тригери</b>: <code>push</code> без гілок — кожен push у будь-яку гілку (разом з PR — двічі на коміт); <code>pull_request: branches: [main]</code> пропускає PR в інші гілки; немає <code>paths</code> — зміна в документації теж запускає тести.',
+  };
+  const found = new Set();
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Workflow зелений. Що з ним не так?</h2>
+    <p class="lead">Цей workflow для <code>news_hub</code> на PR дає зелену галочку. У ньому <b>чотири</b> проблеми, і одна з них робить усю перевірку фікцією.</p>
+    <p>Натискай рядки, які здаються підозрілими.</p>
+    <div class="stats"><div class="stat"><span class="sl">Знайдено</span><span class="big" id="cnt">0 / 4</span></div></div>
+    <div class="caption" id="cap">Підказка: почни з останнього рядка.</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">.github/workflows/tests.yml</span>
+    ${codeLines(L.map(l => [l[0], '']), 'fb')}
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати відповіді</button></div>
+  </div>`;
+  const pick = k => {
+    found.add(k);
+    $$('#fb .ln', el).forEach((x, j) => { if (found.has(L[j][2])) x.classList.add('badp'); });
+    $('#cnt', el).textContent = `${found.size} / 4`;
+    $('#cap', el).innerHTML = WHY[k];
+  };
+  $$('#fb .ln', el).forEach(ln => ln.onclick = () => { const k = L[+ln.dataset.i][2]; if (k) pick(k); else $('#cap', el).textContent = 'Цей рядок у порядку.'; });
+  $('#all', el).onclick = () => { ['trig', 'key', 'req', 'true'].forEach(pick); $('#cap', el).innerHTML = Object.values(WHY).map(w => `<p>${w}</p>`).join(''); };
+});
+
+/* 28. Типові помилки і налагодження */
+add('debug', 'Помилки', (el) => {
+  const M = [
+    ['👻 Workflow не з’явився в Actions', 'Файл не в <code>.github/workflows/</code> кореня репозиторію або YAML з помилкою (Actions покаже «Invalid workflow file»).', '<code>actionlint</code> локально; файл — у корені, а не в папці проєкту'],
+    ['📂 «No such file or directory» у кроці', 'Команда йде з кореня репозиторію курсу, а файли — у папці проєкту.', '<code>defaults.run.working-directory</code> або <code>cd</code> у кроці'],
+    ['🟢 Зелений, але нічого не перевіряє', '<code>|| true</code>, список тестів без нового файлу, крок забули додати.', 'Зламай тест навмисно й переконайся, що CI червоніє'],
+    ['🔑 Секрет порожній', 'PR з форку — секрети не передаються; або опечатка в імені.', 'Тестам секрети не потрібні: двійники (FakeLLM, Telegram-двійник)'],
+    ['⏳ Required check «Expected» назавжди', 'Обов’язковий check з workflow, який не запустився через <code>paths</code>.', 'Обов’язкові — лише checks, що запускаються на кожен PR'],
+    ['🎲 У мене проходить, у CI — ні', 'Інша версія Python, порядок тестів, PostgreSQL замість SQLite, немає мережі.', 'Відтвори локально тими самими командами; читай журнал кроку, а не лише хрестик'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Налагодження</p>
+    <h2>Типові помилки з CI</h2>
+    <p class="lead">Червоний CI — це добре: він показує проблему до продакшну. Погано, коли CI мовчить або бреше.</p>
+    <p><b>Як налагоджувати:</b> відкрий журнал саме червоного кроку → знайди перший рядок помилки → повтори ту саму команду локально. Для перезапуску без нового коміту — «Re-run jobs» або кнопка <code>workflow_dispatch</code>.</p>
+    <p class="tip">Перевір CI один раз навмисно: зламай тест, push, переконайся, що з’явився хрестик. Потім поверни.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Симптом → причина → що робити (натисни)</span>
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${m[0]}</h3><span class="note">${m[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${M[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 29. Що далі */
+add('next', 'Підсумок', (el) => {
+  const T = FBOOK + 'tutorials/12_ci_cd/';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що далі</p>
+    <h2>Від уроку 51 до власного проєкту</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях з кодом — у книгах: крок 12 «Zero to Hero» для <code>news_hub</code> і GitHub Actions CI у книзі Django для нотаток.</p>
+    <p><b>Модуль 6 — капстоун</b>: власний проєкт з тестами, Docker, Compose і CI <b>з перших днів</b>. Workflow з цього уроку — твій стартовий шаблон.</p>
+    <p class="tip green">Практика: додай до job <code>tests</code> (лише Python 3.13) покриття <code>pytest --cov=news_hub --cov-report=xml</code> і збережи <code>coverage.xml</code> дією <code>actions/upload-artifact@v4</code>. Тести — <b>один</b> раз.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Де читати</span>
+    <div class="route">
+      <span class="ls">1</span><span><a href="${T}triggers/" target="_blank" rel="noopener">Коли CI запускається</a> — push, pull request, фільтри шляхів</span>
+      <span class="ls">2</span><span><a href="${T}what_to_check/" target="_blank" rel="noopener">Що саме перевіряти</a> — тести, типи, образ, smoke</span>
+      <span class="ls">3</span><span><a href="${T}order_and_parallel/" target="_blank" rel="noopener">Порядок і паралельність</a> — jobs, <code>needs</code>, matrix</span>
+      <span class="ls">4</span><span><a href="${T}permissions_and_publish/" target="_blank" rel="noopener">Права, секрети, публікація</a></span>
+      <span class="ls">✓</span><span><a href="${T}checkpoint/" target="_blank" rel="noopener">Контрольна точка кроку 12</a></span>
+      <span class="ls">Dj</span><span>${book('tutorials/06_testing/ci_github_actions/', 'Книга Django · GitHub Actions CI')} — workflow рядок за рядком, <code>check --deploy</code></span>
+    </div>
+    <span class="wlabel">Довідники</span>
+    <p>${fbook('10_docker_and_ci/ci_cd/', 'CI/CD на GitHub Actions (FastAPI-книга)')} · ${book('08_testing_and_quality/ci_cd_full/', 'CI/CD (Django-книга)')} · ${fbook('reference/django_to_fastapi/#deploy', 'Від Django до FastAPI: деплой')}</p>
+  </div>`;
+});
+
+/* 30. Квіз */
+add('quiz', 'Підсумок', (el) => {
+  const Q = [
+    ['Чому відсутній прогін CI небезпечніший за червоний?', ['Він повільніший', 'Червоний видно, а відсутній виглядає як «усе гаразд»', 'Він витрачає більше хвилин', 'Нічим'], 1, 'Червоний виправлять. Відсутній — PR зливають без жодної перевірки.'],
+    ['pull_request: branches: [main]. PR націлений на гілку іншого PR. Що буде?', ['Workflow запуститься', 'Workflow не запуститься зовсім', 'Буде червоний хрестик', 'Запуститься двічі'], 1, '<code>branches</code> — гілка, <b>у яку</b> зливають. Не main → workflow мовчить.'],
+    ['Крок: run: pytest -q || true. Один тест упав. Колір кроку?', ['Червоний', 'Зелений', 'Жовтий', 'Skipped'], 1, '<code>|| true</code> робить код виходу 0 — CI бреше.'],
+    ['Що перевіряє job з мінімальними версіями?', ['Що пакети найновіші', 'Що нижні межі в requirements.txt правдиві', 'Що образ маленький', 'Швидкість тестів'], 1, 'Звичайний job ставить найновіші. <code>uv --resolution lowest-direct</code> — найменші дозволені.'],
+    ['Навіщо docker має needs: tests?', ['Щоб іти паралельно', 'Не збирати образ з коду, що не пройшов тести', 'Так вимагає Docker', 'Щоб отримати секрети'], 1, 'І червоний статус показує першу причину, а не лавину наслідків.'],
+    ['Звідки publish бере право писати в ghcr.io?', ['З особистого пароля в YAML', 'GITHUB_TOKEN + permissions: packages: write лише в цьому job', 'Усі jobs мають запис', 'З файлу .env'], 1, 'Решта jobs запускають код з PR — їм досить <code>contents: read</code>.'],
+    ['Що зробить echo "::add-mask::$password"?', ['Видалить змінну', 'Далі в журналі значення буде ***', 'Зашифрує файл', 'Збереже секрет у Settings'], 1, 'Навіть якщо якась команда надрукує пароль — у журналі буде <code>***</code>.'],
+    ['matrix python: ["3.10", "3.13"], fail-fast: false. Впала 3.10. Що з 3.13?', ['Скасується', 'Дійде до кінця', 'Не стартує', 'Перезапуститься'], 1, '<code>fail-fast: false</code> — видно, проблема в одній версії чи в обох.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань про CI</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 31. Підсумок */
+add('summary', 'Підсумок', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>CI</b> — автомат, що на кожну зміну проганяє всі перевірки на чистій машині; <b>CD</b> — з <code>main</code> готовий образ у реєстрі.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Workflow = <code>on</code> (коли) + <code>jobs</code> (де) + <code>steps</code> (<code>uses</code> або <code>run</code>). Колір кроку — код виходу.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><code>pull_request</code> без <code>branches</code> + <code>paths</code>; відсутній прогін небезпечніший за червоний.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Кілька середовищ: matrix Python, мінімальні версії, PostgreSQL у <code>services</code>, smoke через nginx.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Права — найменші: <code>contents: read</code>; запис і секрети — лише job <code>publish</code> з <code>main</code>.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['перевірки є, але їх забувають', 'workflow книги: що лишаємо, що виправляємо', 'тригери: PR у будь-яку гілку, paths, concurrency', 'jobs: matrix, мін. версії, PostgreSQL, mypy, smoke', 'needs: хвилі, ~3 хвилини до статусу', 'permissions і секрети: найменше потрібне', 'publish: образ sha-… у ghcr.io з main'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

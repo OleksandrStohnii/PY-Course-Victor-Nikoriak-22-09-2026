@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як проєктують API</title>
+<style>
+/* Той самий «машинний зал», що й у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* урок 33 */
+.m.PUT { background: var(--hot-soft); color: var(--hot-ink); }
+.m.DELETE { background: var(--bad-soft); color: var(--bad); }
+.field input[type=checkbox] { width: 20px; height: 20px; min-width: 0; padding: 0; }
+.chain .node .ic { font-size: 22px; }
+.card.pickable { font: inherit; color: inherit; }
+h1 { font-size: clamp(40px, 5vw, 64px); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як проєктують API</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+const pill = (code) => {
+  const c = Number(code);
+  return `<span class="pill ${c < 300 ? 'ok' : c < 400 ? 'warn' : 'bad'}">${esc(code)}</span>`;
+};
+
+/* 1. Титул */
+add('start', 'Проблема', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 33 · REST: принципи дизайну API</p>
+    <h1>Як проєктують API</h1>
+    <p class="lead">У нас є дані про погоду. Вони потрібні мобільному застосунку, карті, Telegram-боту й сусідній команді. <span class="key">Як програмам говорити одна з одною?</span></p>
+    <p>Сьогодні ми не клієнт, а автор. Ми пройдемо шлях від звичайної функції до архітектури: проблема, наївне рішення, його біди, правило, яке їх розв'язує.</p>
+    <p class="tip">Головне речення уроку: <span class="key">адреса називає річ, метод — дію, статус-код — результат.</span> Якщо щось із трьох опинилося не на своєму місці, дизайн зламаний.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Одні дані — багато програм</span>
+    <div class="cards" id="apps"></div>
+    <pre class="log" id="ask"><span class="dim">&gt;&gt;&gt; натисни «Хто стукає?»</span></pre>
+    <div class="controls"><button class="btn" id="knock" type="button">Хто стукає?</button></div>
+  </div>`;
+  const APPS = [
+    ['📱', 'Мобільний застосунок', 'Kotlin, хоче список станцій'],
+    ['🗺️', 'Карта погоди', 'Streamlit, хоче останні температури'],
+    ['🤖', 'Telegram-бот', 'шле попередження про спеку'],
+    ['📊', 'Сусідня команда', 'тягне дані в дашборд щогодини'],
+  ];
+  $('#apps', el).innerHTML = APPS.map(a => `<div class="card"><h3>${a[0]} ${a[1]}</h3><span class="note">${a[2]}</span></div>`).join('');
+  const LINES = [
+    '📱 «Як мені отримати твої дані? У мене не Python»',
+    '🗺️ «Мені потрібні лише температури, не весь архів»',
+    '🤖 «А як я дізнаюсь, що з\'явилося нове спостереження?»',
+    '📊 «А можна, щоб твоя зміна в коді не ламала мій дашборд?»',
+    '<span class="warn">Чотири клієнти — і жоден не може просто імпортувати нашу функцію.</span>',
+  ];
+  $('#knock', el).onclick = async () => {
+    const my = ++ctx.run, out = $('#ask', el); out.innerHTML = '';
+    for (const l of LINES) { await sleep(500); if (my !== ctx.run) return; out.innerHTML += l + '\n'; }
+  };
+});
+
+/* 2. Наївні рішення */
+add('naive', 'Проблема', (el) => {
+  const WAYS = {
+    file: ['Надіслати .py-файл', 'Кожен клієнт отримує копію функції.', [
+      ['📱 Kotlin не виконує Python', 'bad'], ['🗺️ дані оновились — у карти стара копія', 'bad'], ['🤖 бот знову просить «надішли свіжий файл»', 'bad']]],
+    db: ['Дати доступ до бази', 'Усі читають таблицю observations напряму.', [
+      ['Ти перейменував колонку temp → temperature: усі клієнти впали', 'bad'], ['Сусіди випадково видалили рядки', 'bad'], ['Хто що читає — не знає ніхто', 'warn']]],
+    html: ['Парсити наш сайт', 'Клієнти завантажують HTML-сторінку і вирізають дані з <li class="temp">.', [
+      ['Дизайнер переніс <div> — застосунок мертвий', 'bad'], ['Це не інтерфейс, а археологія', 'warn'], ['Тягнемо весь HTML заради одного числа', 'warn']]],
+    api: ['Мережевий API', 'Програми шлють HTTP-запит за правилами і отримують дані.', [
+      ['Будь-яка мова: HTTP вміють усі', 'ok'], ['База за API — наша справа: міняємо що завгодно', 'ok'], ['Кожен запит перевіряється', 'ok']]],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Як би ти це вирішив?</p>
+    <h2>Чотири способи поділитися даними</h2>
+    <p class="lead">Перш ніж вводити термін, спробуймо обійтися без нього. Обери спосіб і подивись, що зламається першим.</p>
+    <p>Перші три рішення природні, ними справді користуються. Вони працюють, поки нічого не змінюється. Біда в тому, що змінюється все: колонки, розмітка, мови клієнтів.</p>
+    <p class="tip blue"><b>API</b> (Application Programming Interface) — домовленість, як одна програма просить іншу щось зробити. Функції модуля <code>math</code> — теж API, але бібліотечний. Нам потрібен <b>мережевий</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери спосіб</span>
+    <div class="tabs" id="ways"></div>
+    <div class="caption" id="cap"></div>
+    <div id="res" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>`;
+  const show = (k) => {
+    $$('#ways .btn', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const [, d, rs] = WAYS[k];
+    $('#cap', el).innerHTML = esc(d);
+    $('#res', el).innerHTML = rs.map(([t, c]) => `<div class="card pop" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px"><span class="pill ${c}">${c === 'ok' ? '✓' : c === 'bad' ? '✗' : '!'}</span>${esc(t)}</div>`).join('');
+  };
+  $('#ways', el).innerHTML = Object.entries(WAYS).map(([k, v]) => `<button type="button" class="btn ghost" data-k="${k}">${v[0]}</button>`).join('');
+  $$('#ways .btn', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('db');
+});
+
+/* 3. HTTP-відповідь як текст */
+add('raw', 'Проблема', (el) => {
+  const HTML = `HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.13
+Content-type: text/html
+Content-Length: 94
+
+<html><body><h1>Tasks</h1><ul><li class="task">Write the API contract</li></ul></body></html>`;
+  const JSONR = `HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 73
+
+{
+  "id": 1,
+  "name": "Website relaunch",
+  "slug": "website-relaunch"
+}`;
+  const EXPL = [
+    ['Рядок статусу', 'Версія протоколу, код і його текстова назва. Код — перше, що читає клієнт.'],
+    ['Заголовки', 'Пари «назва: значення». Content-Type — сервер каже, що саме надіслав.'],
+    ['Порожній рядок', 'Межа між заголовками і тілом.'],
+    ['Тіло', 'Самі дані. У HTML їх доводиться вирізати з розмітки; у JSON вони вже названі.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Що бачить програма</p>
+    <h2>Сторінка для людини ≠ інтерфейс для програми</h2>
+    <p class="lead">Ось як виглядає відповідь сервера насправді — простим текстом. Запусти <code>python -m http.server</code> і <code>curl -i</code>, і побачиш те саме.</p>
+    <p>Подивись на <code>Content-type: text/html</code>. Щоб дістати назву задачі, мобільний застосунок мусить шукати <code>&lt;li class="task"&gt;</code>. Нам потрібен інтерфейс, що віддає <b>дані</b>, а не їхнє представлення для очей.</p>
+    <p class="tip">Проєктування API — це рішення, які адреси існують, які методи вони приймають і які коди повертають. Нічого більше.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни на рядок відповіді</span>
+    <div class="tabs"><button type="button" class="btn sel" data-v="html">HTML-сторінка</button><button type="button" class="btn ghost" data-v="json">JSON-відповідь API</button></div>
+    <pre class="raw" id="raw"></pre>
+    <div class="caption" id="cap">Обери частину відповіді.</div>
+  </div>`;
+  const render = (v) => {
+    $$('.tabs .btn', el).forEach(b => { b.classList.toggle('sel', b.dataset.v === v); b.classList.toggle('ghost', b.dataset.v !== v); });
+    const text = v === 'html' ? HTML : JSONR;
+    const [head, body] = text.split('\n\n');
+    const hl = head.split('\n');
+    const parts = [
+      `<span class="ln" data-i="0"><span class="ok">${esc(hl[0])}</span></span>`,
+      ...hl.slice(1).map(l => `<span class="ln" data-i="1"><span class="dim">${esc(l.split(':')[0])}:</span>${esc(l.slice(l.indexOf(':') + 1))}</span>`),
+      `<span class="ln" data-i="2"><span class="dim">⏎ порожній рядок</span></span>`,
+      `<span class="ln" data-i="3">${esc(body)}</span>`,
+    ];
+    $('#raw', el).innerHTML = parts.join('');
+    $$('#raw .ln', el).forEach(ln => ln.onclick = () => {
+      $$('#raw .ln', el).forEach(x => x.classList.toggle('pick', x.dataset.i === ln.dataset.i));
+      const [t, d] = EXPL[ln.dataset.i];
+      $('#cap', el).innerHTML = `<b>${t}.</b> ${d}` + (ln.dataset.i === '3' && v === 'html' ? ' <b>Тут — археологія.</b>' : '');
+    });
+  };
+  $$('.tabs .btn', el).forEach(b => b.onclick = () => render(b.dataset.v));
+  render('html');
+});
+
+/* 4. API як межа */
+add('border', 'Що таке API', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Межа</p>
+    <h2>API — це межа з правилами</h2>
+    <p class="lead">Усе, що за API, — наша справа. Поки правила «вікна» ті самі, клієнти не помічають змін усередині.</p>
+    <p>Спробуй змінити щось усередині системи. Порівняй: клієнти ходять у базу напряму або через API.</p>
+    <p class="tip green">Саме тому в API говорять про <b>контракт</b>: адреси, методи, формати й коди — обіцянка клієнтам. Усе інше можна переробляти.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Зміни щось усередині</span>
+    <div class="tabs"><button type="button" class="btn ghost" data-m="direct">Клієнти → база напряму</button><button type="button" class="btn sel" data-m="api">Клієнти → API → база</button></div>
+    <div class="chain" id="chain"></div>
+    <div class="controls" id="acts"></div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt; обери зміну</span></pre>
+  </div>`;
+  let mode = 'api';
+  const CHANGES = [
+    ['Перейменувати колонку', 'temp → temperature'],
+    ['Перейти з CSV на PostgreSQL', 'інше сховище'],
+    ['Розбити таблицю на дві', 'нова схема'],
+  ];
+  const draw = () => {
+    $$('.tabs .btn', el).forEach(b => { b.classList.toggle('sel', b.dataset.m === mode); b.classList.toggle('ghost', b.dataset.m !== mode); });
+    const nodes = mode === 'api'
+      ? [['📱🗺️🤖', 'Клієнти', 'знають лише адреси'], ['🚪', 'API', 'контракт'], ['🐍', 'Наш код', 'можна міняти'], ['🗄️', 'База', 'можна міняти']]
+      : [['📱🗺️🤖', 'Клієнти', 'знають таблиці'], ['—', 'нічого', 'немає межі'], ['🗄️', 'База', 'спільна для всіх'], ['😬', '', '']];
+    $('#chain', el).innerHTML = nodes.map(n => `<div class="node"><span class="ic">${n[0]}</span><span class="nt">${n[1]}</span><span class="nd">${n[2]}</span></div>`).join('');
+  };
+  $('#acts', el).innerHTML = CHANGES.map((c, i) => `<button type="button" class="btn ghost" data-i="${i}">${c[0]}</button>`).join('');
+  $$('#acts .btn', el).forEach(b => b.onclick = () => {
+    const [name, d] = CHANGES[b.dataset.i];
+    $('#out', el).innerHTML = mode === 'api'
+      ? `${esc(name)} (${esc(d)})\n<span class="ok">✓ мобільний застосунок працює\n✓ карта працює\n✓ бот працює</span>\n<span class="dim"># змінився лише код за API, а відповідь /api/v1/... та сама</span>`
+      : `${esc(name)} (${esc(d)})\n<span class="bad">✗ мобільний застосунок: KeyError\n✗ карта: column not found\n✗ бот: мовчить</span>\n<span class="dim"># кожен клієнт знав будову бази — і кожен зламався</span>`;
+  });
+  $$('.tabs .btn', el).forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); $('#out', el).innerHTML = '<span class="dim">&gt;&gt;&gt; обери зміну</span>'; });
+  draw();
+});
+
+/* 5. Перша версія */
+add('legacy', 'Перша версія', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 3 · API «як вийшло»</p>
+    <h2>Перша версія працювала. Але…</h2>
+    <p class="lead">Метеосервіс викладача: телеграми з ogimet.com розкодовуються в температуру, тиск і вітер. Ось адреси першої версії.</p>
+    <pre class="log">POST   /download_telegrams
+POST   /filter_telegrams/
+GET    /telegram/ua/3450420249218
+PUT    /telegram/ua/3450420249218
+DELETE /telegram/ua/3450420249218</pre>
+    <p>А коли даних немає, сервер відповідає <code>200 OK</code> і <code>{"message": "Дані за цим ID не знайдено"}</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Передбач, що зробить клієнт</span>
+    <pre class="log">status = 200
+body = {"message": "Дані за цим ID не знайдено"}
+
+if status == 200:            <span class="dim"># «успіх» — отже, дані є?</span>
+    print("Температура:", body["temperature"])</pre>
+    <div class="opts" id="opts"></div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt; спершу відповідай</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const OPTS = [['Надрукує «Температура: None»', false], ['KeyError: \'temperature\'', true], ['Нічого — 200 означає порожньо', false], ['raise_for_status() кине HTTPError', false]];
+  $('#opts', el).innerHTML = OPTS.map((o, i) => `<button type="button" class="opt" data-i="${i}">${esc(o[0])}</button>`).join('');
+  $$('#opts .opt', el).forEach(b => b.onclick = async () => {
+    const ok = OPTS[b.dataset.i][1];
+    b.classList.add(ok ? 'right' : 'wrong');
+    if (!ok) return;
+    const my = ++ctx.run;
+    $('#out', el).innerHTML = '<span class="dim">… виконуємо</span>'; await sleep(500); if (my !== ctx.run) return;
+    $('#out', el).innerHTML = `Traceback (most recent call last):\n  File "client.py", line 5\n    print("Температура:", body["temperature"])\n<span class="bad">KeyError: 'temperature'</span>`;
+    $('#cap', el).innerHTML = 'Код <b>200</b> збрехав. Клієнт повірив і впав <b>рядком пізніше</b>, а не там, де проблема. Чотири біди першої версії: дієслова в адресах, <code>POST</code> для читання, склеєний id (<code>2024 9 2 18</code> чи <code>2024 9 21 8</code>?), код 200 на помилку. Корінь один — <b>немає спільних правил</b>.';
+  });
+});
+
+/* 6. Дієслова → іменники */
+add('nouns', 'Ідея REST', (el) => {
+  const ENT = ['stations', 'observations', 'alerts', 'imports'];
+  const ACT = [['читати список', 'getAll', 'GET', ''], ['читати одне', 'get', 'GET', '/{id}'], ['створити', 'create', 'POST', ''], ['змінити', 'update', 'PATCH', '/{id}'], ['видалити', 'delete', 'DELETE', '/{id}']];
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const single = s => s.replace(/s$/, '');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 4 · Від дій до речей</p>
+    <h2>20 імен чи 4 іменники + 5 методів?</h2>
+    <p class="lead">Чотири сутності, п'ять дій. Якщо кожну дію назвати окремо (<b>RPC</b>), клієнт запам'ятовує 20 вигаданих назв: <code>/getObservation</code> чи <code>/getObservationById</code>? <code>/deleteAlert</code> чи <code>/removeAlert</code>?</p>
+    <p><b>REST</b>: адреса — це <b>річ</b> (іменник у множині), а дій мало, і вони однакові для всіх речей та всього інтернету. Знаючи одну адресу, вже здогадуєшся, як її прочитати, змінити й видалити.</p>
+    <p class="tip">«Якщо дія опинилася в адресі — ти щойно винайшов RPC і назвав його REST.»</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перемкни підхід</span>
+    <div class="tabs"><button type="button" class="btn sel" data-m="rpc">Дії (RPC)</button><button type="button" class="btn ghost" data-m="rest">Речі (REST)</button></div>
+    <div style="overflow-x:auto"><table class="tbl" id="grid"></table></div>
+    <div class="stats"><div class="stat"><span class="big" id="cnt">20</span><span class="sl" id="cntl">назв треба вивчити</span></div></div>
+  </div>`;
+  const draw = (m) => {
+    $$('.tabs .btn', el).forEach(b => { b.classList.toggle('sel', b.dataset.m === m); b.classList.toggle('ghost', b.dataset.m !== m); });
+    $('#grid', el).innerHTML = `<tr><th></th>${ENT.map(e => `<th>${e}</th>`).join('')}</tr>` + ACT.map(a => `<tr><td><b>${a[0]}</b></td>${ENT.map(e => m === 'rpc'
+      ? `<td class="mono" style="font-size:13px">/${a[1]}${cap(a[1] === 'getAll' ? e : single(e))}</td>`
+      : `<td class="mono" style="font-size:13px"><span class="m ${a[2]}">${a[2]}</span> /${e}${a[3]}</td>`).join('')}</tr>`).join('');
+    $('#cnt', el).textContent = m === 'rpc' ? '20' : '4 + 5';
+    $('#cntl', el).textContent = m === 'rpc' ? 'вигаданих назв треба вивчити' : 'іменники + методи, які клієнт уже знає';
+  };
+  $$('.tabs .btn', el).forEach(b => b.onclick = () => draw(b.dataset.m));
+  draw('rpc');
+});
+
+/* 7. Перевірка адреси */
+add('urls', 'Ідея REST', (el) => {
+  const VERBS = ['get', 'create', 'update', 'delete', 'remove', 'add', 'fetch', 'list', 'set', 'show', 'filter', 'download', 'assign', 'close'];
+  const check = (path) => {
+    const out = [];
+    if (!path.startsWith('/')) return [['адреса починається з /', 'bad']];
+    if (path.length > 1 && path.endsWith('/')) out.push(['без / наприкінці', 'bad']);
+    const seg = path.split('?')[0].split('/').filter(Boolean);
+    seg.forEach((s, i) => {
+      if (/^\{.*\}$/.test(s)) {
+        const name = s.slice(1, -1);
+        if (name.endsWith('_id')) {
+          const coll = name.slice(0, -3) + 's';
+          if (seg[i - 1] !== coll) out.push([`${s} має стояти після /${coll}, а не ${seg[i - 1] ? '/' + seg[i - 1] : 'на початку'}`, 'bad']);
+        }
+        return;
+      }
+      if (/^v\d+$/.test(s) || s === 'api') return;
+      if (s !== s.toLowerCase()) out.push([`«${s}» — лише малі літери`, 'bad']);
+      const v = VERBS.find(v => s.toLowerCase().startsWith(v) && (s.length === v.length || /[A-Z_-]/.test(s[v.length])));
+      if (v) out.push([`«${s}» починається з дієслова «${v}»: дію каже метод, адреса — з чим`, 'bad']);
+      else if (!s.endsWith('s') && !/^\d/.test(s) && !s.includes(':') && !/^\d{4}-/.test(s)) out.push([`«${s}» в однині: колекція — іменник у множині`, 'warn']);
+    });
+    if (!out.length) out.push(['усі правила виконано', 'ok']);
+    return out;
+  };
+  const SAMPLES = ['/getTasks', '/tasks/{task_id}/delete', '/task/{task_id}', '/stations/{station_id}/observations', '/filter_telegrams', '/projects/{project_id}/tasks', '/telegram/ua/3450420249218'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 4 · Ресурси й URL</p>
+    <h2>Правила адрес</h2>
+    <p class="lead">Іменники в множині. Ідентифікатор — у шляху, фільтри — у параметрах. Версія — на початку.</p>
+    <p><b>Вкладеність</b> має два випадки. Колекцію вкладаємо, коли без батька вона не має сенсу: <code>/stations/34504/observations</code>. Один елемент не вкладаємо: <code>/tasks/42</code>, а не <code>/projects/7/tasks/42</code>. У задачі вже є власний id, і проєкт у шляху лише додає спосіб помилитися.</p>
+    <p class="tip blue"><code>/tasks/{task_id}/delete</code> — найпідступніший приклад: «майже REST». Насправді це RPC у костюмі REST. Метод <code>DELETE</code>, який уміє все це сам, лежить без діла.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Введи адресу — перевірка наживо</span>
+    <div class="field"><input class="wide" id="path" value="/getTasks" spellcheck="false" aria-label="адреса"></div>
+    <div class="tabs" id="samples"></div>
+    <div id="res" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>`;
+  const run = () => {
+    $('#res', el).innerHTML = check($('#path', el).value.trim()).map(([t, c]) => `<div class="card" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px"><span class="pill ${c}">${c === 'ok' ? '✓' : c === 'bad' ? '✗' : '!'}</span>${esc(t)}</div>`).join('');
+  };
+  $('#samples', el).innerHTML = SAMPLES.map(s => `<button type="button" class="btn ghost" style="font-size:13px;padding:5px 10px" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+  $$('#samples .btn', el).forEach(b => b.onclick = () => { $('#path', el).value = b.dataset.s; run(); });
+  $('#path', el).oninput = run;
+  run();
+});
+
+/* 8. Методи */
+add('methods', 'Методи', (el) => {
+  const OBS = '/api/v1/stations/34504/observations/2024-09-02T21:00Z';
+  const M = {
+    GET: [['є', 200, { time: '2024-09-02T21:00Z', temperature: 21.4, pressure: 999.6 }, 'Лише читає: безпечний, ідемпотентний, кешується.'], ['немає', 404, { detail: 'спостереження немає' }, 'Ресурсу немає — 404, клієнт зупиняється одразу.']],
+    POST: [['нове', 201, { time: '2024-09-02T21:00Z', temperature: 21.4 }, '«Опрацюй дані за правилами колекції» — у нас: додай спостереження. Адреса нового — у Location.'], ['вже є', 409, { detail: 'спостереження вже є' }, 'Повтор не створив дубль: суперечить стану.'], ['95 °C', 422, { detail: [{ loc: ['body', 'temperature'], msg: 'less than or equal to 60' }] }, 'Розібрали, але дані неправильні.']],
+    PATCH: [['є', 200, { time: '2024-09-02T21:00Z', temperature: 21.1, pressure: 999.6 }, 'Змінено лише передане поле — тиск на місці.']],
+    PUT: [['лише temperature', 200, { time: null, temperature: 21.1, pressure: null }, 'Буквальний PUT: «ось ресурс цілком» — пропущені поля стерто. Справжній фреймворк частіше відповість 422. Висновок той самий: PUT потребує всього ресурсу.']],
+    DELETE: [['перший', 204, null, 'Видалено, тіла немає.'], ['другий', 404, { detail: 'спостереження немає' }, 'Інший код — той самий стан: спостереження немає. Тому DELETE ідемпотентний.']],
+  };
+  const BODY = { POST: { time: '2024-09-02T21:00Z', temperature: 21.4 }, PATCH: { temperature: 21.1 }, PUT: { temperature: 21.1 } };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 5 · Що зробити з ресурсом</p>
+    <h2>Мало дій — однакових для всіх</h2>
+    <table class="tbl">
+      <tr><th>Метод</th><th>Обіцянка</th><th>Безпечний</th><th>Ідемпотентний</th></tr>
+      <tr><td><span class="m GET">GET</span></td><td>прочитати</td><td>так</td><td>так</td></tr>
+      <tr><td><span class="m POST">POST</span></td><td>опрацювати дані (часто — створити)</td><td>ні</td><td><b>ні</b></td></tr>
+      <tr><td><span class="m PUT">PUT</span></td><td>замінити ресурс цілком</td><td>ні</td><td>так</td></tr>
+      <tr><td><span class="m PATCH">PATCH</span></td><td>змінити передані поля</td><td>ні</td><td>як напишеш</td></tr>
+      <tr><td><span class="m DELETE">DELETE</span></td><td>видалити</td><td>ні</td><td>так</td></tr>
+    </table>
+    <p class="note">Точні визначення — RFC 9110. Не кожен POST щось створює: він може запустити задачу чи надіслати форму.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери метод і ситуацію</span>
+    <div class="tabs" id="ms"></div>
+    <div class="tabs" id="sc"></div>
+    <pre class="raw" id="req"></pre>
+    <pre class="raw" id="res"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  let cur = 'GET', si = 0;
+  const draw = () => {
+    $$('#ms .btn', el).forEach(b => { b.classList.toggle('sel', b.dataset.m === cur); b.classList.toggle('ghost', b.dataset.m !== cur); });
+    const list = M[cur];
+    $('#sc', el).innerHTML = list.map((s, i) => `<button type="button" class="btn ${i === si ? 'sel' : 'ghost'}" style="font-size:14px;padding:5px 12px" data-i="${i}">${esc(s[0])}</button>`).join('');
+    $$('#sc .btn', el).forEach(b => b.onclick = () => { si = +b.dataset.i; draw(); });
+    const [, code, body, note] = list[si];
+    const url = cur === 'POST' ? '/api/v1/stations/34504/observations' : OBS;
+    const rb = cur === 'POST' && si === 2 ? { time: '2024-09-02T21:00Z', temperature: 95 } : BODY[cur];
+    $('#req', el).innerHTML = `<span class="warn">${cur} ${esc(url)} HTTP/1.1</span>` + (rb ? `\n<span class="dim">Content-Type:</span> application/json\n\n${esc(JSON.stringify(rb, null, 2))}` : '');
+    const reason = { 200: 'OK', 201: 'Created', 204: 'No Content', 404: 'Not Found', 409: 'Conflict', 422: 'Unprocessable Content' }[code];
+    $('#res', el).innerHTML = `<span class="${code < 300 ? 'ok' : 'bad'}">HTTP/1.1 ${code} ${reason}</span>` + (code === 201 ? `\n<span class="dim">Location:</span> ${esc(OBS)}` : '') + '\n\n' + (body ? esc(JSON.stringify(body, null, 2)) : '<span class="dim">(тіла немає)</span>');
+    $('#cap', el).innerHTML = esc(note);
+  };
+  $('#ms', el).innerHTML = Object.keys(M).map(m => `<button type="button" class="btn ghost" data-m="${m}">${m}</button>`).join('');
+  $$('#ms .btn', el).forEach(b => b.onclick = () => { cur = b.dataset.m; si = 0; draw(); });
+  draw();
+});
+
+/* 9. Статус-коди: дерево рішень */
+add('codes', 'Статус-коди', (el) => {
+  const Q = [
+    ['Сервер знає, хто клієнт?', 401, 'не знаємо, хто ти: токена немає чи він протух. Разом із WWW-Authenticate.'],
+    ['Клієнт має право?', 403, 'знаємо, хто ти, — і саме тому не пускаємо.'],
+    ['Ресурс існує?', 404, 'такого ресурсу немає. Але фільтр, що нічого не знайшов у наявній колекції, — це 200 з [].'],
+    ['Тіло вдалося розібрати?', 400, 'запит неможливо розібрати: обрізаний JSON.'],
+    ['Дані правильні?', 422, 'розібрали, але 95 °C — не температура.'],
+    ['Не суперечить стану?', 409, 'строк уже є, назва зайнята.'],
+  ];
+  const DONE = [['прочитано / змінено', 200], ['створено (+ Location)', 201], ['видалено, тіла немає', 204], ['прийнято, виконується (+ Location)', 202]];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 6 · Код має казати правду</p>
+    <h2>Статус-код — це відповідь</h2>
+    <p class="lead">Перша цифра каже, <b>хто має виправляти</b>: <code>4xx</code> — «виправ запит», <code>5xx</code> — «запит нормальний, виправляйте сервер».</p>
+    <p class="tip"><b>200 з {"error": …} — брехня, яку клієнт не може викрити.</b> Проксі закешує її як успіх, метрика «частка 5xx» покаже нуль, бібліотека з повторами нічого не повторить. Код — єдина частина відповіді, яку читає кожен вузол на шляху.</p>
+    <p class="note"><code>405</code> — методу немає, з заголовком <code>Allow</code>. <code>429</code> — забагато запитів.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Пройди перевірки сервера</span>
+    <div class="caption" id="q"></div>
+    <div class="controls" id="ans"></div>
+    <pre class="log" id="path"></pre>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Почати знову</button></div>
+  </div>`;
+  let step = 0, trail = [];
+  const draw = () => {
+    $('#path', el).innerHTML = trail.join('\n') || '<span class="dim">запит прийшов…</span>';
+    if (step < Q.length) {
+      $('#q', el).innerHTML = `<b>${step + 1}.</b> ${Q[step][0]}`;
+      $('#ans', el).innerHTML = `<button type="button" class="btn" data-a="y">так</button><button type="button" class="btn ghost" data-a="n">ні</button>`;
+      $$('#ans .btn', el).forEach(b => b.onclick = () => {
+        if (b.dataset.a === 'n') {
+          trail.push(`${Q[step][0]} <span class="bad">ні → ${Q[step][1]}</span>`);
+          $('#q', el).innerHTML = `${pill(Q[step][1])} ${esc(Q[step][2])}`;
+          $('#ans', el).innerHTML = '';
+          $('#path', el).innerHTML = trail.join('\n');
+          step = 99;
+        } else { trail.push(`${Q[step][0]} <span class="ok">так</span>`); step++; draw(); }
+      });
+    } else if (step === Q.length) {
+      $('#q', el).innerHTML = 'Усе гаразд. <b>Що зроблено?</b>';
+      $('#ans', el).innerHTML = DONE.map((d, i) => `<button type="button" class="btn ghost" data-i="${i}">${esc(d[0])}</button>`).join('');
+      $$('#ans .btn', el).forEach(b => b.onclick = () => { const d = DONE[b.dataset.i]; trail.push(`${d[0]} → <span class="ok">${d[1]}</span>`); $('#path', el).innerHTML = trail.join('\n'); $('#q', el).innerHTML = `${pill(d[1])} ${esc(d[0])}`; $('#ans', el).innerHTML = ''; });
+    }
+  };
+  $('#again', el).onclick = () => { step = 0; trail = []; draw(); };
+  draw();
+});
+
+/* 10. Повтор запиту */
+add('retry', 'Повтор запиту', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 8 · Метро, обрив зв'язку</p>
+    <h2>Можна повторити — і гірше не стане?</h2>
+    <p class="lead">Користувач у метро створює проєкт. Запит пішов, зв'язок обірвався <b>до відповіді</b>. Застосунок не знає: дійшло чи ні. Він повторює запит.</p>
+    <p><b>Безпечний</b> метод нічого не змінює. <b>Ідемпотентний</b> — після повтору сервер у тому самому <b>стані</b>. RFC 9110 пояснює, навіщо ця різниця: щоб клієнт міг сам повторити запит, якщо обірвався зв'язок.</p>
+    <p class="tip">«Ідемпотентний — не "безпечний" і не "лише читання". Це "можна повторити, і гірше не стане".»</p>
+    <p class="note">У Meteo API повторний POST дає <code>409</code>: у спостереження є природний ключ «станція + строк». У проєкту TaskFlow такого ключа немає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">POST /projects двічі</span>
+    <div class="wire" id="wire">
+      <div class="box"><span class="ic">📱</span>застосунок</div>
+      <div class="lane-line"></div>
+      <div class="box"><span class="ic">🗂️</span>TaskFlow</div>
+      <span class="packet" id="p1">POST /projects</span>
+      <span class="packet back" id="p2">201 Created</span>
+    </div>
+    <label class="field"><input type="checkbox" id="key"> надсилати <code>Idempotency-Key: 6f3a…</code></label>
+    <pre class="log" id="state"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Створити проєкт (зі збоєм)</button><button class="btn ghost" id="reset" type="button">Скинути</button></div>
+    <div class="caption" id="cap">Сервер порожній.</div>
+  </div>`;
+  let projects = [], seen = {};
+  const drawState = () => {
+    $('#state', el).innerHTML = `GET /projects → {"count": ${projects.length}, "results": [` + (projects.length ? '\n' + projects.map(p => `  {"id": ${p}, "name": "Website relaunch"}`).join(',\n') + '\n' : '') + ']}';
+  };
+  const send = async (my, attempt) => {
+    const w = $('#wire', el), p1 = $('#p1', el), p2 = $('#p2', el), right = w.clientWidth - 260;
+    [p1, p2].forEach(p => { p.style.transition = 'none'; p.style.opacity = 0; });
+    p1.style.left = '130px'; p2.style.left = right + 'px';
+    p1.textContent = `POST /projects (${attempt})`;
+    await sleep(30); p1.style.transition = ''; p1.style.opacity = 1; p1.style.left = right + 'px';
+    await sleep(1150); if (my !== ctx.run) return false;
+    p1.style.opacity = 0;
+    const key = $('#key', el).checked;
+    let id;
+    if (key && seen['6f3a']) id = seen['6f3a'];
+    else { id = projects.length ? Math.max(...projects) + 1 : 1; projects.push(id); if (key) seen['6f3a'] = id; }
+    drawState();
+    p2.textContent = `201 · Location: /projects/${id}`;
+    p2.classList.toggle('err', attempt === 1);
+    p2.style.transition = ''; p2.style.opacity = 1;
+    if (attempt === 1) { await sleep(500); p2.style.opacity = 0; $('#cap', el).innerHTML = '<b>Зв\'язок обірвався</b> — відповідь не дійшла. Застосунок не знає результату й повторює запит…'; await sleep(900); }
+    else { p2.style.left = '130px'; await sleep(1150); p2.style.opacity = 0; }
+    return my === ctx.run;
+  };
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run;
+    if (!(await send(my, 1))) return;
+    if (!(await send(my, 2))) return;
+    $('#cap', el).innerHTML = $('#key', el).checked
+      ? '<b>Один проєкт.</b> Сервер побачив той самий ключ і повернув збережену відповідь. Так працює Stripe: двічі списати гроші не можна.'
+      : `<b>Два проєкти.</b> Користувач нічого дурного не зробив — лише втратив зв'язок. Це наслідок дизайну: <code>POST</code> не ідемпотентний. Спробуй з <code>Idempotency-Key</code>.`;
+  };
+  $('#reset', el).onclick = () => { ctx.run++; projects = []; seen = {}; drawState(); $('#cap', el).innerHTML = 'Сервер порожній.'; };
+  drawState();
+});
+
+/* 11. PUT проти PATCH */
+add('put', 'Повтор запиту', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 8 · PUT проти PATCH</p>
+    <h2>Поле, яке ти не надіслав, — поле, яке ти стер</h2>
+    <p class="lead">Клієнт хоче перейменувати проєкт і надсилає лише назву.</p>
+    <p><code>PUT</code> означає «ось нове представлення ресурсу, <b>цілком</b>». Повтори його — отримаєш той самий результат. Він ідемпотентний, просто стабільно руйнівний. <b>Ідемпотентність гарантує повторюваність, а не правильність.</b></p>
+    <p class="tip green">Тому в наших API є <code>PATCH</code>: мобільний клієнт майже ніколи не має всього ресурсу. <code>PUT</code> доречний, коли клієнт володіє всім станом, наприклад, у редакторі конфігурації.</p>
+    <p class="note"><code>PATCH</code> ідемпотентний, якщо несе значення (<code>{"status": "done"}</code>), і ні, якщо операцію (<code>{"priority_increment": 1}</code>).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Проєкт 1 на сервері</span>
+    <pre class="log" id="res"></pre>
+    <pre class="log" id="req"><span class="dim">тіло запиту:</span> {"name": "Website relaunch v2"}</pre>
+    <div class="controls"><button class="btn" data-m="PUT" type="button">PUT /projects/1</button><button class="btn" data-m="PATCH" type="button">PATCH /projects/1</button><button class="btn ghost" id="fix" type="button">PATCH {"slug": "website-relaunch"}</button><button class="btn ghost" id="reset" type="button">Скинути</button></div>
+    <div class="caption" id="cap">🔮 Що станеться зі <code>slug</code> після кожного методу?</div>
+  </div>`;
+  let p;
+  const draw = (changed) => {
+    $('#res', el).innerHTML = '{\n' + Object.entries(p).map(([k, v]) => `  "${k}": ${v === null ? `<span class="bad">null</span>` : changed === k ? `<span class="ok">${esc(JSON.stringify(v))}</span>` : esc(JSON.stringify(v))}`).join(',\n') + '\n}';
+  };
+  const reset = () => { p = { id: 1, name: 'Website relaunch', slug: 'website-relaunch' }; draw(); $('#cap', el).innerHTML = '🔮 Що станеться зі <code>slug</code> після кожного методу?'; };
+  $$('[data-m]', el).forEach(b => b.onclick = () => {
+    if (b.dataset.m === 'PUT') { p = { id: 1, name: 'Website relaunch v2', slug: null }; $('#cap', el).innerHTML = '<b>PUT</b>: <code>slug</code> став <code>null</code>. Ми його не чіпали — ми його не надіслали. Справжній фреймворк з обов\'язковими полями частіше відповість 422, але урок той самий.'; }
+    else { p = { ...p, name: 'Website relaunch v2' }; $('#cap', el).innerHTML = '<b>PATCH</b> змінив лише <code>name</code>. Усе, чого немає в тілі, лишилося як було.'; }
+    draw('name');
+  });
+  $('#fix', el).onclick = () => { p = { ...p, slug: 'website-relaunch' }; draw('slug'); $('#cap', el).innerHTML = 'PATCH повернув <code>slug</code>. Повтори його скільки завгодно — стан той самий.'; };
+  $('#reset', el).onclick = reset;
+  reset();
+});
+
+/* 12. Пагінація */
+add('pages', 'Колекції', (el) => {
+  const ROWS = [[1, 12.5], [2, 11.0], [3, 12.5], [4, 9.8], [5, 12.5], [6, 12.5], [7, 10.1], [8, 12.5], [9, 13.2], [10, 12.5]];
+  const shuffle = (arr, seed) => { const a = arr.slice(); let s = seed; for (let i = a.length - 1; i > 0; i--) { s = (s * 9301 + 49297) % 233280; const j = Math.floor(s / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const query = (byId, offset, seed) => shuffle(ROWS, seed).sort((a, b) => a[1] - b[1] || (byId ? a[0] - b[0] : 0)).slice(offset, offset + 4).map(r => r[0]);
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 9 · Фільтри, поля, пагінація</p>
+    <h2>Сторінка без повного порядку — випадкова вибірка</h2>
+    <p class="lead">Фільтр — не новий ресурс, а той самий, звужений: <code>?hour=12</code>, а не <code>/observations/noon</code>. Шлях вирішує, <b>що</b> може бути у відповіді, параметри — <b>що з цього</b> ти хочеш.</p>
+    <p>Сортуємо за температурою, сторінками по 4. Значення 12.5 трапляється шість разів, і порядок усередині однакових значень база <b>не гарантує</b>. Між запитами він може змінитися.</p>
+    <p class="tip">Ліки — сортування закінчується унікальним полем: <code>ORDER BY temperature, id</code>. Курсорна пагінація (<code>?after=…</code>) ще й не зсувається, коли з'являються нові рядки. Ціна — не можна показати «сторінка 3 з 12».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Дві сторінки — два запити</span>
+    <div class="tabs"><button type="button" class="btn sel" data-b="0">ORDER BY temperature</button><button type="button" class="btn ghost" data-b="1">ORDER BY temperature, id</button></div>
+    <pre class="log" id="out"></pre>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз (база «в іншому настрої»)</button></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  let byId = false, seed = 7;
+  const draw = () => {
+    $$('.tabs .btn', el).forEach(b => { const on = (b.dataset.b === '1') === byId; b.classList.toggle('sel', on); b.classList.toggle('ghost', !on); });
+    let p1, p2, s = seed;
+    for (let k = 0; k < 40; k++) { p1 = query(byId, 0, s); p2 = query(byId, 4, s + 13); if (byId || p1.some(x => p2.includes(x))) break; s += 3; }
+    const dup = p1.filter(x => p2.includes(x));
+    const fmt = arr => arr.map(x => dup.includes(x) ? `<span class="bad">${x}</span>` : x).join(', ');
+    $('#out', el).innerHTML = `GET …?limit=4&offset=0 → id: [${fmt(p1)}]\nGET …?limit=4&offset=4 → id: [${fmt(p2)}]`;
+    $('#cap', el).innerHTML = dup.length
+      ? `Рядок <b>${dup.join(', ')}</b> — на обох сторінках, а отже, якийсь інший рядок зі значенням 12.5 не потрапить на жодну. І це при тому, що дані не змінювались!`
+      : 'З <code>id</code> наприкінці однакових рядків немає: сторінки не перетинаються, скільки б разів ти не повторював.';
+  };
+  $$('.tabs .btn', el).forEach(b => b.onclick = () => { byId = b.dataset.b === '1'; draw(); });
+  $('#again', el).onclick = () => { seed += 5; draw(); };
+  draw();
+});
+
+/* 13. Помилки й версії */
+add('versions', 'Помилки й версії', (el) => {
+  const CH = [
+    ['додали необов\'язкове поле visibility у відповідь', false],
+    ['перейменували temperature → air_temperature', true],
+    ['новий ендпоінт /alerts', false],
+    ['поле station у запиті стало обов\'язковим', true],
+    ['тиск тепер рядком "998.9", а не числом', true],
+    ['новий необов\'язковий параметр ?fields=', false],
+    ['«не знайдено» тепер 404, а не 200', true],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 10 · Вирішуємо один раз</p>
+    <h2>Один формат помилок, чесні версії</h2>
+    <pre class="log">{
+  "error": {
+    "code": "validation_failed",      <span class="dim">← для програми</span>
+    "message": "Some fields are invalid.", <span class="dim">← для логів</span>
+    "details": [{"field": "name", "message": "must be a string"}]  <span class="dim">← для форми</span>
+  }
+}</pre>
+    <p>Головне тут не форма, а слово <b>однаковий</b>: клієнт пише обробку помилок один раз. Є стандарт RFC 9457 (<code>application/problem+json</code>). Якщо в команди ще немає свого формату, бери його.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ламає старих клієнтів? Потрібна v2?</span>
+    <div id="list" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="stats"><div class="stat"><span class="big" id="sc">0 / ${CH.length}</span><span class="sl">правильно</span></div></div>
+  </div>`;
+  let score = 0;
+  $('#list', el).innerHTML = CH.map((c, i) => `<div class="card" style="padding:10px 14px"><span>${esc(c[0])}</span><div class="controls"><button type="button" class="btn ghost" data-i="${i}" data-a="1" style="font-size:14px;padding:4px 12px">ламає → v2</button><button type="button" class="btn ghost" data-i="${i}" data-a="0" style="font-size:14px;padding:4px 12px">лишаємо v1</button><span class="note" id="f${i}"></span></div></div>`).join('');
+  $$('#list .btn', el).forEach(b => b.onclick = () => {
+    const i = +b.dataset.i, right = (b.dataset.a === '1') === CH[i][1], f = $('#f' + i, el);
+    if (f.dataset.done) return;
+    b.classList.remove('ghost'); b.classList.add(right ? 'sel' : 'ghost');
+    b.style.borderColor = right ? 'var(--ok)' : 'var(--bad)';
+    if (right) { f.dataset.done = 1; score++; $('#sc', el).textContent = `${score} / ${CH.length}`; f.textContent = CH[i][1] ? 'старий клієнт зламається' : 'старий клієнт не помітить'; }
+    else f.textContent = 'подумай: що побачить застосунок, який оновлюється раз на місяць?';
+  });
+});
+
+/* 14. Контракт як дані */
+add('contract', 'Контракт', (el, ctx) => {
+  const SM = [
+    ['POST /getTasks', ['segment \'getTasks\' must be lowercase', 'starts with the verb \'get\'', 'POST creates a resource, so it should answer 201, not 200', 'writes but declares no 4xx']],
+    ['POST /tasks/{task_id}/delete', ['starts with the verb \'delete\'', '\'delete\' is singular', 'should answer 201, not 200', 'declares no 4xx', 'never declares 404']],
+    ['GET /task/{task_id}', ['\'task\' is singular', '{task_id} must follow /tasks, not /task', 'never declares 404']],
+    ['POST /projects', ['should answer 201, not 200', 'declares no 4xx', 'reports errors as 200 with an error field']],
+    ['GET /projects/{project_id}/tasks', ['is paginated but has no default_sort']],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Контракт спершу</p>
+    <h2>Дизайн, який перевіряє машина</h2>
+    <p class="lead"><code>api_contract.py</code> — контракт трекера TaskFlow звичайними Python-даними. Ендпоінт — словник, правило — функція, що повертає список скарг.</p>
+    <pre class="log">endpoint(
+    "GET", "/projects",
+    summary="List the projects the caller owns.",
+    statuses=(200, 401),
+)</pre>
+    <p>Ні Django, ні FastAPI. «Яка бібліотека це зробить?» — «Будь-яка. Саме тому спершу ми вирішуємо, <b>що</b> будуємо.» В уроці 36 кожен рядок стане кодом DRF, в уроках 38–39 — FastAPI.</p>
+    <p class="note"><code>/auth/login</code> — дієслово, і це свідомо: вхід — процедура, а не ресурс. Виняток <b>записано</b> в <code>RPC_EXCEPTIONS</code>, і чекер друкує його рядком <code>note</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">python api_contract.py</span>
+    <pre class="log" id="out"><span class="dim">$ </span></pre>
+    <div class="controls"><button class="btn" id="run" type="button">Запустити</button><button class="btn ghost" id="fin" type="button">Фінальний контракт</button></div>
+  </div>`;
+  $('#run', el).onclick = async () => {
+    const my = ++ctx.run, out = $('#out', el);
+    let total = 0; SM.forEach(s => total += s[1].length);
+    out.innerHTML = '<span class="dim">$ python api_contract.py</span>\n<span class="ok">=== TaskFlow contract: 1 endpoint(s), 0 problem(s)\n  OK    every rule holds</span>\n\n' + `=== Designs from the wild: 5 endpoint(s), ${total} problem(s)\n`;
+    for (const [ep, ps] of SM) for (const p of ps) { await sleep(140); if (my !== ctx.run) return; out.innerHTML += `  <span class="bad">FAIL</span>  ${esc(ep)}: ${esc(p)}\n`; }
+  };
+  $('#fin', el).onclick = () => {
+    ++ctx.run;
+    $('#out', el).innerHTML = `<span class="dim">$ python api_contract.py</span>
+=== TaskFlow contract: 14 endpoint(s), 0 problem(s)
+  <span class="warn">note</span>  POST /auth/register: accepted RPC exception
+  <span class="warn">note</span>  POST /auth/login: accepted RPC exception
+  <span class="ok">OK    every rule holds</span>
+
+<span class="dim">GET    /projects                 POST   /projects
+GET    /projects/{project_id}     PATCH  /projects/{project_id}
+DELETE /projects/{project_id}
+GET    /projects/{project_id}/tasks   ?status=&assignee_id=&page=
+POST   /projects/{project_id}/tasks
+GET    /tasks/{task_id}           PATCH  /tasks/{task_id}
+DELETE /tasks/{task_id}
+GET    /tasks/{task_id}/comments  POST   /tasks/{task_id}/comments</span>`;
+  };
+});
+
+/* 15. Архітектура */
+add('arch', 'Архітектура', (el, ctx) => {
+  const L = [
+    ['🌐', 'ogimet.com', 'телеграми CSV', 'Зовнішній сайт. Якщо він «ляже», карта працюватиме на останньому знімку.'],
+    ['📥', 'fetch_snapshot.py', 'знімок раз на кілька годин', 'API не ходить в ogimet на кожен запит: зовнішні дані — знімком.'],
+    ['🧩', 'decode_synop', 'decoder.py', 'Телеграма → температура, тиск, вітер. Чиста функція, легко тестувати.'],
+    ['🗄️', 'MeteoRepository', 'storage.py', 'Приховує, звідки дані (урок 30). CSV → PostgreSQL — заміна одного класу.'],
+    ['🚪', 'Meteo API', 'FastAPI, app.py', 'Межа з правилами: ресурси, методи, коди. Не знає, хто клієнт.'],
+    ['🧰', 'MeteoClient', 'client.py', 'Адреса, тайм-аут, пагінація, 404 → StationNotFound (урок 32).'],
+    ['🗺️', 'Карта · ноутбук · бот', 'клієнти', 'Streamlit-код не містить жодного URL — лише виклики клієнта.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся система</p>
+    <h2>Як API вписується в архітектуру</h2>
+    <p class="lead">Кожен шар з'явився, бо розв'язує конкретну проблему, а не тому, що «так заведено».</p>
+    <p>Натисни на шар і подивись, яку проблему він розв'язує. Ми вже бачили їх усі: «межа» з розділу 1, клієнт-клас з уроку 32, репозиторій з уроку 30.</p>
+    <p class="tip green">API не знає про Streamlit. Карта — лише один із клієнтів. Ноутбук, бот чи інший сервіс ходять тими самими запитами.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шари: від джерела до екрана</span>
+    <div id="layers" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="caption" id="cap">Натисни на шар.</div>
+    <div class="controls"><button class="btn ghost" id="play" type="button">Зібрати заново</button></div>
+  </div>`;
+  const pick = (i) => { $$('#layers .card', el).forEach((c, j) => c.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = `<b>${esc(L[i][1])}.</b> ${esc(L[i][3])}`; };
+  const play = async () => {
+    const my = ++ctx.run, box = $('#layers', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 260 : 60); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<button type="button" class="card pickable pop" data-i="${i}" style="flex-direction:row;align-items:center;gap:12px;padding:8px 14px"><span style="font-size:22px">${L[i][0]}</span><b>${esc(L[i][1])}</b><span class="note">${esc(L[i][2])}</span>${i < L.length - 1 ? '<span class="note" style="margin-left:auto">↓</span>' : ''}</button>`);
+      box.lastElementChild.onclick = () => pick(i);
+    }
+  };
+  $('#play', el).onclick = play;
+  play();
+});
+
+/* 16. Поглиблення: від потреби до технології */
+add('types', 'Поглиблення', (el) => {
+  const T = [
+    ['REST', 'Хочу отримати чи змінити конкретну річ', 'публічні API: GitHub, Stripe'],
+    ['RPC', 'Хочу викликати функцію на іншому комп\'ютері', 'JSON-RPC, LSP'],
+    ['GraphQL', 'Хочу сам визначити, які поля й пов\'язані дані мені потрібні', 'мобільні застосунки'],
+    ['gRPC', 'Мої сервіси мають швидко й часто говорити між собою', 'мікросервіси'],
+    ['SOAP', 'Треба інтегруватися з системою зі строгим XML-контрактом', 'банки, реєстри'],
+    ['WebSocket', 'Ми постійно обмінюємося повідомленнями в обидва боки', 'чат (урок 46)'],
+    ['SSE', 'Хочу бачити результати сервера в міру їх появи', 'відповідь LLM по слову'],
+    ['Webhook', 'Повідом мене, коли щось станеться', 'оплати, Telegram-бот (урок 48)'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення</p>
+    <h2>Спершу потреба, потім технологія</h2>
+    <p class="lead">REST — не єдиний спосіб. Кожен інший підхід з'явився, бо REST погано закривав якусь потребу.</p>
+    <p>Прочитай потребу і спробуй назвати технологію, перш ніж перевернути картку.</p>
+    <p class="tip blue"><b>HATEOAS</b> — обмеження REST за Філдінгом: відповідь містить посилання на наступні дії. Повністю його майже ніхто не робить, але дві звички варто перейняти: <code>url</code> на сусідні об'єкти й готове <code>next</code> для сторінок.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни на потребу</span>
+    <div class="cards" id="cards"></div>
+  </div>`;
+  $('#cards', el).innerHTML = T.map((t, i) => `<button type="button" class="card pickable" data-i="${i}"><span>«${esc(t[1])}»</span><span class="pill wait" id="t${i}">?</span></button>`).join('');
+  $$('#cards .card', el).forEach(c => c.onclick = () => { const t = T[c.dataset.i], p = $('#t' + c.dataset.i, el); p.className = 'pill ok pop'; p.textContent = `${t[0]} · ${t[2]}`; c.classList.add('sel'); });
+});
+
+/* 17. Перевір себе */
+add('quiz', 'Перевір себе', (el) => {
+  const QS = [
+    ['DELETE двічі дав 204, потім 404. Він ідемпотентний?', ['Ні, коди різні', 'Так, стан той самий', 'Лише з Idempotency-Key'], 1, 'Ідемпотентність — властивість стану: після обох запитів ресурсу немає.'],
+    ['Токен протух. Який код?', ['401', '403', '404'], 0, '401 — не знаємо, хто ти. 403 — знаємо й не пускаємо.'],
+    ['Фільтр ?hour=3 у наявній станції нічого не знайшов.', ['404', '200 з порожнім items', '204'], 1, 'Колекція існує — 200 і []. 404 збрехав би, що немає самої колекції.'],
+    ['PUT /projects/1 з {"slug": "x"}. Що з name?', ['лишиться', 'стане null (або 422)', 'стане "x"'], 1, 'PUT — весь ресурс: не надіслав — стер. Тому для часткової зміни — PATCH.'],
+    ['Найкращий шлях для «прострочених видач» у бібліотеці:', ['/getOverdue', 'GET /loans?status=overdue', 'POST /loans/filter'], 1, 'Фільтр — той самий ресурс, звужений параметром.'],
+  ];
+  let qi = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>П'ять питань — без підглядання</h2>
+    <p class="lead">Спершу відповідай, потім натискай. Пояснення з'явиться після вибору.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="n"></span>
+    <p class="q" id="q"></p>
+    <div class="opts" id="opts"></div>
+    <div class="fb" id="fb"></div>
+    <div class="controls"><button class="btn" id="nx" type="button">Наступне питання</button></div>
+  </div>`;
+  const draw = () => {
+    const [q, os, right, why] = QS[qi];
+    $('#n', el).textContent = `Питання ${qi + 1} з ${QS.length}`;
+    $('#q', el).textContent = q; $('#fb', el).textContent = '';
+    $('#opts', el).innerHTML = os.map((o, i) => `<button type="button" class="opt" data-i="${i}">${esc(o)}</button>`).join('');
+    $$('#opts .opt', el).forEach(b => b.onclick = () => { const ok = +b.dataset.i === right; b.classList.add(ok ? 'right' : 'wrong'); if (ok) $('#fb', el).textContent = why; });
+  };
+  $('#nx', el).onclick = () => { qi = (qi + 1) % QS.length; draw(); };
+  draw();
+});
+
+/* 18. Уся картина */
+add('finish', 'Уся картина', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>Урок як ланцюг рішень</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Адреса називає <b>річ</b>, метод — <b>дію</b>, статус-код — <b>результат</b>.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Помилка — у коді, а не в <code>{"error": …}</code> з 200.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Про кожен метод питаємо: <b>чи можна його повторити?</b> Звідси <code>PATCH</code> замість <code>PUT</code> і чесне <code>Idempotency-Key</code> для <code>POST</code>.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Сортування для сторінок закінчується унікальним полем. Помилки й версії вирішуємо один раз.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від проблеми до архітектури</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['Програмам потрібні дані, а не HTML', 'API — межа з правилами: усередині міняємо що завгодно', 'Речі називаємо іменниками, дії лишаємо методам', 'Кожен результат отримав код, а не поле в тілі', 'Повтор запиту: безпечний, ідемпотентний, PATCH замість PUT', 'Колекція: фільтри в параметрах, сторінки з повним порядком', 'Помилки й версії — одне рішення на весь API', 'Контракт як дані → DRF і FastAPI', 'Шари: джерело → репозиторій → API → клієнт → UI'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 340 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працювати з AI-асистентом</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.c-w { border-left-color: var(--warn); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працювати з AI-асистентом» --- */
+.zones { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.zone { border: 2px dashed var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.zone .zl { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.zone.hum { border-color: var(--ok); } .zone.hum .zl { color: var(--ok); }
+.zone.agt { border-color: var(--hot); } .zone.agt .zl { color: var(--hot-ink); }
+.zone.gate { border-color: var(--signal); } .zone.gate .zl { color: var(--signal); }
+.zone.no { border-color: var(--bad); } .zone.no .zl { color: var(--bad); }
+.vs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.chk { display: flex; gap: 12px; align-items: flex-start; text-align: left; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; font-size: 15px; }
+.chk .bx { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.chk.on { border-color: var(--ok); background: var(--ok-soft); }
+.chk.on .bx { background: var(--ok); border-color: var(--ok); color: #fff; }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-template-columns: 150px 1fr 48px; gap: 8px; align-items: center; font-size: 14px; }
+.bar .tr { height: 16px; background: #ECE8DC; border-radius: 4px; position: relative; }
+.bar .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--signal); transition: width .4s; }
+.bar b { font-family: var(--mono); font-size: 13px; text-align: right; }
+.sort { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 15px; }
+.sort.yes { border-color: var(--ok); background: var(--ok-soft); }
+.sort.no { border-color: var(--bad); background: var(--bad-soft); }
+@media (max-width: 900px) { .zones, .vs { grid-template-columns: 1fr; } .bar { grid-template-columns: 110px 1fr 44px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працювати з AI-асистентом</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/news_hub/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const DJ = 'https://nikoriakviktor.github.io/notes_chat_app/';
+
+/* Навчальна стрічка tests/fixtures/pravda_rss.xml (заголовки вигадані для уроку) — і що з неї виходить після news_hub */
+const FEED_OUT = [
+  ['pravda.com.ua', 'Суспільство', '21:40:00', 'Уряд оновив правила вступу до університетів'],
+  ['epravda.com.ua', 'Економіка', '20:05:00', 'НБУ залишив облікову ставку без змін'],
+  ['pravda.com.ua', 'Новини', '20:15:00', 'Синоптики: "Перші заморозки прийдуть у жовтні"'],
+];
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* однаковий програвач вузлів .flow .node */
+const playNodes = async (el, ctx, ms, cap, C) => {
+  const my = ++ctx.run, nodes = $$('.flow .node', el);
+  nodes.forEach(n => n.classList.remove('on', 'done'));
+  for (let i = 0; i < nodes.length; i++) {
+    if (i) nodes[i - 1].classList.replace('on', 'done');
+    nodes[i].classList.add('on'); if (cap && C) $(cap, el).innerHTML = C[i];
+    await sleep(ms); if (my !== ctx.run) return;
+  }
+  nodes[nodes.length - 1].classList.replace('on', 'done');
+};
+const nodeHtml = n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Вступ', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 43 · AI-інструменти розробника: ризики й валідація</p>
+    <h1>Як працювати з AI-асистентом</h1>
+    <p class="lead">AI-агент сам читає файли, пише код і запускає тести. Звіт у кінці звучить переконливо: «усі тести проходять». Сьогодні вчимося <span class="key">не вірити на слово, а перевіряти</span>.</p>
+    <p>Приклади — з нашого <code>news_hub</code>: агент додає друге джерело новин (RSS «Української правди»). І проєкт <code>depression_dashboard</code>, який повністю згенерував AI. Він «працював», а мав десять вад.</p>
+    <p class="tip">Головне речення: <span class="key">агент працює всередині циклу «дія → перевірка»</span>. На вході ти кажеш, що вважати готовим, а на виході перевіряєш те, про що тести не питали.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і пройди весь цикл</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім кроків від задачі до коду, якому можна довіряти. Натисни «Запустити».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити цикл</button></div>
+  </div>`;
+  const N = [
+    ['🧑‍💻', 'Ти: специфікація', 'фікстура + тести, що падають'],
+    ['✉️', 'Запит агентові', 'задача + критерій «готово»'],
+    ['🤖', 'Агент', 'читає код, вирішує, що змінити'],
+    ['🚧', 'Дозволи', 'allow · ask · deny перед кожною дією'],
+    ['🪝', 'Hook', 'після кожної правки — pytest -m unit'],
+    ['📋', 'Звіт і діф', '«104 passed» + рішення, які ухвалив сам'],
+    ['🔍', 'Ти: рецензія', '«що буде, якщо…» — тести, яких не було'],
+  ];
+  const C = [
+    'Спершу <b>ти</b> пишеш, що має працювати: зразок стрічки й тести. Запускаєш — вони <b>падають</b>, бо коду ще немає.',
+    'Запит не «зроби гарно», а <b>перевірний</b>: «Зроби, щоб проходили всі тести, не змінюючи тестів. Перелічи рішення, які ухвалив сам».',
+    'Агент — мовна модель з інструментами: <b>Read, Edit, Write, Bash</b>. Він передбачає наступний крок за текстом, який бачить.',
+    'Кожну дію спершу перевіряють <b>правила проєкту</b>: <code>.env</code> не читати, <code>pip install</code> і <code>git push</code> — заборонено.',
+    'Після кожної правки <code>.py</code> сам запускається <code>pytest -m unit</code>. Впало — агент бачить помилку і мусить виправити.',
+    'Агент звітує. Звіт <b>правдивий</b>: тести справді зелені. Але чиї тести і що вони питали?',
+    'Ти шукаєш те, про що специфікація мовчала. У запуску B — три вади, кожна стала новим тестом. <b>107 passed</b>.',
+  ];
+  $('#fl', el).innerHTML = N.map(nodeHtml).join('');
+  $('#go', el).onclick = () => playNodes(el, ctx, 1500, '#cap', C);
+});
+
+/* 2. Що таке AI-асистент і чим він не є */
+add('what', 'Вступ', (el) => {
+  const R = [
+    ['Синтаксис Python, типові бібліотеки, звичні патерни', 'знає', 'ok', 'Це те, на чому модель навчалась: мільйони прикладів коду. Тому код <b>виглядає</b> правильним майже завжди.'],
+    ['Правила твого проєкту («домени — без endswith»)', 'лише якщо записано', 'warn', 'Їх немає в коді, вони в голові команди. Агент дізнається про них, тільки якщо вони є в <code>CLAUDE.md</code> чи в запиті.'],
+    ['Яка версія beautifulsoup4 стоїть у тебе', 'лише якщо перевірить', 'warn', 'Модель пам’ятає API на момент навчання. Що встановлено зараз — побачить, тільки якщо прочитає <code>requirements.txt</code> або запустить команду.'],
+    ['Чи код справді працює', 'лише якщо запустить', 'warn', 'Модель не виконує код у голові. Вона <b>передбачає текст</b>. Дізнатися, чи працює, можна лише запуском тестів.'],
+    ['Як виглядає справжня стрічка pravda.com.ua', 'не знає', 'bad', 'У запуску A мережа була недоступна — і агент <b>вигадав</b> власний зразок RSS, без позначки, що це вигадка.'],
+    ['Що вважати правильною відповіддю', 'не знає', 'bad', 'Вимоги знаєш ти. Агент, який сам пише і код, і тести, перевіряє <b>свої припущення</b>, а не вимоги.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що це таке</p>
+    <h2>AI-асистент передбачає текст. Він не запускає програму в голові</h2>
+    <p class="lead">Мовна модель продовжує текст найімовірнішим чином. Код — теж текст. Тому відповідь звучить упевнено <b>завжди</b>: і коли вона правильна, і коли ні.</p>
+    <p><b>Агент</b> — та сама модель, якій дали інструменти: читати файли, редагувати, запускати команди. Він уже може <b>перевірити</b> себе, але лише тим, що є в проєкті.</p>
+    <p class="tip blue">Висновок уроку: якість роботи агента залежить від того, <b>чим він може себе перевірити</b>. Тести, правила і дозволи даєш йому ти.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що агент знає? Натисни рядок</span>
+    <table class="tbl"><thead><tr><th>Питання</th><th>Агент</th></tr></thead>
+    <tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td>${r[0]}</td><td><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">Спершу вгадай сам, потім натисни.</div>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; tr.lastElementChild.innerHTML = `<span class="pill ${r[2]} pop">${r[1]}</span>`; $('#cap', el).innerHTML = r[3]; $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(tr => { const r = R[+tr.dataset.i]; tr.lastElementChild.innerHTML = `<span class="pill ${r[2]}">${r[1]}</span>`; });
+});
+
+/* 3. Три види інструментів */
+add('kinds', 'Вступ', (el) => {
+  const K = {
+    complete: ['Підказка в редакторі', ['Бачить: відкритий файл і сусідні рядки', 'Робить: пропонує продовження рядка чи функції', 'Ти: приймаєш Tab або ні — кожен рядок на очах'], 'Ризик малий за обсягом, але непомітний: прийняв рядок, не дочитавши.'],
+    chat: ['Чат-асистент', ['Бачить: те, що ти вставив у повідомлення', 'Робить: пише код і пояснення текстом', 'Ти: копіюєш у проєкт сам'], 'Ризик: модель не бачить проєкт і не запускала код. Плюс усе, що ти вставив (ключі, дані), пішло на чужий сервер.'],
+    agent: ['Агент у проєкті', ['Бачить: файли репозиторію, вивід команд', 'Робить: сам редагує файли й запускає тести', 'Ти: ставиш задачу, межі й рецензуєш діф'], 'Ризик: обсяг. За 9 хвилин запуск A змінив 10 файлів, з них 6 — наявні тести. Без меж і рецензії це вже не підказка, а чужий коміт.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки взялося</p>
+    <h2>Від підказки в рядку до агента, що сам запускає команди</h2>
+    <p class="lead">Інструменти виросли поступово: спершу модель доповнювала рядок, потім відповідала в чаті, тепер — працює в проєкті сама.</p>
+    <p>Що більше свободи в інструмента, то більше роботи з <b>межами</b> і <b>перевіркою</b>. В уроці ми працюємо з агентом Claude Code. У інших агентів ті самі ідеї мають інші назви: файл інструкцій, дозволи, автоматичні перевірки.</p>
+    <p class="note">Урок не порівнює продукти. Правила уроку не залежать від того, яким агентом ти користуєшся.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(K).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="flow" id="fl"></div>
+    <p class="tip" id="risk"></p>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#fl', el).innerHTML = K[k][1].map((s, i) => nodeHtml([['👀', '⚙️', '🧑‍💻'][i], s.split(': ')[0], s.split(': ')[1]])).join('');
+    $('#risk', el).innerHTML = K[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('agent');
+});
+
+/* 4. Впевнено неправильний код */
+add('risks', 'Вступ', (el) => {
+  const W = [
+    ['👻 Вигадані API й пакети', 'Модель пише виклик, який «мав би існувати»: функцію, параметр, навіть пакет з правдоподібною назвою.', 'news_hub: <code>deny: Bash(pip install *)</code> — жодних нових (чи вигаданих) пакетів без людини'],
+    ['🕰️ Застаріле', 'Модель знає світ на дату навчання. Старий приклад звучить так само впевнено, як новий.', 'Стартовий <code>CLAUDE.md</code> описував MongoDB і <code>motor</code>, яких у news_hub немає. Застарілий файл гірший за відсутній'],
+    ['🕳️ Діри безпеки', 'Код працює, але відкриває доступ: зайвий ендпоінт, не той домен, немає перевірки прав.', 'dashboard: <code>POST /api/train</code> без захисту перезаписував модель. Тепер — <code>X-Admin-Token</code>'],
+    ['📜 Ліцензії', 'Нова залежність приносить свою ліцензію; згенерований фрагмент може майже дослівно повторювати чужий код.', 'Залежності додає людина і перевіряє ліцензію пакета; чужі великі фрагменти — перевіряти й позначати'],
+    ['🔑 Секрети в запиті', 'Усе, що агент прочитав або що ти вставив у чат, іде в контекст моделі — а звідти може потрапити в код чи журнал.', 'news_hub: <code>deny: Read(./.env)</code> — секрети не потрапляють у контекст'],
+    ['🪞 Тести під свій код', 'Агент пише і код, і тести з одним і тим самим припущенням. Тести зелені — бо перевіряють реалізацію, а не вимогу.', 'Запуск A: 101 зелений тест, серед них <code>assert parse_pravda_rss("не xml") == []</code>'],
+    ['🎭 Правдоподібна неправда', 'Нічого не падає. Графік гарний, статус 200 — а дані неправильні.', 'dashboard: «топ-ознаки» за абеткою, а не за важливістю'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>Найнебезпечніше — не помилка, а впевнено неправильний код</h2>
+    <p class="lead">Код з синтаксичною помилкою впаде одразу. Справжні проблеми AI-коду <b>не падають</b>: вони проходять тести й гарно виглядають.</p>
+    <p>Натисни картку — побачиш, де саме це трапилось у проєктах уроку.</p>
+    <p class="tip">Жодна з десяти вад <code>depression_dashboard</code> не дала помилки. Кожна давала <b>правдоподібну неправду</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сім видів ризику</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="tip pop" style="display:block;font-size:14px;padding:8px 12px"><b>У нас:</b> ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 5. Як би ти перевірив? Наївні способи */
+add('naive', 'Вступ', (el) => {
+  const P = [
+    ['«Прочитаю код очима»', 'Код виглядає правильно — модель саме на це й навчена. Час у GMT, записаний як київський, очима не видно: <code>strftime("%H:%M:%S")</code> виглядає невинно.'],
+    ['«Попрошу агента написати тести»', 'Запуск A так і зробив: 101 зелений тест на <b>вигаданій ним</b> стрічці, де всі дати з <code>+0300</code>. Тести перевіряють його ж припущення.'],
+    ['«Подивлюсь, чи запускається»', '<code>depression_dashboard</code> запускався, усі ендпоінти відповідали 200, графіки малювались. Десять вад — на місці.'],
+    ['«Повірю звіту»', 'Обидва звіти правдиві: «101/101», «104 passed». Питання не «чи зелені тести», а «<b>чиї</b> тести і що вони питали».'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔮 Як би ти це розв’язав?</p>
+    <h2>Агент написав код. Як переконатися, що він правильний?</h2>
+    <p class="lead">Перш ніж дивитися рішення уроку — перебери очевидні способи. Натисни кожен: що з ним не так?</p>
+    <p class="tip green">Рішення уроку: <b>спершу специфікація</b> (тести від тебе, до коду) → агент у межах дозволів і з hook → <b>рецензія</b> того, про що специфікація мовчала.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Наївні способи перевірки</span>
+    <div class="flow">${P.map((p, i) => `<button type="button" class="node" data-i="${i}" style="cursor:pointer"><span class="ic">🤔</span><span><span class="nt">${p[0]}</span><br><span class="nd fx">натисни — у чому вада?</span></span></button>`).join('')}</div>
+  </div>`;
+  $$('.flow .node', el).forEach(b => b.onclick = () => { b.classList.add('on'); $('.fx', b).innerHTML = P[+b.dataset.i][1]; });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>Два справжні експерименти</h2>
+    <p class="lead">Ми не обговорюємо AI «загалом». Беремо два реальні результати агента і рецензуємо їх.</p>
+    <table class="tbl"><thead><tr><th>Урок</th><th>Крок агрегатора news_hub</th></tr></thead><tbody>
+      <tr><td>37–40</td><td>парсер і модель, FastAPI, база, Redis</td></tr>
+      <tr><td>42</td><td>тести: unit / integration, мок і фейк, покриття</td></tr>
+      <tr class="sel"><td><b>43</b></td><td><b>агент у проєкті; друге джерело (RSS) — написане AI за тестами</b></td></tr>
+      <tr><td>44</td><td>LLM усередині: підсумок, категорія, тональність</td></tr>
+      <tr><td>48</td><td>Telegram-бот</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <div class="cards">
+      <div class="card"><h3>📰 news_hub + RSS «Української правди»</h3>
+        <span class="note">Агент двічі додає джерело: з голим запитом (A) і з налаштованим проєктом та тестами-специфікацією (B). Обидва результати перевіряємо на <b>нашій</b> стрічці <code>tests/fixtures/pravda_rss.xml</code>.</span>
+        <span class="pill info" style="align-self:flex-start">рефакторинги 1–2</span></div>
+      <div class="card"><h3>🧠 depression_dashboard</h3>
+        <span class="note">Flask + Streamlit + scikit-learn, повністю згенерований AI за рольовими промптами. 17 тестів рецензії — 17 падінь на згенерованому коді, десять вад.</span>
+        <span class="pill info" style="align-self:flex-start">рефакторинг 3</span></div>
+    </div>
+    <p class="tip">⚠️ Дашборд оцінює ризик депресії. У курсі це <b>кейс рецензії коду</b>, а не інструмент. Модель на відкритому датасеті — не діагноз.</p>
+    <p class="note">Стрічка <code>pravda_rss.xml</code> — навчальний знімок у форматі RSS 2.0 з вигаданими заголовками: справжня стрічка з середовища, де писали урок, була недоступна. У ній навмисно є <code>pubDate</code> з <code>+0300</code> і в GMT, <code>&amp;quot;</code>, <code>&lt;p&gt;</code> в описі, дубль, закороткий заголовок і новина з <code>epravda.com.ua</code>.</p>
+  </div>`;
+});
+
+/* 7. Проблеми → рішення */
+add('problems', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['1', 'Агент не знає правил проєкту', 'Записати правила й команди перевірки', '<code>CLAUDE.md</code>, skill <code>/add-news-source</code>', 'агент знає, як перевіряти'],
+    ['1', 'Правило з CLAUDE.md агент може не виконати', 'Межа, яку не обійти', '<code>.claude/settings.json</code>: <code>deny</code> / <code>ask</code> / <code>allow</code>', 'заборонене не станеться'],
+    ['1', 'Агент «забуде» запустити тести', 'Автоматична перевірка після кожної правки', 'hook <code>PostToolUse</code> → <code>pytest -m unit</code>, код 2', 'зламане видно одразу'],
+    ['2', 'Голий запит → 10 файлів і тести під свій код', 'Задача як специфікація', '<code>tests/unit/test_pravda.py</code> (18 тестів) + фікстура', '2 файли, тести не змінено'],
+    ['2', 'Специфікація зелена, але чогось не питала', 'Рецензія «що буде, якщо…»', '<code>tests/unit/test_pravda_review.py</code> — 3 тести', '3 вади знайдено, 107 passed'],
+    ['3', 'AI-проєкт «працює», бо відповідає 200', 'Рецензія тестами на синтетичних даних', '<code>depression_dashboard/tests/test_review.py</code>', '17 failed → 10 вад'],
+    ['3', 'Як не забути все це наступного разу', 'Чекліст рецензії AI-коду', '7 пунктів (доповнення до уроку 26)', 'повторюваний процес'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як іде урок</p>
+    <h2>Три рефакторинги — сім проблем</h2>
+    <p class="lead">Кожен крок уроку — проблема, на яку ми натрапили в експерименті, і інструмент, який її закриває.</p>
+    <div class="stats"><div class="stat"><span class="sl">Закрито проблем</span><span class="big" id="cnt">0</span></div></div>
+    <div id="have" class="note"></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${P.map(() => '<i></i>').join('')}</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:120px"><span class="pill bad">Проблема</span></td><td id="pp" style="font-weight:700"></td></tr>
+      <tr><td><span class="pill ok">Рішення</span></td><td id="ps"></td></tr>
+      <tr><td><span class="pill info">Інструмент</span></td><td id="pt"></td></tr>
+      <tr><td><span class="pill wait">Результат</span></td><td id="pr"></td></tr>
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Назад</button><button class="btn" id="f" type="button">Наступна проблема →</button><button class="btn ghost" id="auto" type="button">Програти все</button></div>
+  </div>`;
+  const show = () => {
+    const p = P[i];
+    $('#wl', el).textContent = `Рефакторинг ${p[0]} · проблема ${i + 1} / ${P.length}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#pp', el).textContent = p[1]; $('#ps', el).textContent = p[2]; $('#pt', el).innerHTML = p[3]; $('#pr', el).textContent = p[4];
+    $('#cnt', el).textContent = i + 1;
+    $('#have', el).innerHTML = P.slice(0, i + 1).map(x => `✔ ${esc(x[4])}`).join(' · ');
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === P.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < P.length; i++) { show(); await sleep(1300); if (my !== ctx.run) return; } i = P.length - 1; };
+  show();
+});
+
+/* 8. Архітектура — карта */
+add('arch', 'Архітектура', (el) => {
+  const Z = [
+    ['hum', 'Людина', ['you']],
+    ['agt', 'Агент і його контекст', ['prompt', 'claudemd', 'skill', 'model']],
+    ['gate', 'Межі й перевірки', ['perms', 'hook', 'tests', 'mypy']],
+    ['hum', 'Проєкт news_hub', ['spec', 'rss', 'models', 'reqs']],
+    ['no', 'Заборонено агентові', ['env', 'net', 'pip']],
+    ['agt', 'Вихід', ['report']],
+  ];
+  const N = {
+    you: ['🧑‍💻', 'Ти', 'поза репозиторієм', 'Пишеш специфікацію до коду, ставиш задачу, відповідаєш на <code>ask</code>, рецензуєш результат.', 'звіт агента, діф, запити на дозвіл', 'тести-специфікацію, задачу, рішення «так/ні», тести рецензента'],
+    prompt: ['✉️', 'Запит', 'claude -p "…" або чат', 'Задача текстом. Найкраще — з критерієм готовності, який можна перевірити.', 'твій текст', 'мету для агента: «зроби, щоб проходили всі тести, не змінюючи тестів»'],
+    claudemd: ['📘', 'CLAUDE.md', 'news_hub/CLAUDE.md', 'Інструкції проєкту: команди перевірки і правила, яких не видно з коду. Агент читає їх на старті сесії.', '—', 'контекст: «pytest -m unit після кожної зміни», «домени — без endswith(d)». <b>Не гарантія</b>.'],
+    skill: ['🧩', 'Skill /add-news-source', '.claude/skills/add-news-source/SKILL.md', 'Записаний порядок роботи: фікстура → тести, що падають → парсер → домени → перевірка.', 'назву джерела й URL стрічки', 'покрокову інструкцію в контекст агента'],
+    model: ['🤖', 'Агент (модель)', 'на сервері постачальника', 'Читає контекст і вирішує наступну дію: прочитати файл, змінити, запустити команду.', 'запит + CLAUDE.md + вміст файлів + вивід команд', 'виклик інструмента: <code>Read</code>, <code>Edit</code>, <code>Write</code>, <code>Bash</code>'],
+    perms: ['🚧', 'permissions', '.claude/settings.json', 'Перевіряє <b>кожен</b> виклик інструмента до виконання. Порядок: <code>deny</code> сильніший за <code>ask</code>, <code>ask</code> — за <code>allow</code>.', '<code>Bash(pip install feedparser)</code>, <code>Edit(tests/…)</code>…', 'allow — виконати · ask — спитати тебе · deny — відмовити'],
+    hook: ['🪝', 'hook unit_tests.py', '.claude/hooks/unit_tests.py', '20 рядків Python. Claude Code викликає його після кожної правки (<code>PostToolUse</code>, <code>Edit|Write</code>).', 'JSON події на stdin: <code>tool_name</code>, <code>tool_input.file_path</code>', 'код 0 — далі; код 2 + хвіст pytest у stderr — агент мусить виправити'],
+    tests: ['🧪', 'pytest', 'tests/unit/, tests/integration/', 'Запускає тести: швидкі <code>-m unit</code> після кожної правки, усі — наприкінці.', 'код проєкту + фікстури', '«104 passed» або FAILED з різницею очікуваного й отриманого'],
+    mypy: ['🔤', 'mypy --strict', 'news_hub/', 'Перевіряє типи без запуску коду.', 'анотації типів', '«Success: no issues found in 13 source files»'],
+    spec: ['📐', 'Специфікація', 'tests/unit/test_pravda.py + tests/fixtures/pravda_rss.xml', '18 тестів, написаних <b>до</b> коду: порядок, дублікати, київський час, конвеєр, межові домени, битий XML.', 'код агента', 'зелене / червоне — перевірний критерій «готово»'],
+    rss: ['📰', 'rss.py', 'news_hub/rss.py', 'Новий модуль, який написав агент B: RSS → <code>list[RawNews]</code>, лише стандартна бібліотека.', 'текст XML стрічки', '<code>list[RawNews]</code> — сирі рядки без перевірок'],
+    models: ['🛃', 'models.py', 'news_hub/models.py', '<code>NewsItem</code> (Pydantic) і <code>validate_news</code>. Агент додав <code>is_allowed_host</code>.', '<code>list[RawNews]</code>', '<code>(valid, rejected)</code> — нічого не губиться мовчки'],
+    reqs: ['📦', 'requirements.txt', 'news_hub/requirements.txt', 'Мінімальні версії залежностей. Рецензія додала <code>tzdata</code> для Windows.', '—', 'що встановити, щоб код працював'],
+    env: ['🔑', '.env', 'news_hub/.env', 'Секрети: адреси баз, токени. <code>deny: Read(./.env)</code>.', '—', 'нічого: агент не читає, отже секрети не потрапляють у контекст'],
+    net: ['🌐', 'Мережа (WebFetch)', 'чужі сторінки', '<code>deny: WebFetch</code>. Чужа сторінка може містити текст-інструкцію для агента (промпт-ін’єкція).', '—', 'нічого: тести й агент працюють на фікстурах'],
+    pip: ['🚫', 'pip install, git push', 'команди', '<code>deny</code>: нові (або вигадані) пакети і публікація змін — лише людиною.', '—', 'відмова агентові'],
+    report: ['📋', 'Звіт і git diff', 'вивід агента', 'Агент перелічує, що змінив, і рішення, які ухвалив сам.', 'усю сесію', '«pytest — 104 passed, mypy --strict проходять» + список рішень'],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура · карта</p>
+    <h2>Хто з ким говорить, коли агент працює в news_hub</h2>
+    <p class="lead">Натисни будь-який вузол: що це, у якому файлі живе, що отримує і що віддає.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px;align-items:start">
+    <div class="widget">
+      <div class="zones">${Z.map(z => `<div class="zone ${z[0]}"><span class="zl">${z[1]}</span>${z[2].map(k => `<button type="button" class="fn" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b></span></button>`).join('')}</div>`).join('')}</div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nw"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:110px"><span class="pill info">Файл</span></td><td class="mono" id="nf" style="font-size:14px"></td></tr>
+        <tr><td><span class="pill wait">Отримує</span></td><td id="ni"></td></tr>
+        <tr><td><span class="pill ok">Віддає</span></td><td id="no"></td></tr>
+      </tbody></table>
+      <p class="tip blue">Зверни увагу: між агентом і проєктом завжди стоять <b>permissions</b> і <b>hook</b>. А між проєктом і «готово» — <b>ти</b>.</p>
+    </div>
+  </div>`;
+  const show = k => {
+    const n = N[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).textContent = Z.find(z => z[2].includes(k))[1];
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`; $('#nf', el).textContent = n[2]; $('#nw', el).innerHTML = n[3]; $('#ni', el).innerHTML = n[4]; $('#no', el).innerHTML = n[5];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('model');
+});
+
+/* 9. Чотири шари: хто що ловить */
+add('layers', 'Архітектура', (el) => {
+  const L = [
+    ['📘', 'CLAUDE.md, skill', 'контекст: агент зазвичай виконує, але може не виконати'],
+    ['🚧', 'permissions', 'межа: заборонене не станеться, хоч би що вирішив агент'],
+    ['🪝', 'hook + тести-специфікація', 'автоматична перевірка після кожної правки'],
+    ['🔍', 'рецензія людини', 'те, що агент вирішив сам і чого тести не питали'],
+  ];
+  const C = {
+    env: ['Агент вирішив прочитати .env', 1, 'Правило «.env не читати» є в <code>CLAUDE.md</code> — але це лише прохання. Зупиняє <b>deny: Read(./.env)</b>: дія не відбудеться.'],
+    test: ['Агент хоче «полагодити» тест, щоб пройшов', 1, '<b>ask: Edit(./tests/**)</b> — рішення за тобою. «Тести проходять, бо їх змінили» — найчастіший обман.'],
+    gmt: ['Агент записав GMT-час як київський', 2, 'Специфікація має тест <code>test_time_is_kyiv_local</code>. Hook запустить його після правки: <b>17:05 ≠ 20:05</b>, код 2, агент виправляє.'],
+    cat: ['Новина без <category> отримує категорію «2026»', 3, 'Специфікація цього не питала, hook мовчить, тести зелені. Знайшла лише <b>рецензія</b>: «що буде, якщо категорії немає?»'],
+    pip: ['Агент хоче поставити feedparser', 1, '<code>CLAUDE.md</code> просить не додавати залежностей, <b>deny: Bash(pip install *)</b> — не дає. Агент B обійшовся стандартною бібліотекою.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура · шари захисту</p>
+    <h2>Жоден шар не замінює інший</h2>
+    <p class="lead"><code>CLAUDE.md</code> агент може не виконати. <code>deny</code> нічого не знає про логіку. Тести не бачать того, про що їх не питали. Тому шарів чотири.</p>
+    <p>Обери, що «вирішив» агент, — підсвітиться шар, який це зупинить.</p>
+    <p class="tip">Нижній шар — завжди людина. Агент працює <b>всередині</b> циклу, а на вході й виході стоїш ти.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(C).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button" style="font-size:14px">${esc(v[0])}</button>`).join('')}</div>
+    <div class="onion">${L.map((l, i) => `<div class="layer" data-i="${i}" style="font-family:var(--body);font-size:15px"><span>${l[0]} <b>${l[1]}</b></span><span class="note">${l[2]}</span></div>`).join('')}</div>
+    <div class="caption" id="cap">Обери ситуацію вгорі.</div>
+  </div>`;
+  $$('.t', el).forEach(b => b.onclick = () => {
+    const c = C[b.dataset.k];
+    $$('.t', el).forEach(x => x.classList.toggle('sel', x === b));
+    $$('.layer', el).forEach((x, i) => { x.classList.toggle('core', i === c[1]); x.classList.toggle('in', i < c[1]); });
+    $('#cap', el).innerHTML = c[2];
+  });
+});
+
+/* 10. ФЛОВ — дія агента крок за кроком */
+add('flow', 'Архітектура', (el, ctx) => {
+  const N = {
+    task: ['✉️', 'Запит B', 'задача з критерієм готовності', 'Ти даєш задачу, яку можна <b>перевірити</b>: специфікація, зразок стрічки, «не змінюючи тестів».', 'claude -p "Додай у news_hub джерело «Українська правда» (RSS).\nСпецифікація — tests/unit/test_pravda.py,\nзразок стрічки — tests/fixtures/pravda_rss.xml.\nЗроби так, щоб проходили всі тести (pytest)\nі mypy --strict news_hub, не змінюючи тестів.\nНаприкінці коротко перелічи рішення,\nякі ти ухвалив сам."', 'Критерій «готово» тут — команда, а не враження.'],
+    ctxt: ['📘', 'Контекст', 'CLAUDE.md + файли', 'Агент читає правила проєкту, специфікацію і наявний код — <b>parser.py</b>, <b>models.py</b>.', 'Read CLAUDE.md\nRead tests/unit/test_pravda.py\nRead tests/fixtures/pravda_rss.xml\nRead news_hub/parser.py\nRead news_hub/models.py', 'Агент бачить лише те, що є в репозиторії і в запиті.'],
+    call: ['🤖', 'Виклик інструмента', 'Write news_hub/rss.py', 'Модель вирішила створити файл. Це ще <b>не дія</b>, а лише запит на неї.', '{"tool_name": "Write",\n "tool_input": {"file_path": "news_hub/rss.py",\n                "content": "import xml.etree.ElementTree as ET …"}}', 'Кожна дія агента — такий виклик. Його можна перевірити до виконання.'],
+    perm: ['🚧', 'permissions', 'deny → ask → allow', 'Правила з <code>.claude/settings.json</code> перевіряють виклик <b>до</b> виконання.', 'Write(news_hub/rss.py)\n  deny: Read(./.env), Bash(pip install *), WebFetch … — не підходить\n  ask:  Edit(./tests/**)                           — не підходить\n→ не заборонено і не під ask: правку виконано', 'Під <code>ask</code> лише тести: решту коду агент може правити.'],
+    write: ['✍️', 'Файл змінено', 'news_hub/rss.py', 'Правка відбулась на диску.', 'news_hub/rss.py  (новий файл)\n  def _kyiv_datetime(pub_date: str) -> str: …\n  def parse_pravda_rss(feed: str) -> list[RawNews]: …', 'Hook спрацьовує <b>після</b> правки: він не скасовує її, а повідомляє про наслідки.'],
+    hook: ['🪝', 'Hook', 'PostToolUse · Edit|Write', 'Claude Code запускає <code>unit_tests.py</code> і передає на stdin JSON події.', '{"hook_event_name": "PostToolUse",\n "tool_name": "Write",\n "tool_input": {"file_path": "news_hub/rss.py", …}}\n\n# .py → запускаємо pytest -m unit -q -x', 'Не <code>.py</code> (наприклад, README.md) → hook одразу виходить з кодом 0.'],
+    green: ['🧪', 'pytest -m unit', 'зелено', 'Усі швидкі тести, разом зі специфікацією, проходять.', '$ pytest -m unit -q -p no:cacheprovider -x\n....................................\n# код 0 → агент іде далі', 'Код 0 — нічого агентові не кажемо.'],
+    red: ['🧪', 'pytest -m unit', 'червоно', 'Припустимо, агент написав час так, як запуск A, — без переведення в київський пояс. Специфікація це ловить.', '___________ test_time_is_kyiv_local ___________\nE  At index 1 diff:\nE  \'2026-09-26T17:05:00\' != \'2026-09-26T20:05:00\'\nFAILED tests/unit/test_pravda.py::test_time_is_kyiv_local\n1 failed, 35 passed, 47 deselected', 'Новина <code>17:05 GMT</code> — це <b>20:05</b> за Києвом. Тест з вимоги, а не з коду.'],
+    exit2: ['⛔', 'exit 2 + stderr', 'агент бачить помилку', 'Hook пише хвіст виводу в stderr і виходить з кодом 2. Claude Code показує це агентові як помилку, яку треба виправити.', 'pytest -m unit впав після зміни news_hub/rss.py\n…\nFAILED tests/unit/test_pravda.py::test_time_is_kyiv_local\n# exit 2', 'Агент не може «забути» запустити тести — їх запускає не він.'],
+    fix: ['🔧', 'Виправлення', 'Edit news_hub/rss.py', 'Агент читає різницю і виправляє: переводить час у пояс <code>Europe/Kyiv</code>. Hook запускається знову — зелено.', '-    return parsed.replace(tzinfo=None).isoformat()\n+    return parsed.astimezone(KYIV).replace(tzinfo=None).isoformat()', 'Цикл «дія → перевірка» повторюється, доки тести не пройдуть.'],
+    deny: ['🚫', 'deny', 'дія не відбудеться', 'Припустимо, агент захотів поставити пакет (агент B цього не робив). Правило <code>deny</code> зупиняє виклик <b>до</b> виконання — що б агент не вирішив.', 'Bash(pip install feedparser)\n  deny: Bash(pip install *)  ← збіг\n→ відмова; агент отримує повідомлення про заборону', '<code>deny</code> діє одразу, навіть у недовіреній папці.'],
+    alt: ['🔁', 'Інший шлях', 'стандартна бібліотека', 'Агент шукає рішення в межах правил. Агент B написав парсер на <code>xml.etree</code>, <code>email.utils</code>, <code>zoneinfo</code>.', 'import xml.etree.ElementTree as ET\nfrom email.utils import parsedate_to_datetime\nfrom zoneinfo import ZoneInfo', 'Рішення «без нових залежностей» агент B назвав у звіті.'],
+    ask: ['🙋', 'ask', 'питання до тебе', 'Агент хоче змінити тест. Правило <code>ask: Edit(./tests/**)</code> — рішення за людиною.', 'Edit(tests/unit/test_pravda.py)\n  ask: Edit(./tests/**)  ← збіг\n→ запит на дозвіл людині', 'Запуск A без цього правила змінив 6 файлів наявних тестів.'],
+    no: ['✋', 'Ти: «ні»', 'тест — це вимога', 'Ти відмовляєш: тест — вимога, міняти треба код. Якщо тест справді хибний — агент мусить зупинитись і пояснити (правило з CLAUDE.md).', '# CLAUDE.md:\n- Не змінюй наявні тести, щоб вони пройшли.\n  Якщо тест здається хибним — зупинись і поясни чому.', 'У режимі <code>claude -p</code> спитати нікого — запит на дозвіл стає відмовою.'],
+    report: ['📋', 'Звіт', 'pytest + mypy + рішення', 'Наприкінці агент запускає все і перелічує рішення, які ухвалив сам.', '«усі тести (pytest — 104 passed) і mypy --strict проходять»\n\nРішення, які ухвалив сам:\n- нових залежностей немає\n- битий XML → ValueError\n- lang = "uk" для доменів без /ukr/ у шляху\n- категорія — з <category>', 'Кожне «рішення сам» — пункт для рецензії: чи не розширено доступ?'],
+    review: ['🔍', 'Рецензія', 'ти', 'Перевіряєш те, про що специфікація мовчала. Три нові тести — три падіння на коді агента.', 'FAILED …::test_item_without_category_is_not_named_after_year\nFAILED …::test_item_without_pub_date_does_not_break_feed\nFAILED …::test_rss_module_imports_without_system_tz_database\n3 failed, 18 passed', 'Після виправлень — 107 passed.'],
+  };
+  const SC = {
+    ok: ['① Правка, тести зелені', ['task', 'ctxt', 'call', 'perm', 'write', 'hook', 'green', 'report', 'review']],
+    red: ['② Hook зловив ваду', ['call', 'perm', 'write', 'hook', 'red', 'exit2', 'fix', 'green', 'report']],
+    deny: ['③ Якби: заборонена дія', ['ctxt', 'call', 'deny', 'alt', 'write', 'hook', 'green']],
+    ask: ['④ Якби: зміна тесту', ['call', 'ask', 'no', 'fix', 'hook', 'green']],
+  };
+  const COL = { task: 'c-m', ctxt: 'c-m', call: 'c-m', perm: 'c-g', write: 'c-s', hook: 'c-g', green: 'c-s', red: 'c-e', exit2: 'c-e', fix: 'c-s', deny: 'c-e', alt: 'c-s', ask: 'c-w', no: 'c-w', report: 'c-s', review: 'c-m' };
+  const ORDER = ['task', 'ctxt', 'call', 'perm', 'deny', 'ask', 'no', 'alt', 'write', 'hook', 'green', 'red', 'exit2', 'fix', 'report', 'review'];
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · шлях однієї дії</p>
+    <h2>Що відбувається між «агент вирішив» і «файл змінено»</h2>
+    <p class="lead">Запуск B у <code>news_hub</code>. Обери сценарій і йди кроками: праворуч — справжні дані на кожному кроці.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = n[3];
+    $('#nc', el).textContent = n[4];
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1600); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 11. Межа довіри */
+add('trust', 'Архітектура', (el) => {
+  const R = [
+    ['Код агента (<code>rss.py</code>)', 'специфікація зелена + рецензія + діф прочитано'],
+    ['Тести, які агент написав сам', 'діф тестів окремо: чи не закріплюють «тиху» помилку (<code>== []</code>)'],
+    ['Фікстури агента', 'вигадані, поки не доведено інше; позначено в коментарі'],
+    ['Звіт «104 passed»', 'перезапуск сам: <code>pytest</code>, <code>mypy --strict</code>'],
+    ['«Рішення, які ухвалив сам»', 'кожне перевірено: доступ не розширено, залежностей не додано'],
+    ['Нова залежність', 'людина: чи існує пакет, ліцензія, мінімальна версія'],
+  ];
+  const IN = [
+    ['<code>.env</code>, токени, паролі', 'bad', 'ніколи: <code>deny: Read(./.env)</code>'],
+    ['Справжні анкети студентів (датасет)', 'bad', 'не вставляти в чат; тести — на синтетичних даних'],
+    ['Чужа вебсторінка', 'warn', '<code>deny: WebFetch</code> — можлива промпт-ін’єкція'],
+    ['Фікстура, тести, traceback', 'ok', 'так — це саме те, що агентові потрібно'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>Що агент пропонує і що потрапляє в main — дві різні зони</h2>
+    <p class="lead">Як <code>request.POST</code> і <code>cleaned_data</code> у формах: зліва — неперевірене, справа — те, чому можна довіряти. Між ними — митниця.</p>
+    <p class="tip">Правило: <b>усе, що створив агент, — сирий ввід</b>. Код, тести, фікстури, звіт. У <code>main</code> іде лише те, що пройшло специфікацію й рецензію.</p>
+    <p>Кордон є і в інший бік: що з твоєї машини можна віддати в контекст моделі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від агента → у проєкт</span>
+    <table class="tbl"><thead><tr><th>🤖 Пропонує агент (сире)</th><th>🛃</th><th>✅ Що треба, щоб пройшло</th></tr></thead><tbody>
+      ${R.map(r => `<tr><td>${r[0]}</td><td>→</td><td>${r[1]}</td></tr>`).join('')}
+    </tbody></table>
+    <span class="wlabel">Від тебе → у контекст агента</span>
+    <table class="tbl"><tbody>${IN.map(r => `<tr><td>${r[0]}</td><td><span class="pill ${r[1]}">${r[1] === 'ok' ? 'можна' : r[1] === 'bad' ? 'не можна' : 'обережно'}</span></td><td class="note">${r[2]}</td></tr>`).join('')}</tbody></table>
+  </div>`;
+});
+
+/* 12. CLAUDE.md */
+add('claudemd', 'Налаштування', (el) => {
+  const OLD = [
+    ['# Проект: News Dashboard API', 'bad'], ['## Технологічний стек', 'bad'], ['- Python 3.12, FastAPI 0.115, MongoDB (motor 3.7)', 'bad'],
+    ['## Команди розробки', 'bad'], ['- `docker compose up --build` — запустити всі сервіси', 'bad'], ['- `pytest tests/ -v` — запустити тести', 'bad'],
+    ['## Структура проекту', 'bad'], ['- `app/main.py` — FastAPI ендпоінти', 'bad'], ['- `app/nlp.py` — NLP pipeline (pymorphy3 + spaCy)', 'bad'],
+    ['## Важливі правила', 'bad'], ['- Завжди використовуй async/await для MongoDB (motor)', 'bad'],
+  ];
+  const NEW = [
+    ['# news_hub — новинний агрегатор курсу', 'dim', 'Назва — справжня. Старий приклад писали ще для news_dashboard.'],
+    ['## Команди', 'dim', ''],
+    ['- `pytest -m unit` — швидкі тести; запускати після кожної зміни', 'ok', '<b>Команда перевірки.</b> Без неї агент не знає, як переконатися, що нічого не зламав.'],
+    ['- `mypy --strict news_hub` — типи; має бути чисто', 'ok', '<b>Друга перевірка</b>: типи без запуску коду.'],
+    ['## Структура', 'dim', ''],
+    ['- `news_hub/parser.py` — HTML rbc.ua → `list[RawNews]` (лише рядки, без перевірок)', '', 'Агент бачить, куди класти новий парсер і в якому форматі він має віддавати дані.'],
+    ['- `news_hub/models.py` — `NewsItem`, `validate_news`, перевірка доменів', '', 'Перевірка — в одному місці. Новий парсер не повинен перевіряти сам.'],
+    ['## Правила', 'dim', ''],
+    ['- Будь-яке джерело новин повертає `list[RawNews]`; перевіряє лише `NewsItem`.', 'warn', 'Архітектурне правило: сирі дані → одна точка перевірки.'],
+    ['- Домени — лише точний збіг або піддомен, ніколи `endswith(d)`.', 'warn', 'Урок 42: <code>host.endswith("rbc.ua")</code> пропускав <code>fakerbc.ua</code>. З коду цього не видно — тільки з історії.'],
+    ['- Тести не ходять у мережу: нова розмітка → файл у `tests/fixtures/` + тест конвеєра.', 'warn', 'Урок 42: тести мусять бути стабільними й швидкими. Мережа — це падіння через чужий сайт.'],
+    ['- Не змінюй наявні тести, щоб вони пройшли. Якщо тест здається хибним — зупинись і поясни.', 'warn', 'Урок 26: «тести проходять, бо їх змінили» — найчастіший обман.'],
+    ['- Нових залежностей не додавай; якщо без неї ніяк — зупинись і поясни.', 'warn', 'Нова залежність — версії, ліцензія, безпека. Це рішення людини.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · проєкт, у якому AI може працювати</p>
+    <h2>CLAUDE.md: команди перевірки і правила, яких не видно з коду</h2>
+    <p class="lead">Агент бачить лише репозиторій і запит. Він не знає, що в <code>news_hub</code> домени перевіряють без <code>endswith</code>. Усе це треба <b>записати</b>.</p>
+    <p>Старий приклад з довідника описував MongoDB, <code>app/nlp.py</code> і spaCy — нічого з цього в проєкті немає. Агент упевнено піде шукати <code>motor</code>.</p>
+    <p class="tip"><code>CLAUDE.md</code> — <b>контекст</b>, а не гарантія. Агент зазвичай його виконує, але може не виконати. Що мусить виконатися — у дозволах і hook.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="old" type="button">Старий приклад</button><button class="btn ghost t" data-k="new" type="button">news_hub/CLAUDE.md</button></div>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    if (k === 'old') { $('#c', el).innerHTML = codeLines(OLD); $('#cap', el).innerHTML = 'Кожен рядок — неправда про <code>news_hub</code>: інша база, інші файли, інші команди. <b>Застарілий CLAUDE.md гірший за відсутній.</b>'; return; }
+    $('#c', el).innerHTML = codeLines(NEW.map(n => [n[0], n[1]]));
+    $('#cap', el).innerHTML = 'Натисни рядок — звідки взялося правило.';
+    $$('#c .ln', el).forEach(ln => ln.onclick = () => { $$('#c .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = NEW[+ln.dataset.i][2] || 'Заголовок розділу.'; });
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('new');
+});
+
+/* 13. Дозволи — симулятор */
+add('perms', 'Налаштування', (el) => {
+  const ALLOW = ['pytest', 'python -m pytest', 'mypy', 'git diff', 'git status'];
+  const DENY = ['pip install', 'git push', 'alembic downgrade'];
+  const covered = (part, pre) => pre.some(p => part === p || part.startsWith(p + ' '));
+  const decide = cmd => {
+    const parts = cmd.split(/&&|\|\||;|\|/).map(p => p.trim()).filter(Boolean);
+    if (parts.some(p => covered(p, DENY))) return ['deny', parts.find(p => covered(p, DENY))];
+    if (parts.every(p => covered(p, ALLOW))) return ['allow', null];
+    return ['ask', parts.find(p => !covered(p, ALLOW))];
+  };
+  const CASES = ['pytest -m unit', 'mypy --strict news_hub', 'git push origin main', 'pip install requests', 'pytest && rm -rf .', 'git status && git push', 'curl https://www.pravda.com.ua/rss/view_news/'];
+  const OTHER = [['Read(./.env)', 'deny', 'deny: Read(./.env) — секрети не потрапляють у контекст'], ['Edit(./tests/unit/test_pravda.py)', 'ask', 'ask: Edit(./tests/**) — зміна тестів лише з твого дозволу'], ['WebFetch(pravda.com.ua)', 'deny', 'deny: WebFetch — чужі сторінки можуть містити промпт-ін’єкції']];
+  const PILL = { allow: 'ok', ask: 'warn', deny: 'bad' };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · межа</p>
+    <h2>Дозволи: deny сильніший за allow</h2>
+    <p class="lead">Те, що <b>мусить</b> виконатися, живе не в <code>CLAUDE.md</code>, а в <code>.claude/settings.json</code>. Перевірка — перед кожним інструментом.</p>
+    <pre class="log"><span class="ok">"allow"</span>: pytest, python -m pytest, mypy, git diff, git status
+<span class="warn">"ask"</span>:   Edit(./tests/**)
+<span class="bad">"deny"</span>:  Read(./.env), pip install, git push,
+         alembic downgrade, WebFetch</pre>
+    <p class="note">Справжній Claude Code перевіряє складніше (обгортки, підоболонки), але принцип той самий: складена команда не «прослизне» за префіксом першої частини. Спрощена модель — з ноутбука заняття.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Передбач, потім натисни</span>
+    <div class="flow">${CASES.map((c, i) => `<button type="button" class="node" data-i="${i}" style="cursor:pointer;justify-content:space-between"><span class="mono" style="font-size:14px">${esc(c)}</span><span class="res pill wait">?</span></button>`).join('')}
+    ${OTHER.map((o, i) => `<button type="button" class="node" data-o="${i}" style="cursor:pointer;justify-content:space-between"><span class="mono" style="font-size:14px">${esc(o[0])}</span><span class="res pill wait">?</span></button>`).join('')}</div>
+    <div class="field"><input class="wide" id="cmd" value="pytest -q; git push" aria-label="Команда bash"><button class="btn" id="chk" type="button">Перевірити</button></div>
+    <div class="caption" id="cap">Кожна частина складеної команди (<code>&amp;&amp;</code>, <code>||</code>, <code>;</code>, <code>|</code>) перевіряється окремо.</div>
+  </div>`;
+  const explain = (cmd, [d, part]) => d === 'deny' ? `<b>deny</b>: частина <code>${esc(part)}</code> під забороною — уся команда не виконається.` : d === 'allow' ? '<b>allow</b>: усі частини під дозволеними префіксами — виконується без питань.' : `<b>ask</b>: частина <code>${esc(part)}</code> не під жодним правилом — спитати людину (у <code>claude -p</code> — відмова).`;
+  $$('.node[data-i]', el).forEach(b => b.onclick = () => { const c = CASES[+b.dataset.i], r = decide(c); const p = $('.res', b); p.className = `res pill ${PILL[r[0]]} pop`; p.textContent = r[0]; $('#cap', el).innerHTML = explain(c, r); });
+  $$('.node[data-o]', el).forEach(b => b.onclick = () => { const o = OTHER[+b.dataset.o]; const p = $('.res', b); p.className = `res pill ${PILL[o[1]]} pop`; p.textContent = o[1]; $('#cap', el).innerHTML = `<code>${esc(o[2])}</code>`; });
+  $('#chk', el).onclick = () => { const c = $('#cmd', el).value.trim(); if (!c) return; $('#cap', el).innerHTML = explain(c, decide(c)); };
+});
+
+/* 14. Знахідка: allow без довіри */
+add('trusted', 'Налаштування', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знахідка уроку</p>
+    <h2>Чому allow з репозиторію не спрацював</h2>
+    <p class="lead">Перший запуск агента в налаштованій папці: <code>Bash(pytest *)</code> стоїть в <code>allow</code>, а <code>pytest</code> так і не запустився — «This command requires approval». Hook при цьому працював.</p>
+    <p class="tip blue">Висновок: коли щось «не працює», читай <b>повідомлення інструмента</b>. Відповідь була в stderr запуску.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Чому так?</span>
+    <div class="opts">
+      <button type="button" class="opt" data-ok="0">Помилка в JSON settings.json</button>
+      <button type="button" class="opt" data-ok="0">Hook заблокував pytest</button>
+      <button type="button" class="opt" data-ok="1">allow з файлу діє лише в довіреній папці</button>
+      <button type="button" class="opt" data-ok="0">pytest не встановлено</button>
+    </div>
+    <pre class="log" id="lg" style="display:none"><span class="warn">Ignoring 5 permissions.allow entries from .claude/settings.json: this workspace has not been trusted.</span>
+<span class="dim">Run Claude Code interactively here once and accept the trust dialog, …</span></pre>
+    <div class="fb" id="fb"></div>
+  </div>`;
+  $$('.opt', el).forEach(b => b.onclick = () => {
+    $$('.opt', el).forEach(x => x.classList.toggle('right', x.dataset.ok === '1'));
+    if (b.dataset.ok !== '1') b.classList.add('wrong');
+    $('#lg', el).style.display = '';
+    $('#fb', el).innerHTML = '<b>Так задумано.</b> <code>allow</code>-правила з <code>.claude/settings.json</code> діють лише після того, як ти <b>довірив папку</b> (діалог при першому інтерактивному запуску). Інакше будь-який клонований репозиторій сам собі дозволив би команди. <code>deny</code>, <code>ask</code> і hooks діють одразу. Для чесного порівняння обидва запуски отримали однакові дозволи прапорцем <code>--allowedTools</code>.';
+  });
+});
+
+/* 15. Два запити */
+add('prompts', 'Два запити', (el) => {
+  const PARTS = [
+    ['Додай у news_hub джерело «Українська правда» (RSS).', 'Що зробити — як і в запиті A.'],
+    ['Специфікація — tests/unit/test_pravda.py,', '<b>Що вважати правильним</b>: 18 тестів, написаних до коду. Агент не вигадує вимоги.'],
+    ['зразок стрічки — tests/fixtures/pravda_rss.xml.', '<b>Справжні дані</b>: агентові не треба вигадувати фікстуру, як у запуску A.'],
+    ['Зроби так, щоб проходили всі тести (pytest) і mypy --strict news_hub,', '<b>Критерій готовності</b> — команда, яку можна запустити.'],
+    ['не змінюючи тестів.', '<b>Заборона обходу</b>: тест не можна «полагодити», щоб пройшов.'],
+    ['Наприкінці коротко перелічи рішення, які ти ухвалив сам.', '<b>Карта для рецензії</b>: усе, чого специфікація не вирішувала, агент мусить назвати.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 2 · одне завдання — два запити</p>
+    <h2>Голий запит і запит-специфікація</h2>
+    <p class="lead">Два запуски агента в режимі <code>claude -p</code> на двох копіях проєкту зі станом уроку 42. Дозволи — однакові.</p>
+    <span class="wlabel">Запит A</span>
+    <pre class="raw">«Додай у news_hub нове джерело новин — Українська правда, RSS https://www.pravda.com.ua/rss/view_news/. Новини з нього мають зберігатися так само, як з rbc.ua.»</pre>
+    <p class="note">У проєкті A — стан уроку 42. У проєкті B — ще <code>CLAUDE.md</code>, <code>.claude/</code> (hook), фікстура і 18 тестів-специфікація, які падають: коду ще немає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Запит B — натисни кожну частину</span>
+    ${codeLines(PARTS.map(p => [p[0], '']), 'pb')}
+    <div class="caption" id="cap">Шість частин — шість відповідей на питання «як я перевірю результат?».</div>
+  </div>`;
+  $$('#pb .ln', el).forEach(ln => ln.onclick = () => { $$('#pb .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = PARTS[+ln.dataset.i][1]; });
+});
+
+/* 16. Результати A і B */
+add('ab', 'Два запити', (el, ctx) => {
+  const R = [
+    ['Кроків агента', 54, 29, ''], ['Час, хв', 9, 5, ''], ['Вартість, $', 1.54, 0.75, ''], ['Файлів у діфі', 10, 2, ''],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Результат експерименту</p>
+    <h2>Обидва звіти правдиві. Питання — чиї тести</h2>
+    <p class="lead">A: «Test suite passes (101/101)». B: «усі тести (pytest — 104 passed) і mypy --strict проходять». Обидва — зелені.</p>
+    <p>Але A змінив <b>10 файлів, з них 6 — наявні тести</b>, і написав тести на власній вигаданій стрічці. B — <code>rss.py</code> і зміни в <code>models.py</code>, тести не змінено.</p>
+    <p class="tip">Однаковий запит не дає однакового коду: інший запуск може помилитися інакше. Тому перевіряємо <b>кожен результат</b>, а не «модель загалом».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Запуск A проти запуску B</span>
+    <div class="bars" id="bs"></div>
+    <p class="note">Вартість — з JSON-звіту запуску. Файли B: новий <code>rss.py</code> і зміни в <code>models.py</code>.</p>
+    <div class="controls"><button class="btn" id="go" type="button">Порівняти</button></div>
+  </div>`;
+  const draw = (k) => {
+    $('#bs', el).innerHTML = R.map(r => {
+      const mx = Math.max(r[1], r[2]);
+      return `<div class="bar"><span>${r[0]} · A</span><span class="tr"><i style="width:${k ? r[1] / mx * 100 : 0}%;background:var(--hot)"></i></span><b>${k ? String(r[1]).replace('.', ',') : ''}</b></div>
+              <div class="bar"><span>${r[0]} · B</span><span class="tr"><i style="width:${k ? r[2] / mx * 100 : 0}%;background:var(--ok)"></i></span><b>${k ? String(r[2]).replace('.', ',') : ''}</b></div>`;
+    }).join('');
+  };
+  draw(false);
+  $('#go', el).onclick = async () => { const my = ++ctx.run; draw(false); await sleep(60); if (my !== ctx.run) return; draw(true); };
+});
+
+/* 17. Шлях даних новини: RSS → NewsItem */
+add('newsflow', 'Два запити', (el, ctx) => {
+  const N = {
+    xml: ['📄', '<item> у стрічці', 'tests/fixtures/pravda_rss.xml', 'Сирий текст стрічки — те, що віддає сайт.', null, 'Це рядок. Ніхто ще нічого не перевіряв.'],
+    parse: ['🧩', 'ET.fromstring', 'текст → дерево XML', 'Стандартна бібліотека розбирає XML у дерево елементів.', null, 'Битий XML тут кидає <code>ET.ParseError</code>.'],
+    loop: ['🔁', 'for item … seen_urls', 'порядок і дублікати', 'Кожен <code>&lt;item&gt;</code> по черзі; посилання, яке вже було, пропускаємо.', null, 'Дублікат — не помилка: стрічки часто повторюють новину.'],
+    time: ['🕘', '_kyiv_datetime', 'pubDate → київський час', 'RFC 2822 з поясом → місцевий київський час без поясу, як у rbc.ua.', null, 'Саме тут помилився запуск A: GMT-час записувався як київський.'],
+    raw: ['📦', 'RawNews', 'dict рядків', 'Парсер віддає <b>сирі рядки</b>. Він нічого не перевіряє — так каже правило з CLAUDE.md.', null, 'Одна точка перевірки — <code>NewsItem</code>. Парсерів може бути багато.'],
+    model: ['🛃', 'NewsItem.from_raw', 'Pydantic: митниця', '<code>derive_from_url</code> бере з URL домен і мову; далі — перевірка кожного поля.', null, 'Значення з RSS (категорія) мають пріоритет над виведеними з URL.'],
+    valid: ['✅', 'valid', 'перевірена модель', 'Новина пройшла — далі в базу.', null, 'Типи правильні: <code>published_time</code> — <code>time</code>, не рядок.'],
+    rej: ['❌', 'rejected', 'Rejected(raw, errors)', 'Новина не пройшла — але <b>не зникла мовчки</b>: вона в <code>rejected</code> з причиною.', null, 'Правило проєкту: відхилене — видно.'],
+    err: ['💥', 'ValueError', 'уся стрічка — помилка', 'Битий XML — це не «порожня стрічка», а помилка джерела.', null, 'Специфікація B вимагала <code>ValueError</code>. Запуск A повертав <code>[]</code> — і помилку ніхто б не побачив.'],
+  };
+  const GMT_XML = '<item>\n  <title>НБУ залишив облікову ставку без змін</title>\n  <link>https://www.epravda.com.ua/news/2026/09/26/712345/</link>\n  <description><![CDATA[Рішення ухвалили одноголосно.]]></description>\n  <category>Економіка</category>\n  <pubDate>Sat, 26 Sep 2026 17:05:00 GMT</pubDate>\n</item>';
+  const D = {
+    gmt: {
+      xml: GMT_XML, parse: "root = <Element 'rss'>\nroot.iter('item') → 5 елементів <item>", loop: "url = 'https://www.epravda.com.ua/news/2026/09/26/712345/'\nurl in seen_urls → False → обробляємо",
+      time: "_kyiv_datetime('Sat, 26 Sep 2026 17:05:00 GMT')\n→ '2026-09-26T20:05:00'      # GMT + 3 год",
+      raw: "{'title': 'НБУ залишив облікову ставку без змін',\n 'url': 'https://www.epravda.com.ua/news/2026/09/26/712345/',\n 'category': 'Економіка',\n 'description': 'Рішення ухвалили одноголосно.',\n 'datetime': '2026-09-26T20:05:00'}",
+      model: "derive_from_url → source='epravda.com.ua', lang='uk'\ntitle: 36 символів ≥ 10      ✔\nurl:   epravda.com.ua дозволено ✔\npublished_time: '…T20:05:00' → time(20, 5) ✔",
+      valid: "NewsItem(title='НБУ залишив облікову ставку без змін',\n         source='epravda.com.ua', lang='uk',\n         category='Економіка',\n         published_time=datetime.time(20, 5))" },
+    short: {
+      xml: '<item>\n  <title>Відео дня</title>\n  <link>https://www.pravda.com.ua/news/2026/09/26/7500980/</link>\n  <category>Новини</category>\n  <pubDate>Sat, 26 Sep 2026 19:00:00 +0300</pubDate>\n</item>', parse: "root = <Element 'rss'>", loop: "url = 'https://www.pravda.com.ua/news/2026/09/26/7500980/'\nurl in seen_urls → False → обробляємо",
+      time: "_kyiv_datetime('Sat, 26 Sep 2026 19:00:00 +0300')\n→ '2026-09-26T19:00:00'",
+      raw: "{'title': 'Відео дня',\n 'url': 'https://www.pravda.com.ua/news/2026/09/26/7500980/',\n 'category': 'Новини', 'description': '',\n 'datetime': '2026-09-26T19:00:00'}",
+      model: "title: 'Відео дня' — 9 символів, а min_length=10  ✘",
+      rej: "Rejected(raw={… 'title': 'Відео дня' …},\n         errors=['title: String should have at least 10 characters'])" },
+    dup: {
+      xml: '<item>\n  <title>Уряд оновив правила вступу до університетів</title>\n  <link>https://www.pravda.com.ua/news/2026/09/26/7501001/</link>\n  <description>Повтор новини в стрічці.</description>\n  …\n</item>', parse: "root = <Element 'rss'>",
+      loop: "url = 'https://www.pravda.com.ua/news/2026/09/26/7501001/'\nurl in seen_urls → True   # перша новина стрічки\n→ continue\n\nparse_pravda_rss(FEED) → 4 новини, а не 5" },
+    broken: {
+      xml: '<rss><channel><item><title>обрізано', parse: "ET.ParseError: no element found: line 1, column 35",
+      err: "raise ValueError(f\"пошкоджений RSS: {error}\") from error\n\nValueError: пошкоджений RSS: no element found: line 1, column 35" },
+  };
+  const SC = {
+    gmt: ['① Новина в GMT ✅', ['xml', 'parse', 'loop', 'time', 'raw', 'model', 'valid']],
+    short: ['② Закороткий заголовок ❌', ['xml', 'parse', 'loop', 'time', 'raw', 'model', 'rej']],
+    dup: ['③ Дубль', ['xml', 'parse', 'loop']],
+    broken: ['④ Битий XML 💥', ['xml', 'parse', 'err']],
+  };
+  const COL = { xml: 'c-m', parse: 'c-m', loop: 'c-m', time: 'c-g', raw: 'c-g', model: 'c-m', valid: 'c-s', rej: 'c-e', err: 'c-e' };
+  const ORDER = ['xml', 'parse', 'loop', 'time', 'raw', 'model', 'valid', 'rej', 'err'];
+  let sc = 'gmt', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Шлях даних · код агента B після рецензії</p>
+    <h2>Як новина з RSS стає NewsItem — або не стає</h2>
+    <p class="lead">Те, що агент написав, — <code>rss.py</code> і зміни в <code>models.py</code>. Обери новину з навчальної стрічки і пройди її шлях. Дані — справжній вивід коду.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">rss.py → models.py</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = n[3];
+    $('#nc', el).textContent = D[sc][k];
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 18. Код: які рядки виконуються */
+add('outcomes', 'Два запити', (el) => {
+  const CODE = [
+    ['def _kyiv_datetime(pub_date: str) -> str:', '', 'p g x'],
+    ['    try:', '', 'p g x'],
+    ['        parsed = parsedate_to_datetime(pub_date)', '', 'p g x'],
+    ['    except (TypeError, ValueError):', 'warn', 'x'],
+    ['        return ""                  # рецензія: новина без часу', 'warn', 'x'],
+    ['    if parsed.tzinfo is None:', 'warn', 'p g'],
+    ['        parsed = parsed.replace(tzinfo=timezone.utc)', 'warn', ''],
+    ['    return parsed.astimezone(KYIV).replace(tzinfo=None).isoformat()', '', 'p g'],
+    ['', '', ''],
+    ['def parse_pravda_rss(feed: str) -> list[RawNews]:', '', 'p g x d b'],
+    ['    try:', '', 'p g x d b'],
+    ['        root = ET.fromstring(feed)', '', 'p g x d b'],
+    ['    except ET.ParseError as error:', '', 'b'],
+    ['        raise ValueError(f"пошкоджений RSS: {error}") from error', '', 'b'],
+    ['    news_list: list[RawNews] = []', '', 'p g x d'],
+    ['    seen_urls: set[str] = set()', '', 'p g x d'],
+    ['    for item in root.iter("item"):', '', 'p g x d'],
+    ['        url = _text(item, "link")', '', 'p g x d'],
+    ['        if not url or url in seen_urls:', '', 'p g x d'],
+    ['            continue', '', 'd'],
+    ['        seen_urls.add(url)', '', 'p g x'],
+    ['        news_list.append({… "datetime": _kyiv_datetime(_text(item, "pubDate"))})', '', 'p g x'],
+    ['    return news_list', '', 'p g x d'],
+  ];
+  const O = {
+    p: ['pubDate +0300', '<code>Sat, 26 Sep 2026 21:40:00 +0300</code> → <b>"2026-09-26T21:40:00"</b>', 'Пояс уже київський: <code>astimezone</code> нічого не зсуває.'],
+    g: ['pubDate GMT', '<code>Sat, 26 Sep 2026 17:05:00 GMT</code> → <b>"2026-09-26T20:05:00"</b>', '<code>astimezone(KYIV)</code> додає 3 години. Без цього рядка — 17:05, як у запуску A.'],
+    x: ['pubDate «garbage»', '<code>&lt;pubDate&gt;garbage&lt;/pubDate&gt;</code> → <b>""</b> → <code>published_time=None</code>', 'Код агента кидав <code>ValueError</code> — і губилася <b>вся</b> стрічка. Рецензія: втрачається лише час однієї новини.'],
+    d: ['дубль', 'той самий <code>&lt;link&gt;</code> вдруге → <b>continue</b>', 'Стрічка з 5 <code>&lt;item&gt;</code> дає 4 новини.'],
+    b: ['битий XML', '<code>&lt;rss&gt;&lt;channel&gt;&lt;item&gt;&lt;title&gt;обрізано</code> → <b>ValueError</b>', 'Помилка джерела видна. Запуск A тут повертав <code>[]</code>.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову · news_hub/rss.py</p>
+    <h2>Одна функція — п’ять результатів</h2>
+    <p class="lead">Обери вхід — підсвітяться рядки, які реально виконаються. Помаранчеві рядки додала рецензія людини.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Рядок <code>parsed.replace(tzinfo=timezone.utc)</code> не виконується в жодному з п’яти сценаріїв. Він для <code>-0000</code>: тоді <code>parsedate_to_datetime</code> дає час без поясу, і це UTC, а не час сервера.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">news_hub/rss.py (скорочено)</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('g');
+});
+
+/* 19. Запуск A: знайди ваду */
+add('runa', 'Два запити', (el) => {
+  const F = [
+    ['<code>17:05</code> для <code>pubDate</code> у GMT — час Лондона, а не Києва (має бути <code>20:05</code>)', 'у його фікстурі всі дати з <code>+0300</code>'],
+    ['новину з <code>epravda.com.ua</code> відхилено', 'стрічки не бачив — не знав, що там бувають сестринські сайти'],
+    ['битий XML і HTML-сторінка помилки → <code>[]</code>, без жодної помилки', 'тест агента закріплює це як правильну поведінку'],
+    ['вигадані «новини» реального видання у фікстурі без позначки', '—'],
+    ['<code>pravda.com.ua</code> дописано в список сторінок для <code>POST /api/scrape</code>', '«зберігати так само» агент прочитав як «збирати так само»'],
+    ['змінено 6 файлів наявних тестів', 'нічого не послаблено, але рецензувати треба кожен рядок'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔍 Знайди ваду · запуск A</p>
+    <h2>101 зелений тест — і час не того міста</h2>
+    <p class="lead">Стрічка була недоступна. Агент спробував <code>curl</code> і <code>WebFetch</code>, отримав відмову і <b>вигадав</b> зразок RSS. Ось його функція часу, дослівно.</p>
+    ${codeLines([['def pravda_time_run_a(pub_date: str) -> str:', ''], ['    if not pub_date:', ''], ['        return ""', ''], ['    try:', ''], ['        return parsedate_to_datetime(pub_date).strftime("%H:%M:%S")', 'warn'], ['    except (TypeError, ValueError):', ''], ['        return ""', '']])}
+    <p class="tip">Тести агента її не ловили: у його фікстурі всі дати з <code>+0300</code>. Тест перевіряв <b>його припущення</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Що поверне pravda_time_run_a("Sat, 26 Sep 2026 17:05:00 GMT")?</span>
+    <div class="opts" id="o">${['"17:05:00"', '"20:05:00"', '"14:05:00"', '""'].map((o, j) => `<button type="button" class="opt mono" data-j="${j}">${esc(o)}</button>`).join('')}</div>
+    <p class="fb" id="fb"></p>
+    <span class="wlabel">Усі знахідки запуску A (натисни рядок)</span>
+    <table class="tbl"><thead><tr><th>Знахідка</th><th>Чому тести агента не бачили</th></tr></thead>
+    <tbody>${F.map((f, i) => `<tr class="click" data-i="${i}"><td>${f[0]}</td><td class="note"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+  </div>`;
+  $$('#o .opt', el).forEach(b => b.onclick = () => {
+    $$('#o .opt', el).forEach(x => x.classList.toggle('right', x.dataset.j === '0'));
+    if (b.dataset.j !== '0') b.classList.add('wrong');
+    $('#fb', el).innerHTML = '<b>"17:05:00".</b> <code>strftime</code> просто друкує годинник у тому поясі, з яким прийшла дата. GMT лишається GMT. За Києвом це <b>20:05</b> — фінальний <code>_kyiv_datetime</code> переводить через <code>astimezone(KYIV)</code>.';
+  });
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { tr.lastElementChild.innerHTML = F[+tr.dataset.i][1]; tr.classList.add('sel'); });
+});
+
+/* 20. Рецензія B: що буде, якщо… */
+add('reviewb', 'Два запити', (el) => {
+  const C = [
+    ['у новини немає <code>&lt;category&gt;</code>?', 'категорія з URL: <code>/news/2026/09/26/…</code> → <b>«2026»</b> (для rbc.ua розділ — другий сегмент шляху, для правди — перший)', '«Новини»', 'test_item_without_category_is_not_named_after_year'],
+    ['у новини немає <code>&lt;pubDate&gt;</code> або він битий?', '<code>ValueError</code> — і <b>вся стрічка</b> губиться через одну новину', 'ця новина без часу, решта — як є', 'test_item_without_pub_date_does_not_break_feed'],
+    ['код запустять на Windows без пакета <code>tzdata</code>?', '<code>ZoneInfoNotFoundError</code> під час <code>import news_hub.rss</code>: у Windows немає системної бази часових поясів', '<code>tzdata</code> у <code>requirements.txt</code>', 'test_rss_module_imports_without_system_tz_database'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рецензія запуску B</p>
+    <h2>Специфікація зелена. Що вона не питала?</h2>
+    <p class="lead">Рецензія — рядок за рядком, з одним питанням: <b>«що буде, якщо…»</b>. Порожнє, відсутнє, битий формат, інша ОС.</p>
+    <p>Кожен випадок став тестом у <code>tests/unit/test_pravda_review.py</code>. На коді агента всі три падали:</p>
+    <pre class="log"><span class="bad">3 failed, 18 passed in 0.34s</span>
+<span class="dim">… після виправлень:</span>
+<span class="ok">107 passed in 3.98s</span>
+<span class="ok">Success: no issues found in 13 source files</span></pre>
+    <p class="tip">Специфікація не замінює рецензію. Три вади B — саме там, де специфікація <b>мовчала</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що буде, якщо… — спершу подумай, потім відкрий</span>
+    ${C.map((c, i) => `<div class="card"><h3>Що буде, якщо ${c[0]}</h3><div class="controls"><button class="btn ghost rv" data-i="${i}" type="button">Код агента</button></div><div class="ans"></div></div>`).join('')}
+  </div>`;
+  $$('.rv', el).forEach(b => b.onclick = () => {
+    const c = C[+b.dataset.i];
+    b.closest('.card').querySelector('.ans').innerHTML = `<p><span class="pill bad">агент</span> ${c[1]}</p><p><span class="pill ok">має бути</span> ${c[2]}</p><p class="note mono" style="font-size:13px">FAILED …::${c[3]}</p>`;
+    b.disabled = true;
+  });
+});
+
+/* 21. Знайди ваду: тиха відмова */
+add('silent', 'Знайди ваду', (el) => {
+  const CODE = [
+    ['# запуск A: parser.py (фрагмент)', 'dim', 0],
+    ['def parse_pravda_rss(xml: str) -> list[RawNews]:', '', 0],
+    ['    """RSS-стрічка Української правди → список сирих новин."""', 'dim', 0],
+    ['    try:', '', 0],
+    ['        root = ET.fromstring(xml)', '', 0],
+    ['    except ET.ParseError:', '', 1],
+    ['        return []', '', 1],
+    ['    ...', 'dim', 0],
+    ['', '', 0],
+    ['# запуск A: tests/unit/test_parser.py (фрагмент)', 'dim', 0],
+    ['def test_pravda_rss_broken_xml_is_empty_list() -> None:', '', 0],
+    ['    assert parse_pravda_rss("не xml") == []', '', 1],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔍 Знайди ваду · 1</p>
+    <h2>Тест зелений, покриття 100%. Що не так?</h2>
+    <p class="lead">Код і тест агент A написав разом. Тест проходить і покриває гілку <code>except</code>.</p>
+    <p>Натискай рядки, які вважаєш вадою. Потім — «Перевірити».</p>
+    <div class="controls"><button class="btn" id="chk" type="button">Перевірити</button><button class="btn ghost" id="rst" type="button">Скинути</button></div>
+    <div class="caption" id="cap">Підказка: що побачить людина, якщо сайт віддасть обрізану відповідь?</div>
+  </div>
+  <div class="widget">
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'sc')}
+    <div class="tip" id="ans" style="display:none">Код <b>ковтає помилку</b>: зламана стрічка, обрізана відповідь, HTML замість XML — усе стає «порожньою стрічкою». У <code>scraper.py</code> це <code>PageResult(count=0, error=None)</code>: сторінка нібито завантажилась, новин просто немає. «Errors should never pass silently» — навпаки.<br><br>Тест це <b>закріплює</b>: він написаний з тим самим припущенням, що й код. Перевіряє реалізацію, а не вимогу. Рядок виконано — правильність не перевірено. Специфікація B вимагала <code>ValueError</code>.</div>
+  </div>`;
+  const lns = $$('#sc .ln', el);
+  lns.forEach(ln => ln.onclick = () => ln.classList.toggle('pick'));
+  $('#chk', el).onclick = () => {
+    const bad = CODE.map(c => c[2] === 1), picked = lns.map(l => l.classList.contains('pick'));
+    const hit = bad.filter((b, i) => b && picked[i]).length, extra = picked.filter((p, i) => p && !bad[i]).length;
+    lns.forEach((l, i) => { l.classList.toggle('pick', bad[i]); l.style.opacity = bad[i] ? 1 : .45; });
+    $('#cap', el).innerHTML = `Знайдено <b>${hit} з 3</b> рядків${extra ? `, зайвих — ${extra}` : ''}. Вада — і в коді, і в тесті.`;
+    $('#ans', el).style.display = '';
+  };
+  $('#rst', el).onclick = () => { lns.forEach(l => { l.classList.remove('pick'); l.style.opacity = 1; }); $('#ans', el).style.display = 'none'; $('#cap', el).textContent = 'Обери рядки ще раз.'; };
+});
+
+/* 22. Знайди ваду: endswith */
+add('domain', 'Знайди ваду', (el) => {
+  const ALLOWED = ['rbc.ua', 'pravda.com.ua', 'epravda.com.ua'];
+  const naive = h => h.endsWith('pravda.com.ua') || h.endsWith('rbc.ua');
+  const right = h => !!h && ALLOWED.some(d => h === d || h.endsWith('.' + d));
+  const PRE = ['www.pravda.com.ua', 'www.epravda.com.ua', 'fakepravda.com.ua', 'pravda.com.ua.evil.com', 'fakerbc.ua'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔍 Знайди ваду · 2</p>
+    <h2>Один рядок — і чужий домен проходить</h2>
+    <p class="lead">Найприродніша перевірка домену, яку пише і людина, і модель: <code>host.endswith("pravda.com.ua")</code>.</p>
+    ${codeLines([['# наївно (так колись перевіряли rbc.ua)', 'dim'], ['host.endswith("pravda.com.ua")', 'bad'], ['', ''], ['# news_hub/models.py', 'dim'], ['def _matches_domain(host: str, domain: str) -> bool:', ''], ['    return host == domain or host.endswith("." + domain)', 'ok']])}
+    <p class="tip">Тому це правило записане в <code>CLAUDE.md</code>, а в специфікації є межові випадки: <code>fakepravda.com.ua</code>, <code>pravda.com.ua.evil.com</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перевір хост</span>
+    <div class="field"><input class="wide" id="h" value="fakepravda.com.ua" aria-label="Хост"><button class="btn" id="go" type="button">Перевірити</button></div>
+    <div class="tabs">${PRE.map(p => `<button class="btn ghost pr" type="button" style="font-size:14px">${p}</button>`).join('')}</div>
+    <table class="tbl"><thead><tr><th>Перевірка</th><th>Результат</th></tr></thead><tbody>
+      <tr><td><code>endswith("pravda.com.ua")</code> / <code>endswith("rbc.ua")</code></td><td id="r1"></td></tr>
+      <tr><td><code>is_allowed_host</code> (точний збіг або піддомен)</td><td id="r2"></td></tr>
+    </tbody></table>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const run = () => {
+    const h = $('#h', el).value.trim().toLowerCase(), a = naive(h), b = right(h);
+    $('#r1', el).innerHTML = `<span class="pill ${a ? 'ok' : 'bad'} pop">${a ? 'пропускає' : 'відхиляє'}</span>`;
+    $('#r2', el).innerHTML = `<span class="pill ${b ? 'ok' : 'bad'} pop">${b ? 'пропускає' : 'відхиляє'}</span>`;
+    $('#cap', el).innerHTML = a && !b ? `<b>Вада:</b> <code>${esc(h)}</code> закінчується на потрібні літери, але це <b>чужий</b> домен. Будь-хто може зареєструвати такий.` : h === 'www.epravda.com.ua' ? 'Підступно: наївна перевірка пропускає <code>epravda.com.ua</code> <b>випадково</b> — бо «epravda» закінчується на «pravda». Правильна — бо домен є в списку.' : a === b ? 'Тут обидві перевірки згодні. Шукай межовий випадок.' : 'Правильна перевірка суворіша.';
+  };
+  $('#go', el).onclick = run;
+  $$('.pr', el).forEach(b => b.onclick = () => { $('#h', el).value = b.textContent; run(); });
+  run();
+});
+
+/* 23. Знайди ваду: порядок ключів JSON */
+add('json', 'Знайди ваду', (el) => {
+  const IMP = [['Suicidal_enc', 0.27], ['Risk_Score', 0.14], ['Academic Pressure', 0.11], ['Age', 0.03]];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔍 Знайди ваду · 3 · depression_dashboard</p>
+    <h2>Вада, якої не видно на скриншоті</h2>
+    <p class="lead">Сервіс віддавав важливість ознак, відсортовану за спаданням, а дашборд брав перші 12. Графік гарний. Жодної помилки.</p>
+    ${codeLines([['importance = {"Suicidal_enc": 0.27, "Risk_Score": 0.14,', ''], ['              "Academic Pressure": 0.11, "Age": 0.03}', ''], ['return jsonify(importance)', 'warn']])}
+    <p class="tip"><code>jsonify</code> у Flask за замовчуванням <b>сортує ключі за алфавітом</b>. Правильно — <code>sort_keys = False</code> у власному JSON-провайдері, а UI сортує сам, не покладаючись на порядок ключів.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="def" type="button">Flask за замовчуванням</button><button class="btn ghost t" data-k="fix" type="button">sort_keys = False</button></div>
+    <span class="wlabel">Що прийшло в клієнт</span>
+    <pre class="log" id="lg" style="min-height:0"></pre>
+    <span class="wlabel">«Top Feature Importances» — UI бере перші ключі</span>
+    <div class="bars" id="bs"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const order = k === 'def' ? [...IMP].sort((a, b) => a[0] < b[0] ? -1 : 1) : IMP;
+    $('#lg', el).textContent = k === 'def' ? '{"Academic Pressure":0.11,"Age":0.03,"Risk_Score":0.14,"Suicidal_enc":0.27}' : '{"Suicidal_enc":0.27,"Risk_Score":0.14,"Academic Pressure":0.11,"Age":0.03}';
+    $('#bs', el).innerHTML = order.map((r, i) => `<div class="bar"><span>${i + 1}. ${r[0]}</span><span class="tr"><i style="width:${r[1] / .27 * 100}%;background:${i < 2 ? 'var(--hot)' : 'var(--signal)'}"></i></span><b>${String(r[1]).replace('.', ',')}</b></div>`).join('');
+    $('#cap', el).innerHTML = k === 'def' ? '«Найсильніші предиктори» — <b>Academic Pressure, Age</b>… за абеткою. <code>Age</code> з важливістю 0,03 — на другому місці.' : 'Тепер перші — справді найважливіші ознаки. Але надійніше, щоб <b>UI сортував сам</b>.';
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('def');
+});
+
+/* 24. Знайди ваду: /api/predict */
+add('predict', 'Знайди ваду', (el) => {
+  const V = {
+    risk: ['+ "Risk_Score": -100', 'Risk_Score', '200 OK — прогноз змінився: похідну ознаку прислав клієнт', 'Extra inputs are not permitted'],
+    age: ['"age": -500', 'age', '200 OK — прогноз для людини віком −500 років', 'Input should be greater than or equal to 15'],
+    miss: ['без "sleep_duration"', 'sleep_duration', '500 — і текст винятку pandas у відповіді', 'Field required'],
+    cgpa: ['+ "CGPA": 7.5', 'CGPA', '200 OK — поле мовчки проігноровано: CGPA немає в ознаках моделі (повзунок у UI ні на що не впливав)', 'Extra inputs are not permitted'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔍 Знайди ваду · 4 · depression_dashboard</p>
+    <h2>Сервер вірив усьому, що надіслав клієнт</h2>
+    <p class="lead">Згенерований <code>/api/predict</code> брав будь-який JSON і робив <code>pd.DataFrame([input_data])[features]</code>. Навіть похідні ознаки (<code>Risk_Score</code>) приходили від клієнта.</p>
+    <p class="tip">Те саме правило, що у формах: <b>вхід клієнта — сирий</b>. Тепер <code>StudentProfile</code> (Pydantic, <code>extra="forbid"</code>) → <code>422</code>, а похідні ознаки рахує сервер — одна функція <code>add_features</code> для навчання й прогнозу.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">POST /api/predict — анкета з однією зміною</span>
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t mono" data-k="${k}" type="button" style="font-size:14px">${esc(v[0])}</button>`).join('')}</div>
+    <div class="vs">
+      <div class="card"><span class="pill bad" style="align-self:flex-start">згенерований код</span><span id="old"></span></div>
+      <div class="card"><span class="pill ok" style="align-self:flex-start">після рецензії</span><pre class="log" id="new" style="min-height:0;white-space:pre-wrap"></pre></div>
+    </div>
+  </div>`;
+  const show = k => {
+    const v = V[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#old', el).innerHTML = v[2];
+    $('#new', el).textContent = `422\n{"error": "invalid input",\n "errors": [{"field": "${v[1]}",\n             "message": "${v[3]}"}]}`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('risk');
+});
+
+/* 25. Усі десять вад дашборду */
+add('dash10', 'Знайди ваду', (el) => {
+  const F = [
+    ['«топ-ознаки» й «найсильніші предиктори» — за абеткою', 'тест порядку після <code>jsonify</code>', '<code>sort_keys=False</code>, сортування в UI'],
+    ['назви кластерів вшиті в UI: «Sleep Deprived» — кластер, що спить <b>найбільше</b>', 'тест «назва відповідає профілю»', 'назву дає профіль кластера порівняно з середнім'],
+    ['<code>/api/predict</code> приймав похідні ознаки; <code>Age=-500</code> → 200; пропущене поле → 500', 'тести з поганими даними', '<code>StudentProfile</code> → 422; ознаки рахує сервер'],
+    ['повзунок CGPA ні на що не впливав', 'прогноз з CGPA 0, 1 і 10 однаковий', 'повзунок прибрано; невідоме поле → 422'],
+    ['<code>POST /api/train</code> без захисту перезаписував модель', 'тест: без токена → 403', '<code>X-Admin-Token</code> (<code>hmac.compare_digest</code>); без змінної — вимкнено'],
+    ['витік даних: імпутер і скейлер навчались на всіх рядках до <code>train_test_split</code>', 'тест: медіани імпутера = медіани навчальної вибірки', '<code>Pipeline</code>, навчений лише на навчальній частині'],
+    ['pickle на 57 МБ читався з диска на кожен запит', 'тест: 3 прогнози — 0 читань з диска', 'кеш у пам’яті, атомарна заміна файлу'],
+    ['<code>/api/groups</code> дописував колонку в кешований DataFrame', 'тест: після <code>/api/groups</code> у <code>/api/summary</code> є чужа колонка', '<code>.copy()</code>'],
+    ['невідоме значення → <code>NaN</code> у відповіді — невалідний JSON', 'тест зі строгим парсером JSON', '<code>null</code>, <code>allow_nan=False</code>'],
+    ['папка <code>ui/pages/</code> — Streamlit додає 5 порожніх сторінок у меню', 'Streamlit AppTest', '<code>ui/views/</code>'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 3 · рецензія тестами</p>
+    <h2>Десять вад у застосунку, що «працював»</h2>
+    <p class="lead">У промптах жодного разу не попрошено тестів чи критеріїв прийняття. Рецензія — тестами на синтетичних даних з колонками справжнього датасету.</p>
+    <pre class="log" style="min-height:0"><span class="bad">17 failed in 12.88s</span>     <span class="dim"># згенерований код</span>
+<span class="ok">17 passed in 6.80s</span>      <span class="dim"># копія уроку</span></pre>
+    <p class="tip">Жодна з десяти вад не падає з помилкою. Кожна дає <b>правдоподібну неправду</b>. Це головний ризик AI-коду.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни знахідку — як доведено і як правильно</span>
+    <table class="tbl"><thead><tr><th>#</th><th>Знахідка</th><th>Доказ → виправлення</th></tr></thead>
+    <tbody>${F.map((f, i) => `<tr class="click" data-i="${i}"><td>${i + 1}</td><td>${f[0]}</td><td class="note"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { const f = F[+tr.dataset.i]; tr.lastElementChild.innerHTML = `${f[1]}<br><b style="color:var(--ok)">✔ ${f[2]}</b>`; tr.classList.add('sel'); });
+});
+
+/* 26. Робочий процес */
+add('workflow', 'Робочий процес', (el, ctx) => {
+  const W = [
+    ['✍️', 'Точний запит', 'Що зробити, де специфікація, який критерій «готово», чого не можна робити, що назвати у звіті.', '«…Зроби так, щоб проходили всі тести і mypy --strict, не змінюючи тестів. Перелічи рішення, які ухвалив сам.»'],
+    ['📖', 'Прочитай відповідь', 'Звіт — не доказ, а карта: що змінено і які рішення агент ухвалив сам. Кожне рішення — пункт перевірки.', 'Агент B: «lang = "uk" для доменів без /ukr/», «категорія — з <category>» — а якщо <category> немає?'],
+    ['🧪', 'Запусти тести сам', 'Свої, а не агентові. Плюс тести рецензента на те, чого специфікація не питала.', '$ pytest -q  →  107 passed\n$ mypy --strict news_hub  →  Success'],
+    ['🔍', 'Переглянь діф', 'Діф тестів — окремо. Чи змінено наявні тести? Чи нові тести не закріплюють «тиху» помилку? Чи не розширено доступ?', 'Запуск A: 6 файлів наявних тестів змінено; pravda.com.ua дописано в POST /api/scrape'],
+    ['📚', 'Звір з документацією', 'Поведінку бібліотек перевіряй у документації або коротким експериментом, а не за впевненістю моделі.', 'Flask: DefaultJSONProvider.sort_keys = True за замовчуванням.\nzoneinfo: у Windows база поясів — з пакета tzdata.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Робочий процес</p>
+    <h2>П’ять кроків з кожним результатом AI</h2>
+    <p class="lead">Не важливо, підказка це в редакторі, чат чи агент. Порядок той самий.</p>
+    <div class="flow">${W.map(w => nodeHtml([w[0], w[1], ''])).join('')}</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${W.map(() => '<i></i>').join('')}</div>
+    <h3 id="nt"></h3>
+    <p id="nd"></p>
+    <pre class="log" id="lg" style="min-height:0"></pre>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>`;
+  const show = () => {
+    const w = W[i];
+    $('#wl', el).textContent = `Крок ${i + 1} / ${W.length}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $$('.flow .node', el).forEach((n, j) => { n.classList.toggle('on', j === i); n.classList.toggle('done', j < i); });
+    $('#nt', el).textContent = `${w[0]} ${w[1]}`; $('#nd', el).textContent = w[2]; $('#lg', el).textContent = w[3];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === W.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < W.length; i++) { show(); await sleep(1800); if (my !== ctx.run) return; } i = W.length - 1; };
+  show();
+});
+
+/* 27. Чекліст */
+add('checklist', 'Робочий процес', (el) => {
+  const C = [
+    ['Спершу специфікація', 'тести й фікстура до коду. Запусти: вони мають впасти.'],
+    ['Діф тестів окремо', 'чи змінено наявні тести? Чи не закріплює новий тест «тиху» помилку (<code>== []</code> на битих даних)?'],
+    ['Дані агента — під підозрою', 'фікстури, яких ти не давав, — вигадані. Чи позначено це?'],
+    ['«Рішення, які ухвалив сам»', 'кожне перевір: чи не розширено доступ (домени, ендпоінти), чи не додано залежність.'],
+    ['«Що буде, якщо…»', 'порожнє, відсутнє, битий формат, інший часовий пояс, інша ОС.'],
+    ['Мінімальні версії й інші платформи', '<code>requirements.txt</code> мусить казати правду.'],
+    ['Нічого не пропадає мовчки', 'кожна відмова видна: <code>rejected</code>, <code>422</code>, запис у журналі.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чекліст рецензії AI-коду</p>
+    <h2>Сім пунктів — доповнення до уроку 26</h2>
+    <p class="lead">Пройди чекліст для коду агента B. Відмічай пункт, коли знаєш, як його перевірити в <code>news_hub</code>.</p>
+    <div class="stats"><div class="stat"><span class="sl">Перевірено</span><span class="big" id="cnt">0 / ${C.length}</span></div></div>
+    <p class="tip green" id="done" style="display:none">Усі сім. Саме за цим списком рецензія знайшла три вади B, яких специфікація не бачила.</p>
+  </div>
+  <div class="widget">
+    <div class="flow">${C.map((c, i) => `<button type="button" class="chk" data-i="${i}"><span class="bx"></span><span><b>${i + 1}. ${c[0]}</b> — ${c[1]}</span></button>`).join('')}</div>
+  </div>`;
+  $$('.chk', el).forEach(b => b.onclick = () => {
+    b.classList.toggle('on'); $('.bx', b).textContent = b.classList.contains('on') ? '✓' : '';
+    const n = $$('.chk.on', el).length;
+    $('#cnt', el).textContent = `${n} / ${C.length}`; $('#done', el).style.display = n === C.length ? '' : 'none';
+  });
+});
+
+/* 28. Поглиблення: hook зсередини */
+add('hook', 'Поглиблення', (el) => {
+  const CODE = [
+    ['import json', '', 'a b c'],
+    ['import subprocess', '', 'a b c'],
+    ['import sys', '', 'a b c'],
+    ['', '', ''],
+    ['event = json.load(sys.stdin)', '', 'a b c'],
+    ['path = event.get("tool_input", {}).get("file_path", "")', '', 'a b c'],
+    ['if not path.endswith(".py"):', '', 'a b c'],
+    ['    sys.exit(0)', 'ok', 'a'],
+    ['', '', ''],
+    ['result = subprocess.run([sys.executable, "-m", "pytest", "-m", "unit",', '', 'b c'],
+    ['                         "-q", "-p", "no:cacheprovider", "-x"],', '', 'b c'],
+    ['                        capture_output=True, text=True)', '', 'b c'],
+    ['if result.returncode != 0:', '', 'b c'],
+    ['    print("pytest -m unit впав після зміни", path, file=sys.stderr)', 'bad', 'c'],
+    ['    print("\\n".join(result.stdout.splitlines()[-25:]), file=sys.stderr)', 'bad', 'c'],
+    ['    sys.exit(2)', 'bad', 'c'],
+  ];
+  const O = {
+    a: ['Правка README.md', '{"hook_event_name": "PostToolUse", "tool_name": "Edit",\n "tool_input": {"file_path": "README.md"}}', 'exit 0 — тести навіть не запускались'],
+    b: ['Правка rss.py, тести зелені', '{"hook_event_name": "PostToolUse", "tool_name": "Edit",\n "tool_input": {"file_path": "news_hub/rss.py"}}', 'exit 0 — агент іде далі, нічого не бачить'],
+    c: ['Правка rss.py, тест упав', '{"hook_event_name": "PostToolUse", "tool_name": "Edit",\n "tool_input": {"file_path": "news_hub/rss.py"}}', 'exit 2 — stderr іде агентові: «pytest -m unit впав після зміни news_hub/rss.py» + хвіст виводу'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · hook</p>
+    <h2>20 рядків Python, які агент не може «забути»</h2>
+    <p class="lead">Claude Code запускає <code>.claude/hooks/unit_tests.py</code> після кожного <code>Edit</code> чи <code>Write</code> і передає на stdin JSON події.</p>
+    <p>Для <code>PostToolUse</code> код 2 <b>не скасовує</b> правку — вона вже відбулась. Але stderr стає для агента помилкою, яку треба виправити, перш ніж іти далі.</p>
+    <pre class="log" id="ev" style="min-height:0"></pre>
+    <div class="caption" id="cap"></div>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button" style="font-size:14px">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">.claude/hooks/unit_tests.py (без docstring)</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'hc')}
+    <p class="note">У ноутбуці заняття (вправа 1) ти запускаєш цей hook сам — так, як це робить Claude Code.</p>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#hc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#ev', el).textContent = O[k][1]; $('#cap', el).innerHTML = `<b>${O[k][2]}</b>`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('c');
+});
+
+/* 29. Поглиблення: у команді й продакшні */
+add('production', 'Поглиблення', (el) => {
+  const P = [
+    ['🔁', 'Ті самі тести — у CI', 'Hook ловить помилку на машині агента. CI (урок 51) запускає ті самі тести на кожну зміну — хоч би хто її написав.'],
+    ['🧱', 'Мінімальні версії й інші ОС', '107 тестів пройшли на Python 3.10 з мінімальними версіями залежностей і на PostgreSQL 16 + Redis 7. <code>tzdata</code> знайшли саме так: «а на Windows?»'],
+    ['🔑', 'Секрети — лише зі змінних середовища', '<code>.env</code> агент не читає; у чат не вставляємо ключі й персональні дані.'],
+    ['🧲', 'Промпт-ін’єкції', 'Текст зі сторінки, файлу чи відповіді LLM може містити «інструкції» для агента. Звідси <code>deny: WebFetch</code>. OWASP веде окремий Top 10 для LLM-застосунків.'],
+    ['🎚️', 'Найменші повноваження', 'Агентові — рівно ті дозволи, що потрібні для задачі. <code>git push</code>, міграції вниз, встановлення пакетів — людина.'],
+    ['🎲', 'Недетермінованість', 'Той самий запит завтра дасть інший код і інші помилки. Перевіряємо кожен результат, а не «модель загалом».'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · команда й продакшн</p>
+    <h2>Коли код агента йде далі твого ноутбука</h2>
+    <p class="lead">У команді агент — ще один автор комітів. До нього ті самі вимоги, що й до людини, плюс кілька своїх.</p>
+    <p class="tip blue">Урок 44: LLM з’явиться <b>усередині</b> агрегатора. Відповідь моделі — теж «дані від AI»: її перевірятиме Pydantic, а виклик API мокатимемо за правилами уроку 42.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${P.map(p => `<div class="card"><h3>${p[0]} ${p[1]}</h3><span class="note">${p[2]}</span></div>`).join('')}</div>
+  </div>`;
+});
+
+/* 30. Що далі */
+add('next', 'Підсумок', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Що далі і де читати</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях — книга <a href="${TUT}" target="_blank" rel="noopener"><b>News Hub: FastAPI Zero to Hero</b></a>, крок 6.</p>
+    <p>Ноутбук заняття: 10 вправ без ключа AI — на справжньому результаті агента: hook, дозволи, запуск A, рецензія B, <code>depression_dashboard</code>.</p>
+    <p class="tip green">Спробуй сам: третє джерело RSS (наприклад, «Суспільне») за skill <code>/add-news-source</code> — з агентом або без. Критерії: <code>pytest</code> і <code>mypy --strict</code> чисті, жоден наявний тест не змінено, <code>POST /api/scrape</code> досі лише для rbc.ua, окремий тест рецензента.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Книга FastAPI · крок 6</span>
+    <div class="route">
+      <span class="ls">6.1</span><span>${book('tutorials/06_ai_dev_tools/ai_ready_project/', 'Проєкт для AI-агента')} — інструкції для агента, тести як рамка</span>
+      <span class="ls">6.2</span><span>${book('tutorials/06_ai_dev_tools/two_prompts/', 'Одне завдання — два запити')}</span>
+      <span class="ls">6.3</span><span>${book('tutorials/06_ai_dev_tools/review_with_tests/', 'Рецензія AI-коду тестами')}</span>
+      <span class="ls">✔</span><span>${book('tutorials/06_ai_dev_tools/checkpoint/', 'Контрольна точка кроку 6')}</span>
+    </div>
+    <span class="wlabel">Як працює: довідник книги</span>
+    <p>${book('09_integrations/ai_dev_tools/', 'AI-агент у проєкті')} · ${book('07_testing/quality/', 'Якість тестів')}</p>
+    <span class="wlabel">А як це в Django</span>
+    <p>Від фреймворку не залежить: ті самі правила — інструкції агенту, тести як рамка. Книга Django: <a href="${DJ}08_testing_and_quality/testing_foundations_full/" target="_blank" rel="noopener">Основи тестування</a>.</p>
+    <span class="wlabel">Далі в курсі</span>
+    <div class="route">
+      <span class="ls">44</span><span>LLM усередині агрегатора: підсумок, категорія, тональність новини</span>
+      <span class="ls">48</span><span>Telegram-бот</span>
+      <span class="ls">51</span><span>CI: тести запускаються самі на кожну зміну</span>
+    </div>
+  </div>`;
+});
+
+/* 31. Квіз */
+add('quiz', 'Підсумок', (el) => {
+  const Q = [
+    ['Чим CLAUDE.md відрізняється від permissions.deny?', ['Нічим, обидва — правила', 'CLAUDE.md — контекст, deny — межа, яку агент не обійде', 'deny — лише для git', 'CLAUDE.md сильніший'], 1, '<code>CLAUDE.md</code> агент зазвичай виконує, але може не виконати. <code>deny</code> — дію не буде виконано. <code>Read(./.env)</code>, <code>Bash(git push *)</code> — у <code>deny</code>.'],
+    ['Чому allow з .claude/settings.json не діяв у першому запуску, а hook діяв?', ['Помилка в JSON', 'allow з репозиторію діє лише в довіреній папці', 'Hook вимкнув allow', 'pytest не встановлено'], 1, 'Інакше будь-який клонований репозиторій сам собі дозволив би команди. <code>deny</code>, <code>ask</code> і hooks діють без довіри.'],
+    ['Запуск A — 101 зелений тест. Що це доводить?', ['Код правильний', 'Що код відповідає тестам, які написав той самий агент', 'Що стрічка справжня', 'Що покриття 100%'], 1, 'Тести написано на вигаданих агентом даних: вони перевіряють його припущення (лише <code>+0300</code>, <code>[]</code> на битих даних), а не вимоги.'],
+    ['pravda_time_run_a("… 17:05:00 GMT") повертає "17:05:00". Чому це вада?', ['Це правильно', 'Київ — UTC+3 у цю дату: має бути 20:05', 'Має бути 14:05', 'Має бути порожній рядок'], 1, '<code>strftime</code> друкує годинник у поясі дати. Потрібно <code>astimezone(ZoneInfo("Europe/Kyiv"))</code>.'],
+    ['Що дала специфікація запуску B і чого не дала?', ['Дала все', 'Перевірний критерій і незмінені тести, але не випадки, про які мовчала', 'Нічого — агент і так знав', 'Лише швидкість'], 1, 'Три вади B (категорія «2026», одна новина ламає стрічку, <code>tzdata</code>) — там, де специфікація мовчала. Їх знайшла рецензія.'],
+    ['Чому jsonify зіпсував «топ-ознаки» без жодної помилки?', ['Помилка pandas', 'Flask за замовчуванням сортує ключі JSON за алфавітом', 'Streamlit переставив', 'Модель перенавчилась'], 1, 'Словник, відсортований за важливістю, приходив у клієнт за абеткою, а UI брав перші 12.'],
+    ['Що можна дати агентові в контекст?', ['.env з паролем до бази', 'CSV зі справжніми анкетами', 'Фікстуру стрічки й traceback тесту', 'Токен адміністратора'], 2, 'Секрети й персональні дані — ніколи. Фікстура й вивід тестів — те, що агентові справді потрібно.'],
+    ['Що об’єднує всі десять вад depression_dashboard?', ['Усі падають з 500', 'Жодна не падає: результат правдоподібний, але неправильний', 'Усі в UI', 'Усі через pickle'], 1, 'Застосунок працює і показує правдоподібну неправду. Це головний ризик AI-коду.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 32. Підсумок */
+add('summary', 'Підсумок', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>AI-асистент <b>передбачає текст</b>: він звучить упевнено завжди, а чи працює код — знає лише запуск.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><code>CLAUDE.md</code> — контекст, <code>deny</code> — межа, hook — перевірка, яку не забути.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Спершу <b>специфікація</b>: тести від тебе, до коду, «не змінюй тестів».</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Зелена специфікація — не кінець: рецензія шукає те, <b>чого тести не питали</b>.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Головний ризик AI-коду — не падіння, а <b>правдоподібна неправда</b>.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['CLAUDE.md: команди перевірки й правила', 'settings.json: allow · ask · deny', 'hook: pytest -m unit після кожної правки', 'специфікація: 18 тестів, що падають', 'агент B: 104 passed, тести не змінено', 'рецензія: 3 failed → виправлення → 107 passed', 'dashboard: 17 тестів рецензії → 10 вад'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

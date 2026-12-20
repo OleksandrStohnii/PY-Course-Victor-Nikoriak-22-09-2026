@@ -22,7 +22,7 @@ def create_note(*, user, title, content='', notebook=None, priority=1, is_pinned
 
 
 def update_note(note, *, title=None, content=None, priority=None,
-                notebook=None, is_pinned=None, group=..., tag_ids=None):
+                notebook=..., is_pinned=None, group=..., tag_ids=None):
     changed_fields = []
     if title is not None:
         note.title = title
@@ -36,14 +36,14 @@ def update_note(note, *, title=None, content=None, priority=None,
     if is_pinned is not None:
         note.is_pinned = is_pinned
         changed_fields.append('is_pinned')
-    if notebook is not None:
+    if notebook is not ...:            # None — прибрати записник; ... (не передали) — не чіпати
         note.notebook = notebook
         changed_fields.append('notebook')
     if group is not ...:
         note.group = group
         changed_fields.append('group')
     if changed_fields:
-        # auto_now оновлюється лише тоді, коли поле є в update_fields (урок 35, «Знайди помилку»)
+        # auto_now оновлюється лише тоді, коли поле є в update_fields (урок 36, «Знайди помилку»)
         note.save(update_fields=changed_fields + ['updated_at'])
     if tag_ids is not None:
         valid_tags = Tag.objects.filter(id__in=tag_ids, user=note.user)

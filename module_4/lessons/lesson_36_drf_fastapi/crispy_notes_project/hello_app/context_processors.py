@@ -13,7 +13,7 @@ from .models import TodoList, ShoppingList
 
 
 def sidebar_context(request):
-    """Notebooks, tags, todo/shopping counts — injected into every template context."""
+    """Notebooks, tags, todoshopping counts — injected into every template context."""
     if not request.user.is_authenticated:
         return {
             'sidebar_notebooks': [],

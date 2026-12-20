@@ -6,18 +6,18 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| **36** | **парсер з типами; `NewsItem` на Pydantic** |
-| 37 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
-| 38 | SQLAlchemy: новини в базі |
-| 39 | middleware, кеш і rate limit на Redis |
-| 41 | тести API |
-| 43 | Gemini: підсумок, категорія, тональність |
-| 47 | Telegram-бот |
-| 48–50 | Docker, Compose, CI/CD |
+| **37** | **парсер з типами; `NewsItem` на Pydantic** |
+| 38 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
+| 39 | SQLAlchemy: новини в базі |
+| 40 | middleware, кеш і rate limit на Redis |
+| 42 | тести API |
+| 44 | Gemini: підсумок, категорія, тональність |
+| 48 | Telegram-бот |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_37_typing_pydantic/news_hub).
 
-**Що потрібно з попередніх уроків:** функції й словники (М1), класи й `@classmethod` (уроки 20–24), винятки (13), pytest (25), HTTP і парсинг відповіді (31), серіалізатори DRF (35) — Pydantic робить для FastAPI те саме.
+**Що потрібно з попередніх уроків:** функції й словники (М1), класи й `@classmethod` (уроки 20–24), винятки (14), pytest (26), HTTP і парсинг відповіді (32), серіалізатори DRF (36) — Pydantic робить для FastAPI те саме.
 
 **Після уроку ти зможеш:**
 
@@ -27,10 +27,46 @@
 - відділити «сирі» дані з інтернету від перевірених і не губити відхилені мовчки;
 - отримати з моделі JSON і JSON Schema.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/note_lesson_37_pydantic_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/note_lesson_37_pydantic.ipynb){ .solutions-link } — типи й моделі на справжніх новинах з перевірками.
+**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/note_lesson_37_pydantic_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/note_lesson_37_pydantic.ipynb){ .solutions-link } — анотації й mypy, `NewsItem` і власні Pydantic-моделі на справжніх новинах; 3 задачі з перевірками.
 
 !!! note "Звідки дані"
     Сайт `www.rbc.ua` зараз недоступний із середовища, де збирався курс, тому агрегатор працює на **знімку** — 168 новинах, які `parse_rbc_news` зібрала раніше (`data/rbc_news_snapshot.json`). Код парсера той самий; як запустити його на свіжій сторінці — у [`README.md`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/news_hub/README.md) проєкту.
+
+!!! tip "Презентація уроку"
+    Файл **`Як Pydantic перевіряє дані.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_37_typing_pydantic). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 36 екранів: на початку 7 екранів мосту з уроку 36 («пригадай» → «передбач» → один POST у DRF і FastAPI поруч → спільне і відмінне → `Notebook` на Pydantic), далі анотації типів, модель `NewsItem`, шлях сирих даних через валідацію крок за кроком (реальна новина, `auto.rbc.ua`, зламані дані), межа `RawNews` → `NewsItem` і пісочниця «встав JSON — побач помилки Pydantic».
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 1 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Анотації типів і TypedDict | [1 · Анотації і TypedDict](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/type_hints_typeddict/) | [Анотації типів](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/type_hints/) | що дають анотації, `TypedDict`, mypy |
+| Pydantic: модель `NewsItem` | [1 · Модель NewsItem](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/newsitem_model/) | [Моделі Pydantic 2](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/pydantic_models/)<br>[Валідатори і computed_field](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/validators/)<br>[URL, email і дати](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/special_types/)<br>[lax і strict](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/strict_mode/) | модель, перетворення типів, валідатори, `HttpUrl`, режими lax/strict |
+| Межа довіри, `ValidationError` | [1 · Межа довіри](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/trust_boundary/) | [Межа довіри](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/trust_boundary/)<br>[ValidationError](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/validation_error/) | де сирі дані стають перевіреними, як читати помилку валідації |
+| Налаштування з `.env` | — | [pydantic-settings і .env](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/settings/)<br>[ConfigDict](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/config_dict/) | конфіг через змінні середовища, `ConfigDict` |
+
+**Оглядова презентація FastAPI-гілки:** [`module_4/FastAPI — від Pydantic до Redis.html`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/FastAPI%20%E2%80%94%20%D0%B2%D1%96%D0%B4%20Pydantic%20%D0%B4%D0%BE%20Redis.html) (завантаж і відкрий у браузері): як `news_hub` росте в уроках 37 → 40, один запит на кожному етапі, межі довіри і карта «урок → крок книги → розділ довідника».
+
+**Порядок читання після уроку:**
+
+1. [Крок 1. Типи і Pydantic](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/checkpoint/)
+2. [Частина II. Типи і Pydantic](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/)
+3. [Шпаргалка Pydantic](https://nikoriakviktor.github.io/news_hub/reference/pydantic_cheatsheet/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Модель даних з перевіркою (Pydantic) | для HTML — `Form`/`ModelForm`, для API — DRF `Serializer`: `is_valid()` → `validated_data` | [Django Forms](https://nikoriakviktor.github.io/notes_chat_app/04_forms_and_validation/django_forms_full/)<br>[Serializers](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/) |
+| Валідатори полів | `clean_<поле>()` у формі, `validate_<поле>()` у серіалізаторі | [Django Forms](https://nikoriakviktor.github.io/notes_chat_app/04_forms_and_validation/django_forms_full/) |
+| Межа довіри | `request.POST` — сирі рядки, `cleaned_data` — перевірене (той самий принцип) | [Еволюція форм](https://nikoriakviktor.github.io/notes_chat_app/tutorials/04_templates_and_forms/forms_evolution/) |
+| Налаштування з `.env` | `settings.py`; змінні середовища — через `os.environ` або `django-environ` | [Settings Reference](https://nikoriakviktor.github.io/notes_chat_app/reference/settings_reference/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#serializers) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -43,6 +79,58 @@
     1. `KeyError: 'titel'` — лише коли рядок виконається, тобто в найгірший момент: у роботі, на справжніх даних.
     2. Отримує клас (`cls`), а не об'єкт — типовий спосіб написати «альтернативний конструктор», як `NewsItem.from_raw(...)` сьогодні.
     3. Типи й обмеження полів; `is_valid()` → `False`, помилки за полями, API — `400`. Pydantic робить те саме, FastAPI поверне `422`.
+
+## Міст з уроку 36: серіалізатор → Pydantic { #bridge }
+
+Новинний парсер — це одразу і новий інструмент, і нові дані. Тому спершу міняємо **лише інструмент**: беремо знайомі нотатки з уроку 36 і перевіряємо їх двома способами. Коротко: **Pydantic — це серіалізатор без Django**.
+
+Файл [`bridge_serializer_vs_pydantic.py`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_37_typing_pydantic/bridge_serializer_vs_pydantic.py) у папці уроку: `NoteInputSerializer` з уроку 36 і `NoteIn(BaseModel)` з `fastapi_notes.py` на тих самих даних. Потрібні пакети з уроку 36 (`django`, `djangorestframework`) і `pydantic`. Спершу **передбач** результат, потім запусти:
+
+```bash
+python bridge_serializer_vs_pydantic.py
+```
+
+| Вхід | DRF `NoteInputSerializer` | Pydantic `NoteIn` |
+|---|---|---|
+| `{"title": "Купити молоко", "priority": "2", "is_pinned": "true"}` | `validated_data = {'title': 'Купити молоко', 'content': '', 'priority': 2, 'is_pinned': True}` | `NoteIn(title='Купити молоко', content='', priority=2, is_pinned=True)` |
+| `{"title": "", "priority": 9}` | `title: Це поле не може бути порожнім.`<br>`priority: "9" не є коректним вибором.` → **400** | `title: String should have at least 1 character`<br>`priority: Input should be less than or equal to 4` → **422** у FastAPI |
+| `{"title": "Чужа нотатка", "user": 1}` | поле `user` мовчки відкинуто | поле `user` мовчки відкинуто (`ConfigDict(extra="forbid")` — щоб була помилка) |
+
+**Один POST — два шляхи даних.** Фази ті самі, різні виконавці:
+
+| Фаза | DRF (урок 36) | FastAPI + Pydantic |
+|---|---|---|
+| Маршрут | `router` → `NoteViewSet.create()` | `@app.post("/api/notes/")` |
+| Хто запускає перевірку | **твоя view**: `NoteInputSerializer(data=request.data).is_valid(raise_exception=True)` | **FastAPI до виклику функції**: бачить анотацію `body: NoteIn` |
+| Чисті дані | `validated_data` — словник | `body` — об'єкт з типами (`body.priority`) |
+| Збереження | `services.create_note(...)` → ORM | у `fastapi_notes.py` — словник у пам'яті (база — урок 39) |
+| Відповідь | `NoteOutputSerializer(note).data` → 201 | `response_model=NoteOut` → 201 |
+| Погані дані | view працювала, виняток → **400** | `create_note` **не викликалась** → **422** |
+
+**Де аналогія ламається:** Pydantic живе поза Django і перевіряє *будь-який* словник — не лише тіло HTTP-запиту. Саме тому далі в уроці ним перевірятимемо новини з парсера, де HTTP немає зовсім. І в Pydantic немає `save()`: модель лише перевіряє, збереження — окремий шар.
+
+**Перенеси сам.** Опиши `NotebookIn(BaseModel)` для моделі `Notebook` з уроку 36: `title` до 100 символів, `description` необов'язковий, `color` — `#RRGGBB` за замовчуванням `#4A90E2`, `is_default: bool`. Потім `TagIn` (`name` до 50, `color` за замовчуванням `#808080`) і перевір на `{"name": ""}`.
+
+??? success "Розв'язок"
+
+    ```python
+    from pydantic import BaseModel, Field
+
+    class NotebookIn(BaseModel):
+        title: str = Field(min_length=1, max_length=100)
+        description: str = ""
+        color: str = Field("#4A90E2", pattern=r"^#[0-9A-Fa-f]{6}$")
+        is_default: bool = False
+
+    class TagIn(BaseModel):
+        name: str = Field(min_length=1, max_length=50)
+        color: str = Field("#808080", pattern=r"^#[0-9A-Fa-f]{6}$")
+
+    TagIn.model_validate({"name": ""})
+    # ValidationError: name — String should have at least 1 character
+    ```
+
+Інструмент знайомий — тепер міняємо **дані**: нотатки з нашої форми → новини з чужого сайту.
 
 ## Старт: з якого коду починаємо
 
@@ -189,7 +277,7 @@ print(type(item), item["title"], item["url"])
 Дані з інтернету не прочитали нашого коду — їх треба **перевіряти під час роботи**. Це робить Pydantic.
 
 !!! tip "Поглиблено"
-    [typing — Support for type hints](https://docs.python.org/3/library/typing.html), [mypy: Type hints cheat sheet](https://mypy.readthedocs.io/en/stable/cheat_sheet_py3.html), [TypedDict](https://docs.python.org/3/library/typing.html#typing.TypedDict), [PEP 604 (`X | None`)](https://peps.python.org/pep-0604/).
+    [typing — Support for type hints](https://docs.python.org/3/library/typing.html), [mypy: Type hints cheat sheet](https://mypy.readthedocs.io/en/stable/cheat_sheet_py3.html), [TypedDict](https://docs.python.org/3/library/typing.html#typing.TypedDict), [PEP 604 (`X | None`)](https://peps.python.org/pep-0604/). FastAPI-книга: [анотації і TypedDict](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/type_hints_typeddict/), [анотації типів](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/type_hints/).
 
 ## Рефакторинг 2. Pydantic: модель `NewsItem` { #refactor-2 }
 
@@ -399,7 +487,7 @@ def load_snapshot(path: Path = SNAPSHOT) -> list[RawNews]:
 ```
 
 !!! tip "Поглиблено"
-    Pydantic: [Models](https://docs.pydantic.dev/latest/concepts/models/), [Fields](https://docs.pydantic.dev/latest/concepts/fields/), [Validators](https://docs.pydantic.dev/latest/concepts/validators/), [Type Adapter](https://docs.pydantic.dev/latest/concepts/type_adapter/), [JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/). Pydantic-схеми в Django — глава книги [Django Ninja](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_ninja_templates_full/).
+    Pydantic: [Models](https://docs.pydantic.dev/latest/concepts/models/), [Fields](https://docs.pydantic.dev/latest/concepts/fields/), [Validators](https://docs.pydantic.dev/latest/concepts/validators/), [Type Adapter](https://docs.pydantic.dev/latest/concepts/type_adapter/), [JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/). Pydantic-схеми в Django — глава книги [Django Ninja](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_ninja_templates_full/). FastAPI-книга: [модель NewsItem](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/newsitem_model/), [моделі Pydantic 2](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/pydantic_models/), [валідатори і computed_field](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/validators/), [ValidationError](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/validation_error/).
 
 ## Архітектура: межа довіри { #architecture }
 
@@ -436,7 +524,9 @@ flowchart TD
 
 - **Межа довіри.** Усе, що прийшло ззовні (HTML, файл, тіло запиту), — «сире» (`RawNews`, лише рядки). Перевірка відбувається **один раз** — у `NewsItem`. Далі код працює з гарантіями: `url` — справжній URL з rbc.ua, `lang` — `"uk"` або `"ru"`, `published_time` — `time` або `None`.
 - **Два інструменти — два моменти.** `mypy` ловить помилки в *коді* до запуску; Pydantic — помилки в *даних* під час роботи. Одне не замінює інше.
-- **Модель — контракт.** API (37), база (38), Gemini (43) і бот (47) отримуватимуть `NewsItem`, а не словник: змінимо модель — mypy і тести покажуть усі місця, які це зачепило.
+- **Модель — контракт.** API (38), база (39), Gemini (44) і бот (48) отримуватимуть `NewsItem`, а не словник: змінимо модель — mypy і тести покажуть усі місця, які це зачепило.
+
+Поглиблено: [межа довіри у FastAPI-книзі](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/trust_boundary/), [межа довіри: теорія](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/trust_boundary/).
 
 ### Тести і mypy
 
@@ -567,6 +657,7 @@ URL — справжній, зі знімка. Чому категорія «Aut
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_37_typing_pydantic/news_hub); `parse_rbc_news` і знімок — зі стартового ноутбука про web scraping, словник категорій — з прототипу `news_dashboard`.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 1 Zero to Hero: [огляд](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/), [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/01_typing_pydantic/checkpoint/); частина II «Типи і Pydantic»: [огляд](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/), [режими lax і strict](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/strict_mode/), [URL, email і дати](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/special_types/), [ConfigDict](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/config_dict/), [pydantic-settings і .env](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/settings/)
 - Python: [typing](https://docs.python.org/3/library/typing.html), [Type hints cheat sheet (mypy)](https://mypy.readthedocs.io/en/stable/cheat_sheet_py3.html), [urllib.parse.urlsplit](https://docs.python.org/3/library/urllib.parse.html#urllib.parse.urlsplit)
 - Pydantic: [Models](https://docs.pydantic.dev/latest/concepts/models/), [Fields](https://docs.pydantic.dev/latest/concepts/fields/), [Validators](https://docs.pydantic.dev/latest/concepts/validators/), [Computed fields](https://docs.pydantic.dev/latest/concepts/fields/#the-computed_field-decorator), [Type Adapter](https://docs.pydantic.dev/latest/concepts/type_adapter/), [JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/)
 - FastAPI: [Python Types Intro](https://fastapi.tiangolo.com/python-types/) — навіщо FastAPI анотації

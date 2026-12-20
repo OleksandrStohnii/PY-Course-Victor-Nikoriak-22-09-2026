@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює чат на WebSocket</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.c-w { border-left-color: var(--warn); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+.fn.sel { border-color: var(--hot); background: var(--hot-soft); }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працює чат на WebSocket» --- */
+.two { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 28px; align-items: start; }
+.chat2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pane { background: #fff; border: 2px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.pane .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 700; }
+.pane .bar .sd { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+.pane .bar .sd.bad { background: var(--bad); }
+.pane .bar .stt { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: auto; text-align: right; }
+.pane .msgs { height: 210px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--paper); }
+.bub { max-width: 85%; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5px 10px; font-size: 15px; align-self: flex-start; overflow-wrap: anywhere; }
+.bub.mine { align-self: flex-end; background: var(--signal-soft); border-color: var(--signal-soft); }
+.bub .ba { font-size: 12px; font-weight: 800; color: var(--hot-ink); }
+.bub .bt { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.bub.pop { animation: pop .3s ease-out; }
+.pane .send { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+.pane .send input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); }
+.pane .send .btn { padding: 6px 12px; font-size: 14px; }
+.lanes { display: flex; flex-direction: column; gap: 8px; }
+.lane { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; font-size: 14px; font-weight: 700; }
+.ltrack { position: relative; height: 28px; background: #ECE8DC; border-radius: 6px; }
+.tick { position: absolute; top: 4px; width: 6px; height: 20px; margin-left: -3px; border-radius: 2px; background: #9AA0AE; }
+.tick.hit { background: var(--ok); }
+.tick.msg { background: var(--hot); width: 12px; margin-left: -6px; border-radius: 50%; top: 8px; height: 12px; }
+.tick.ws { background: var(--signal); }
+.procs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.proc { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.proc.got { border-color: var(--ok); background: var(--ok-soft); }
+.proc.miss { border-color: var(--bad); background: var(--bad-soft); }
+.zones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.zone { border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.zone.out { background: var(--bad-soft); border: 2px dashed var(--bad); }
+.zone.in { background: var(--ok-soft); border: 2px solid var(--ok); }
+.cells { display: flex; flex-wrap: wrap; gap: 4px; }
+.cells i { width: 26px; height: 26px; border-radius: 6px; background: #E3DDCC; display: inline-block; }
+.cells i.busy { background: var(--hot); }
+.cells i.q { background: var(--bad); opacity: .6; }
+@media (max-width: 900px) { .two, .chat2, .procs, .zones { grid-template-columns: 1fr; } }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працює чат на WebSocket</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+/* Група «Сім'я» (pk=7) з проєкту нотаток: olena і ann — учасниці, bob — ні */
+const T0 = '2026-12-05T18:04';
+const nodeRow = n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`;
+const playNodes = async (el, ctx, C, ms) => {
+  const my = ++ctx.run, nodes = $$('.flow .node', el);
+  nodes.forEach(n => n.classList.remove('on', 'done'));
+  for (let i = 0; i < nodes.length; i++) {
+    if (i) nodes[i - 1].classList.replace('on', 'done');
+    nodes[i].classList.add('on'); if (C) $('#cap', el).innerHTML = C[i];
+    await sleep(ms); if (my !== ctx.run) return;
+  }
+  nodes[nodes.length - 1].classList.replace('on', 'done');
+};
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Навіщо WebSocket', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 46 · WebSockets + практика: чат</p>
+    <h1>Як працює чат на WebSocket</h1>
+    <p class="lead">Група «Сім'я» в нотатках уже бачить спільні нотатки й списки покупок. Сьогодні вона отримує <span class="key">чат</span>: Анна пише «Привіт» — і Олена бачить його <b>одразу</b>, без оновлення сторінки.</p>
+    <p>HTTP так не вміє: розмову завжди починає браузер. Нам потрібен канал, у який може писати і сервер — <b>WebSocket</b>, а в Django його обслуговує <b>Channels</b>.</p>
+    <p class="tip">Головне речення уроку: <span class="key">consumer — ще один транспорт</span> над тими самими selectors і services. Правила доступу не переписуємо — лише викликаємо.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і повідомлення пройде весь шлях</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім кроків між клавіатурою Анни й екраном Олени. Натисни кнопку.</div>
+    <div class="controls"><button class="btn" id="go" type="button">Анна пише «Привіт»</button></div>
+  </div>`;
+  const N = [
+    ['🌐', 'Браузер Анни', 'socket.send(\'{"content": "Привіт"}\')'],
+    ['🚪', 'daphne · asgi.py', 'кадр приходить у вже відкрите з\'єднання'],
+    ['⚙️', 'GroupChatConsumer.receive()', 'consumer Анни: розібрати JSON'],
+    ['🧩', 'services.post_chat_message', 'учасниця? текст ок? → INSERT'],
+    ['📮', 'channel layer', 'group_send("chat_group_7", …)'],
+    ['⚙️⚙️', 'chat_message() у кожному consumer', 'і в Олени, і в Анни'],
+    ['🖥️', 'Браузери Олени й Анни', '«Привіт» — у обох одразу'],
+  ];
+  const C = [
+    'Анна натиснула «Надіслати». JS не робить HTTP-запит — він пише <b>кадр</b> у WebSocket, який відкрився, коли Анна зайшла на сторінку чату.',
+    'З\'єднання вже відкрите й перевірене (звідки, хто, куди). Кадр одразу йде в <b>consumer</b> цього з\'єднання.',
+    '<b>Consumer</b> — «view для WebSocket». У кожної вкладки — свій об\'єкт. Він розбирає JSON і бере <code>content</code>.',
+    'Правила живуть у <b>service</b>: Анна ще учасниця групи 7? текст не порожній і не довший за 2000? Тоді <code>INSERT</code> у <code>ChatMessage</code>.',
+    '<b>Channel layer</b> — поштова служба між consumers. <code>group_send</code> доставляє подію всім, хто підписаний на <code>chat_group_7</code>.',
+    'Кожен підписаний consumer отримує подію в метод <code>chat_message()</code> — ім\'я методу береться з <code>"type"</code> події.',
+    'Кожен consumer надсилає кадр <b>своєму</b> браузеру. Олена бачить «Привіт» за мілісекунди. Анна — своє повідомлення, вже з <code>id</code> і часом з бази.',
+  ];
+  $('#fl', el).innerHTML = N.map(nodeRow).join('');
+  $('#go', el).onclick = () => playNodes(el, ctx, C, 1500);
+});
+
+/* 2. Проблема */
+add('problem', 'Навіщо WebSocket', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>HTTP: говорить лише той, хто питає</h2>
+    <p class="lead">Ти вже знаєш HTTP (уроки 32–33): браузер надсилає запит, сервер відповідає, розмову закрито. Сервер <b>ніколи не починає першим</b>.</p>
+    <p>Для сторінки нотаток це нормально. Для чату — ні: Анна написала, сервер про це знає, а сказати Олені не може — Олена нічого не питала.</p>
+    <details class="reveal"><summary>🔮 Як би ти це розв'язав? Подумай, потім натисни</summary>Найпростіша ідея — хай браузер Олени <b>питає сам</b>, щосекунди: «є щось нове?». Це <b>polling</b>. Наступний екран — що з ним не так.</details>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Спробуй обидва напрямки</span>
+    <div class="wire" id="wire">
+      <div class="box"><span class="ic">🌐</span>Олена<br><span class="note">браузер</span></div>
+      <div class="lane-line"></div>
+      <div class="box"><span class="ic">🐍</span>Django<br><span class="note">сервер</span></div>
+      <span class="packet" id="p1">GET /groups/7/</span>
+      <span class="packet back" id="p2">200 OK · HTML</span>
+    </div>
+    <div class="caption" id="cap">Натисни кнопку.</div>
+    <div class="controls"><button class="btn" id="ask" type="button">Олена питає сервер</button><button class="btn ghost" id="push" type="button">Сервер хоче сказати Олені «Привіт»</button></div>
+  </div>`;
+  const reset = () => { [$('#p1', el), $('#p2', el)].forEach(p => { p.style.transition = 'none'; p.style.opacity = 0; }); };
+  $('#ask', el).onclick = async () => {
+    const my = ++ctx.run, w = $('#wire', el), p1 = $('#p1', el), p2 = $('#p2', el), right = w.clientWidth - 260;
+    reset(); p2.classList.remove('err'); p1.style.left = '130px'; p2.style.left = right + 'px'; p2.textContent = '200 OK · HTML';
+    $('#cap', el).innerHTML = 'Браузер Олени відкриває з\'єднання і надсилає запит…';
+    await sleep(30); p1.style.transition = ''; p1.style.opacity = 1; p1.style.left = right + 'px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p1.style.opacity = 0; p2.style.transition = ''; p2.style.opacity = 1; p2.style.left = '130px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p2.style.opacity = 0;
+    $('#cap', el).innerHTML = '<span class="pill ok">200</span> Запит → відповідь → <b>кінець</b>. Сервер відповів на питання — і забув про Олену.';
+  };
+  $('#push', el).onclick = async () => {
+    const my = ++ctx.run, w = $('#wire', el), p2 = $('#p2', el), right = w.clientWidth - 260;
+    reset(); p2.classList.add('err'); p2.textContent = '«Привіт» від Анни'; p2.style.left = right + 'px';
+    await sleep(30); p2.style.transition = ''; p2.style.opacity = 1; p2.style.left = (right - 160) + 'px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p2.style.opacity = 0;
+    $('#cap', el).innerHTML = '<span class="pill bad">не можна</span> У HTTP немає відкритого запиту, на який сервер міг би відповісти. Повідомлення лежить у базі, а Олена про нього <b>не знає</b>, доки не спитає.';
+  };
+});
+
+/* 3. Наївне рішення: polling */
+add('polling', 'Навіщо WebSocket', (el, ctx) => {
+  const MSG = [3.2, 9.7, 15.1];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наївне рішення · polling</p>
+    <h2>Питати щосекунди: «є нове?»</h2>
+    <p class="lead">Браузер Олени кожні <b>N</b> секунд робить <code>GET /messages?after=41</code>. Майже завжди відповідь — <code>[]</code>.</p>
+    <p>Дві вади, які не лікуються налаштуванням: <b>порожні запити</b> (кожен — сесія, middleware, SQL) і <b>затримка</b> — у середньому половина інтервалу. Зменшиш інтервал — затримка менша, а запитів більше.</p>
+    <p class="note"><b>Long polling</b> — покращення: сервер тримає запит відкритим, доки не з'явиться нове. Затримка менша, але це все одно «запит на кожну новину» і зайнятий процес на кожного, хто чекає.</p>
+    <p class="tip blue">WebSocket: <b>одне</b> з'єднання на вкладку, сервер пише в нього, щойно є що сказати. Порожніх запитів — нуль.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">20 секунд чату: Анна пише 3 повідомлення</span>
+    <div class="range"><span>Інтервал polling</span><input type="range" id="iv" min="1" max="10" value="2"><b id="ivv">2 с</b></div>
+    <div class="lanes">
+      <div class="lane"><span>✍️ Анна пише</span><div class="ltrack" id="la"></div></div>
+      <div class="lane"><span>🔁 polling</span><div class="ltrack" id="lp"></div></div>
+      <div class="lane"><span>⚡ WebSocket</span><div class="ltrack" id="lw"></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="sl">HTTP-запитів</span><span class="big" id="sr">0</span></div>
+      <div class="stat"><span class="sl">з них порожніх</span><span class="big" id="se">0</span></div>
+      <div class="stat"><span class="sl">сер. затримка polling</span><span class="big" id="sd">—</span></div>
+    </div>
+    <div class="range"><span>Учасників онлайн</span><input type="range" id="us" min="1" max="4" value="2"><b id="usv">100</b></div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти 20 секунд</button></div>
+  </div>`;
+  const USERS = [10, 100, 1000, 10000];
+  const calc = () => {
+    const iv = +$('#iv', el).value, u = USERS[+$('#us', el).value - 1];
+    $('#ivv', el).textContent = iv + ' с'; $('#usv', el).textContent = u.toLocaleString('uk-UA');
+    $('#cap', el).innerHTML = `${u.toLocaleString('uk-UA')} учасників × запит кожні ${iv} с = <b>${Math.round(u * 60 / iv).toLocaleString('uk-UA')} HTTP-запитів за хвилину</b>, навіть коли в чаті тиша. WebSocket: ${u.toLocaleString('uk-UA')} відкритих з'єднань і <b>0</b> запитів, поки ніхто не пише.`;
+  };
+  const tick = (track, t, cls) => track.insertAdjacentHTML('beforeend', `<i class="tick ${cls} pop" style="left:${t / 20 * 100}%"></i>`);
+  const run = async () => {
+    const my = ++ctx.run, iv = +$('#iv', el).value, la = $('#la', el), lp = $('#lp', el), lw = $('#lw', el);
+    [la, lp, lw].forEach(x => x.innerHTML = ''); ['#sr', '#se'].forEach(s => $(s, el).textContent = 0); $('#sd', el).textContent = '—';
+    let req = 0, empty = 0, delays = [], pending = [];
+    for (let t = 0.25; t <= 20; t += 0.25) {
+      MSG.forEach(m => { if (m > t - 0.25 && m <= t) { tick(la, m, 'msg'); tick(lw, m, 'ws'); pending.push(m); } });
+      if (Math.abs(t / iv - Math.round(t / iv)) < 1e-9) {
+        req++;
+        if (pending.length) { pending.forEach(m => delays.push(t - m)); pending = []; tick(lp, t, 'hit'); } else { empty++; tick(lp, t, ''); }
+        $('#sr', el).textContent = req; $('#se', el).textContent = empty;
+        if (delays.length) $('#sd', el).textContent = (delays.reduce((a, b) => a + b, 0) / delays.length).toFixed(1) + ' с';
+      }
+      await sleep(70); if (my !== ctx.run) return;
+    }
+  };
+  $('#iv', el).oninput = calc; $('#us', el).oninput = calc; $('#go', el).onclick = run;
+  calc();
+});
+
+/* 4. Історія */
+add('history', 'Навіщо WebSocket', (el, ctx) => {
+  const T = [
+    ['2000-ні', 'Polling і long polling', 'Gmail, ранні вебчати й біржові сторінки імітують «живий» веб частими запитами або запитами, які сервер тримає відкритими (підхід звали <b>Comet</b>).'],
+    ['Біль', 'Кожна новина — новий HTTP-запит', 'Заголовки й cookie на кожен запит, зайняті процеси сервера, затримки. Чим більше користувачів — тим дорожче.'],
+    ['2011', 'RFC 6455 — The WebSocket Protocol', 'Стандарт: з\'єднання відкривається звичайним HTTP-запитом з <code>Upgrade: websocket</code>, далі — двосторонні кадри по тому ж TCP. Адреси <code>ws://</code> і <code>wss://</code>.'],
+    ['2016', 'Django Channels', 'Проєкт Ендрю Ґодвіна стає офіційним проєктом Django: consumers, routing, channel layer. З нього виросла специфікація <b>ASGI</b>.'],
+    ['2019', 'Django 3.0: asgi.py', 'Django офіційно підтримує ASGI: у кожному новому проєкті з\'являється <code>asgi.py</code> поряд з <code>wsgi.py</code>.'],
+    ['Сьогодні', 'Усі сучасні браузери', '<code>new WebSocket(url)</code> — вбудований API браузера, без бібліотек. Чати, сповіщення, ігри, живі дашборди, біржові котирування.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки взялося</p>
+    <h2>Від «питати щосекунди» до WebSocket</h2>
+    <p class="lead">Проблема «сервер має щось сказати першим» — така ж стара, як динамічні сайти. WebSocket — стандартна відповідь на неї.</p>
+    <p>Хто користується: месенджери (Slack і Discord тримають клієнтів на WebSocket), біржі й трейдингові сторінки, онлайн-ігри, спільне редагування, «живі» дашборди.</p>
+    <p class="tip blue">У Django WebSocket не «вбудований у views». Його обслуговує окремий шар — <b>Channels</b> — поверх <b>ASGI</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Коротка історія</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playNodes(el, ctx, null, 1500);
+});
+
+/* 5. Порівняння і слабкі місця */
+add('compare', 'Навіщо WebSocket', (el) => {
+  const R = [
+    ['Polling', 'браузер, щосекунди', 'до інтервалу', 'лише браузер → сервер', 'Простий, працює всюди. Норм для «раз на хвилину оновити статус».'],
+    ['Long polling', 'браузер, сервер тримає запит', 'мала', 'лише браузер → сервер', 'Менше порожніх відповідей, але кожна новина — новий запит, і зайняте з\'єднання на кожного.'],
+    ['SSE', 'один запит, потік подій', 'мала', 'сервер → браузер', '<code>EventSource</code>, <code>text/event-stream</code>. Ідеально для односторонніх сповіщень і стрімінгу відповіді LLM. Писати назад — звичайним POST.'],
+    ['WebSocket', 'одне рукостискання', 'мала', 'в обидва боки', 'Чат, ігри, спільне редагування — коли обидві сторони пишуть часто. Ціна: з\'єднання живе годинами, сервер тримає стан.'],
+  ];
+  const W = [
+    ['🔌 Сервер тримає стан', 'Тисячі відкритих з\'єднань — потрібен цикл подій (ASGI), а не потік на кожне.'],
+    ['🔁 Обриви', 'Мережа впала — з\'єднання закрилось. Перепідключення пишеш сам (backoff у <code>group_chat.js</code>).'],
+    ['🧭 Проксі', 'Nginx і балансувальники треба налаштувати на <code>Upgrade</code> і довгі з\'єднання.'],
+    ['🔐 Права', 'Рукостискання — один раз, а з\'єднання — годинами. Права треба перевіряти й потім.'],
+    ['📈 Кілька процесів', 'Олена і Анна можуть потрапити в різні процеси — потрібен спільний channel layer (Redis).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Вибір інструмента</p>
+    <h2>Polling, long polling, SSE чи WebSocket?</h2>
+    <p class="lead">WebSocket — не «найкращий завжди». Натисни рядок — коли саме він доречний.</p>
+    <div class="caption" id="cap">…</div>
+    <p class="tip blue">Правило: сервер лише <b>сповіщає</b> → SSE. Обидві сторони пишуть <b>часто</b> → WebSocket. Чат групи — другий випадок.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th></th><th>Хто починає</th><th>Затримка</th><th>Напрям</th></tr></thead>
+    <tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
+    <span class="wlabel">Чесно про мінуси WebSocket</span>
+    <div class="cards">${W.map(w => `<div class="card"><h3>${w[0]}</h3><span class="note">${w[1]}</span></div>`).join('')}</div>
+  </div>`;
+  const pick = i => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', +x.dataset.i === i)); $('#cap', el).innerHTML = `<b>${R[i][0]}</b>: ${R[i][4]}`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => pick(+tr.dataset.i));
+  pick(3);
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el) => {
+  const F = [
+    ['💬', 'hello_app/consumers.py', 'нове', '<code>GroupChatConsumer</code>: <code>connect</code> / <code>receive</code> / <code>disconnect</code> + обробники подій <code>chat_message</code>, <code>member_removed</code>, <code>group_deleted</code>. ORM у ньому немає.'],
+    ['🚦', 'hello_project/asgi.py', 'змінено', '<code>ProtocolTypeRouter</code>: <code>"http"</code> → Django, <code>"websocket"</code> → Origin → сесія → <code>URLRouter</code>.'],
+    ['🗺️', 'hello_project/routing.py', 'нове', '«urls.py для WebSocket»: <code>ws/groups/&lt;group_pk&gt;/chat/</code> → <code>GroupChatConsumer.as_asgi()</code>.'],
+    ['🗄️', 'models.py · ChatMessage', 'нове', 'Група, автор, текст, час; міграція <code>0004_chatmessage</code>. Історія — останні 50 повідомлень при підключенні.'],
+    ['🔎', 'selectors.py', 'доповнено', '<code>is_group_member(user, group_pk)</code>, <code>recent_chat_messages(group_pk)</code> — те саме правило членства, що й для сторінок групи.'],
+    ['🧩', 'services.py', 'доповнено', '<code>post_chat_message</code>, <code>chat_group_name</code>, <code>notify_chat</code>; <code>remove_user_from_group</code> і <code>delete_group</code> тепер закривають відкриті чати.'],
+    ['🖥️', 'group_chat.html + group_chat.js', 'нове', 'Сторінка <code>/groups/7/chat/</code> і клієнт на чистому JS: статус, перепідключення з backoff, <code>escapeHtml</code>.'],
+    ['⚙️', 'settings.py', 'змінено', '<code>daphne</code> першим в <code>INSTALLED_APPS</code>, <code>"channels"</code>, <code>ASGI_APPLICATION</code>, <code>CHANNEL_LAYERS</code>.'],
+    ['🧪', 'tests_consumers.py + tests_chat.py', 'нове', '9 тестів з книги без змін + 18 нових; разом з тестами попередніх уроків — 76.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт · crispy_notes_project</p>
+    <h2>Що додаємо: груповий чат</h2>
+    <p class="lead">Беремо проєкт нотаток з уроку 45 (групи, selectors/services, тест архітектури) і додаємо чат групи на сторінці <code>/groups/7/chat/</code>.</p>
+    <p>Стартовий код чату — крок 7B Django-книги (<code>notes_chat_app</code>). Переносимо його й перевіряємо правилом уроку 45: <b>consumer — ще один транспорт</b>, як view і API.</p>
+    <p class="tip green">Результат наживо: два браузери, повідомлення Анни з'являється в Олени без оновлення сторінки. Боб (не в групі) — сторінка чату <code>404</code>, WebSocket закрито в рукостисканні.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Файли уроку (натисни — що там)</span>
+    <div class="cards">${F.map((f, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${f[0]} <span class="mono" style="font-size:15px">${f[1]}</span></h3><span style="align-self:flex-start" class="pill ${f[2] === 'нове' ? 'ok' : 'info'}">${f[2]}</span><span class="note fx"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => { c.classList.toggle('sel'); $('.fx', c).innerHTML = c.classList.contains('sel') ? F[+c.dataset.i][3] : ''; });
+});
+
+/* 7. Старт: код книги і дві знахідки */
+add('startcode', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['Перенести', 'consumers.py, asgi.py, routing.py, ChatMessage, JS-клієнт — з кроку 7B книги.', 'tests_consumers.py з книги — 9 тестів — проходять без змін.'],
+    ['Перевірити', 'Новий tests_chat.py на стартовому коді: 9 червоних тестів.', 'Тест показує, чого бракує, ще до того, як ми щось виправили.'],
+    ['Знахідка 1', 'Вилучений з групи учасник з відкритою вкладкою далі читає й пише в чат.', 'Права перевірялись лише в connect().'],
+    ['Знахідка 2', 'Будь-який сайт, відкритий у браузері учасника, може під\'єднатися до чату від його імені.', 'Origin не перевірявся.'],
+    ['Рефакторинг', '1. ASGI і Channels · 2. consumer — транспорт · 3. права на кожне повідомлення · 4. Origin', 'Наприкінці — 76 тестів зелені і з InMemory, і з Redis.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Старт уроку</p>
+    <h2>Чужий робочий код — і що з ним не так</h2>
+    <p class="lead">Код книги працює: повідомлення ходять, тести зелені. Але «працює» — не те саме, що «безпечно в нашому проєкті».</p>
+    <details class="reveal"><summary>🔮 Анну вилучили з групи, вкладка чату відкрита. Що вона бачить?</summary>На стартовому коді — <b>усе</b>: отримує нові повідомлення і пише сама. Справжній вивід:<pre class="log" style="margin-top:8px">Анна в групі: False
+Анна отримала: Обговорюємо подарунок для Анни
+збережено від Анни: 1</pre></details>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${P.map(() => '<i></i>').join('')}</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:120px"><span class="pill info">Що робимо</span></td><td id="pa" style="font-weight:700"></td></tr>
+      <tr><td><span class="pill ok">Що бачимо</span></td><td id="pb"></td></tr>
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Назад</button><button class="btn" id="f" type="button">Далі →</button></div>
+  </div>`;
+  let i = 0;
+  const show = () => {
+    $('#wl', el).textContent = `${P[i][0]} · ${i + 1} / ${P.length}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#pa', el).textContent = P[i][1]; $('#pb', el).textContent = P[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === P.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 8. Рукостискання */
+add('handshake', 'Протокол і ASGI', (el, ctx) => {
+  const V = {
+    req: [`<span class="warn">GET /ws/groups/7/chat/ HTTP/1.1</span>
+<span class="dim">Host:</span> 127.0.0.1:8000
+<span class="ok">Upgrade: websocket</span>
+<span class="ok">Connection: Upgrade</span>
+<span class="dim">Sec-WebSocket-Key:</span> dGhlIHNhbXBsZSBub25jZQ==
+<span class="dim">Sec-WebSocket-Version:</span> 13
+<span class="warn">Origin: http://127.0.0.1:8000</span>
+<span class="warn">Cookie: sessionid=k3j9…</span>`, 'Звичайний <b>GET</b>, але з проханням: «давай перейдемо на інший протокол». Браузер сам додає <code>Origin</code> (яка сторінка відкриває з\'єднання) і <code>Cookie</code> — за ним Channels впізнає Олену.'],
+    resp: [`<span class="ok">HTTP/1.1 101 Switching Protocols</span>
+<span class="dim">Upgrade:</span> websocket
+<span class="dim">Connection:</span> Upgrade
+<span class="dim">Sec-WebSocket-Accept:</span> s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+
+<span class="dim">⏎ далі по цьому ж TCP-з'єднанню — вже не HTTP</span>`, '<b>101 Switching Protocols</b> — останнє HTTP-слово в цьому з\'єднанні. <code>Sec-WebSocket-Accept</code> — хеш від ключа браузера: доказ, що сервер справді розуміє WebSocket (це не захист, а перевірка протоколу).'],
+    frames: [`<span class="dim">↓ сервер → браузер</span>  {"type": "history", "message_id": 41, "author": "olena", …}
+<span class="dim">↑ браузер → сервер</span>  {"content": "Привіт"}
+<span class="dim">↓ сервер → браузер</span>  {"type": "message", "message_id": 42, "author": "ann", …}
+<span class="dim">…з'єднання відкрите годинами…</span>
+<span class="dim">↓ close</span>               code=4403`, 'Далі — <b>кадри</b> (frames) в обидва боки, без заголовків і cookie на кожне повідомлення. У нас кожен кадр — рядок JSON.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Протокол · RFC 6455</p>
+    <h2>Рукостискання: HTTP, який стає WebSocket</h2>
+    <p class="lead">WebSocket відкривається <b>одним HTTP-запитом</b> з заголовком <code>Upgrade: websocket</code>. Сервер відповідає <b>101</b> — і те саме TCP-з'єднання лишається відкритим.</p>
+    <p><code>ws://</code> — як <code>http://</code>, <code>wss://</code> — через TLS, як <code>https://</code>. Порт той самий, що й у сайту.</p>
+    <p class="tip">Відмова в рукостисканні (не учасник, чужий <code>Origin</code>) — з'єднання так і не відкривається. Браузер не бачить причини: для нього це код <code>1006</code>, як обрив мережі.</p>
+    <p class="note">Поглиблено: ${book('tutorials/07_async_django/7b_websocket_protocol/', '7B · WebSocket протокол')}.</p>
+  </div>
+  <div class="widget">
+    <div class="wire" id="wire">
+      <div class="box"><span class="ic">🌐</span>Олена<br><span class="note">group_chat.js</span></div>
+      <div class="lane-line" id="ln"></div>
+      <div class="box"><span class="ic">🐍</span>daphne<br><span class="note">asgi.py</span></div>
+      <span class="packet" id="p1">GET + Upgrade</span>
+      <span class="packet back" id="p2">101 Switching</span>
+    </div>
+    <div class="controls"><button class="btn" id="go" type="button">Відкрити з'єднання</button></div>
+    <div class="tabs"><button class="btn ghost t" data-k="req" type="button">Запит</button><button class="btn ghost t" data-k="resp" type="button">Відповідь 101</button><button class="btn ghost t" data-k="frames" type="button">Потім — кадри</button></div>
+    <pre class="raw" id="r"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][0]; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('req');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, w = $('#wire', el), p1 = $('#p1', el), p2 = $('#p2', el), right = w.clientWidth - 260, ln = $('#ln', el);
+    ln.style.background = ''; ln.style.height = '';
+    [p1, p2].forEach(p => { p.style.transition = 'none'; p.style.opacity = 0; }); p1.style.left = '130px'; p2.style.left = right + 'px';
+    show('req'); await sleep(30); p1.style.transition = ''; p1.style.opacity = 1; p1.style.left = right + 'px';
+    await sleep(1200); if (my !== ctx.run) return;
+    show('resp'); p1.style.opacity = 0; p2.style.transition = ''; p2.style.opacity = 1; p2.style.left = '130px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p2.style.opacity = 0; ln.style.background = 'var(--ok)'; ln.style.height = '6px'; show('frames');
+  };
+});
+
+/* 9. JS-клієнт і коди закриття */
+add('client', 'Протокол і ASGI', (el) => {
+  const CODE = [
+    ['const WS_URL = `${protocol}://${location.host}/ws/groups/${GROUP_PK}/chat/`;', '', 'Адреса з поточного хоста: <code>ws</code> на http, <code>wss</code> на https. <code>GROUP_PK</code> — з <code>data-group-pk</code> у <code>#chat-config</code>, без inline-скрипту.'],
+    ['socket = new WebSocket(WS_URL);', 'warn', 'Браузер відкриває TCP і надсилає рукостискання з <code>Upgrade</code>, <code>Origin</code> і cookie. Нічого не блокує — далі події.'],
+    ['socket.onopen = () => { setStatus("connected"); … };', 'ok', 'Сервер відповів 101 і consumer зробив <code>accept()</code>. Статус «Підключено», поле вводу активне.'],
+    ['socket.onmessage = (event) => {', 'ok', '<code>event.data</code> — рядок. Кожен кадр від сервера: <code>history</code> (історія) або <code>message</code> (нове).'],
+    ['    const data = JSON.parse(event.data);', '', 'Кадр — JSON-рядок; розбираємо в об\'єкт.'],
+    ['    if (data.type === "history" || data.type === "message") appendMessage(data);', '', 'Невідомі типи клієнт пропускає. Новий тип (presence, typing) потребує нової гілки тут.'],
+    ['};', '', ''],
+    ['socket.send(JSON.stringify({ content: content }));', 'warn', 'Відправка — кадр у вже відкрите з\'єднання, без HTTP-запиту. На сервері це <code>consumer.receive(text_data)</code>.'],
+    ['socket.onclose = (event) => {', 'bad', '<code>event.code</code> — причина. Від неї залежить, чи перепідключатись (таблиця нижче).'],
+    ['    if (event.code >= 4000 && event.code < 5000) { setStatus("forbidden"); return; }', 'bad', 'Коди 4000–4999 — «застосунок відмовив» (у нас 4403). Перепідключення дасть ту саму відмову — не пробуємо.'],
+    ['    if (event.code !== 1000 && event.code !== 1001) setTimeout(connect, reconnectDelay + jitter);', '', 'Обрив — пробуємо знову з backoff: 1 с → 2 с → 4 с … до 30 с, плюс випадковий зсув. Після 5 невдалих спроб — «Не вдалося підключитись».'],
+    ['};', '', ''],
+  ];
+  const CC = [['1000', 'нормальне закриття', 'не перепідключатись'], ['1001', 'сторінку закривають / сервер іде', 'не перепідключатись'], ['1006', 'аварійно: обрив або відмова в рукостисканні', 'backoff, максимум 5 спроб'], ['4403', 'наш код: немає доступу (вилучили, групу видалено)', 'стоп: «Немає доступу до чату цієї групи»']];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Браузер · group_chat.js</p>
+    <h2>WebSocket у браузері: чотири події і send</h2>
+    <p class="lead">Бібліотеки не потрібні: <code>new WebSocket(url)</code> вбудований у браузер. Код — це реакції на події <code>onopen</code>, <code>onmessage</code>, <code>onclose</code>.</p>
+    <div class="caption" id="cap">Натисни рядок коду праворуч.</div>
+    <p class="note">Коди закриття — RFC 6455, §7.4: 4000–4999 віддано застосункам. Поглиблено: ${book('tutorials/07_async_django/7b_websocket_client/', '7B · WebSocket клієнт')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/static/hello_app/js/group_chat.js (скорочено)</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'jc')}
+    <table class="tbl"><thead><tr><th>code</th><th>Що сталося</th><th>Що робить клієнт</th></tr></thead><tbody>
+      ${CC.map(c => `<tr><td class="mono"><b>${c[0]}</b></td><td>${c[1]}</td><td>${c[2]}</td></tr>`).join('')}
+    </tbody></table>
+  </div>`;
+  $$('#jc .ln', el).forEach((ln, j) => ln.onclick = () => { $$('#jc .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = CODE[j][2] || '…'; });
+});
+
+/* 10. WSGI vs ASGI */
+add('asgi', 'Протокол і ASGI', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чому не WSGI</p>
+    <h2>Потік на з'єднання чи один цикл подій</h2>
+    <p class="lead"><b>WSGI</b> — «запит → відповідь → кінець»: працівник (потік або процес) зайнятий, доки не відповість. Для HTTP це мілісекунди. WebSocket-з'єднання живе <b>годинами</b> — і тримало б працівника весь цей час.</p>
+    <p><b>ASGI</b> — асинхронний інтерфейс: один цикл подій (урок 28, <code>asyncio</code>) тримає тисячі з'єднань. Поки в чаті тиша, consumer «спить» в <code>await</code> і не займає процесор.</p>
+    <p class="tip">Той самий урок з FastAPI: <code>time.sleep(2)</code> в <code>async def</code> зупиняє <b>всіх</b>. У consumer так само — тому ORM (синхронний) викликаємо через <code>database_sync_to_async</code>.</p>
+    <p class="note">Поглиблено: ${book('09_async_and_realtime/async_03_asgi_full/', 'ASGI')}, ${book('02_django_core/wsgi_vs_asgi/', 'WSGI vs ASGI')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Скільки вкладок з чатом відкрито?</span>
+    <div class="range"><span>Відкритих чатів</span><input type="range" id="n" min="1" max="40" value="6"><b id="nv">6</b></div>
+    <span class="wlabel">WSGI: 8 працівників (потоків)</span>
+    <div class="cells" id="w"></div>
+    <span class="wlabel">ASGI: 1 цикл подій, кожен чат — корутина</span>
+    <div class="cells" id="a"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => {
+    const n = +$('#n', el).value; $('#nv', el).textContent = n;
+    $('#w', el).innerHTML = Array.from({length: Math.max(8, n)}, (_, i) => `<i class="${i < Math.min(n, 8) ? 'busy' : (i < n ? 'q' : '')}" title="${i < 8 ? 'працівник ' + (i + 1) : 'у черзі'}"></i>`).join('');
+    $('#a', el).innerHTML = Array.from({length: n}, () => '<i class="busy" style="width:14px;height:14px;border-radius:50%"></i>').join('');
+    $('#cap', el).innerHTML = n <= 8
+      ? `WSGI: зайнято <b>${n} з 8</b> працівників — кожен просто чекає на повідомлення. Ще ${8 - n} — і сайт перестане відкривати навіть звичайні сторінки.`
+      : `<span class="pill bad">WSGI</span> усі 8 працівників зайняті «сплячими» чатами, <b>${n - 8}</b> з'єднань у черзі — і сторінка <code>/notes/</code> теж чекає. <span class="pill ok">ASGI</span> ${n} корутин в одному циклі — тисячі так само.`;
+  };
+  $('#n', el).oninput = draw; draw();
+});
+
+/* 11. asgi.py: ProtocolTypeRouter і шари */
+add('stack', 'Протокол і ASGI', (el, ctx) => {
+  const L = [
+    ['ProtocolTypeRouter', 'scope["type"]: "http" чи "websocket"?'],
+    ['AllowedHostsOriginValidator', 'ЗВІДКИ: Origin з ALLOWED_HOSTS?'],
+    ['AuthMiddlewareStack', 'ХТО: cookie → сесія → scope["user"]'],
+    ['URLRouter(websocket_urlpatterns)', 'КУДИ: ws/groups/7/chat/ → group_pk=7'],
+  ];
+  const SC = {
+    http: ['GET /groups/7/chat/', 1, 'HTTP іде своїм звичним шляхом: <code>ASGIStaticFilesHandler(django_asgi_app)</code> → middleware → <code>urls.py</code> → <code>views.group_chat</code>. Сторінка чату — звичайний HTML.'],
+    ws: ['ws: /ws/groups/7/chat/ від Олени', 4, '<span class="pill ok">до consumer</span> Пройшли всі шари: Origin свій, <code>scope["user"]</code> = olena, <code>scope["url_route"]["kwargs"]</code> = <code>{"group_pk": "7"}</code>. Далі — <code>GroupChatConsumer.connect()</code>.'],
+    evil: ['ws: з evil.example', 2, '<span class="pill bad">відмова</span> <code>Origin: https://evil.example</code> не в <code>ALLOWED_HOSTS</code> — з\'єднання закрито ще до сесії й consumer.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · hello_project/asgi.py</p>
+    <h2>Один процес — і сторінки, і WebSocket</h2>
+    <p class="lead"><code>ProtocolTypeRouter</code> розводить з'єднання за протоколом. WebSocket проходить три шари — ззовні всередину: <b>звідки → хто → куди</b>.</p>
+    ${codeLines([
+      ['django_asgi_app = get_asgi_application()   # ПЕРШИМ: django.setup()', 'warn'],
+      ['', ''],
+      ['from hello_project.routing import websocket_urlpatterns  # → consumers → models', ''],
+      ['', ''],
+      ['application = ProtocolTypeRouter({', ''],
+      ['    "http": ASGIStaticFilesHandler(django_asgi_app),', ''],
+      ['    "websocket": AllowedHostsOriginValidator(', 'ok'],
+      ['        AuthMiddlewareStack(URLRouter(websocket_urlpatterns))),', 'ok'],
+      ['})', ''],
+    ])}
+    <p class="tip">Порядок імпортів — не стиль, а вимога. <code>routing</code> тягне consumers → selectors → моделі. До <code>django.setup()</code> — <code>AppRegistryNotReady: Apps aren't loaded yet.</code></p>
+    <p class="note">Поглиблено: ${book('tutorials/07_async_django/7b_asgi_stack/', '7B · ASGI stack')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Пусти з'єднання</span>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${esc(v[0])}</button>`).join('')}</div>
+    <div class="onion">${L.map(l => `<div class="layer"><span>${l[0]}</span><span class="note">${l[1]}</span></div>`).join('')}<div class="layer core" id="core">⚙️ GroupChatConsumer</div></div>
+    <div class="caption" id="cap">Обери з'єднання.</div>
+  </div>`;
+  $$('.t', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, k = b.dataset.k, s = SC[k], Ls = $$('.layer:not(.core)', el), core = $('#core', el);
+    $$('.t', el).forEach(x => x.classList.toggle('sel', x === b));
+    Ls.forEach(l => { l.classList.remove('in', 'out'); l.style.borderColor = ''; l.style.background = ''; });
+    core.textContent = '⚙️ GroupChatConsumer'; core.classList.remove('pop');
+    for (let i = 0; i < s[1]; i++) {
+      Ls[i].classList.add('in');
+      $('#cap', el).innerHTML = `↓ <b>${L[i][0]}</b> — ${L[i][1]}`;
+      await sleep(650); if (my !== ctx.run) return;
+    }
+    if (k === 'http') { core.textContent = '🧭 Django: views.group_chat → HTML'; core.classList.add('pop'); }
+    if (k === 'ws') core.classList.add('pop');
+    if (k === 'evil') { Ls[1].classList.remove('in'); Ls[1].style.borderColor = 'var(--bad)'; Ls[1].style.background = 'var(--bad-soft)'; }
+    $('#cap', el).innerHTML = s[2];
+  });
+});
+
+/* 12. settings.py і routing.py */
+add('settings', 'Протокол і ASGI', (el) => {
+  const V = {
+    settings: [[
+      ['INSTALLED_APPS = [', '', ''],
+      ['    "daphne",            # ПЕРШИМ', 'warn', '<code>daphne</code> перевизначає <code>runserver</code>: він запускається через ASGI. Не першим — <code>runserver</code> лишиться WSGI, і WebSocket-адреса дасть 404.'],
+      ['    "django.contrib.admin", …', 'dim', ''],
+      ['    "channels",          # consumers, channel layer', 'ok', 'Сам Django Channels.'],
+      ['    "hello_app",', '', ''],
+      [']', '', ''],
+      ['ASGI_APPLICATION = "hello_project.asgi.application"', 'warn', 'Де шукати ASGI-застосунок — <code>application</code> з нашого <code>asgi.py</code>.'],
+      ['', '', ''],
+      ['REDIS_URL = os.environ.get("REDIS_URL")', '', 'Redis є (<code>docker compose up -d redis</code>) — спільний channel layer. Немає — у пам\'яті.'],
+      ['if REDIS_URL:', '', ''],
+      ['    CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer",', 'ok', 'Групи живуть у Redis — їх бачать усі процеси сервера.'],
+      ['                                  "CONFIG": {"hosts": [REDIS_URL]}}}', 'ok', ''],
+      ['else:', '', ''],
+      ['    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}', 'dim', 'Групи в пам\'яті одного процесу: розробка, тести, Colab.'],
+    ], 'hello_project/settings.py (фрагмент)'],
+    routing: [[
+      ['websocket_urlpatterns = [', '', ''],
+      ['    # ws://127.0.0.1:8000/ws/groups/7/chat/', 'dim', ''],
+      ['    re_path(r"^ws/groups/(?P<group_pk>\\d+)/chat/$",', 'warn', 'Іменована група <code>group_pk</code> потрапляє в <code>scope["url_route"]["kwargs"]["group_pk"]</code> — <b>рядком</b> <code>"7"</code>, тому в consumer <code>int(...)</code>.'],
+      ['            consumers.GroupChatConsumer.as_asgi()),', 'ok', '<code>.as_asgi()</code> — як <code>.as_view()</code> у CBV: на кожне з\'єднання — новий об\'єкт consumer.'],
+      [']', '', ''],
+    ], 'hello_project/routing.py'],
+    req: [[
+      ['channels>=4.0        # consumers, routing, channel layer', 'ok', ''],
+      ['daphne>=4.0          # ASGI-сервер; першим в INSTALLED_APPS', 'ok', ''],
+      ['channels-redis>=4.0  # RedisChannelLayer (REDIS_URL)', 'ok', ''],
+    ], 'requirements.txt (нове)'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · налаштування</p>
+    <h2>Три файли, щоб WebSocket запрацював</h2>
+    <p class="lead">Сторінка <code>/groups/7/chat/</code> — звичайна view в <code>urls.py</code>. А <code>/ws/groups/7/chat/</code> — маршрут у <code>routing.py</code>, «urls.py для WebSocket».</p>
+    <p>Префікс <code>/ws/</code> — домовленість: одразу видно, що це не HTTP-сторінка, і nginx легко налаштувати саме на цей шлях.</p>
+    <div class="caption" id="cap">Натисни рядок коду.</div>
+    <p class="note">Поглиблено: ${book('tutorials/07_async_django/7b_channels_settings/', '7B · Channels settings')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="settings" type="button">settings.py</button><button class="btn ghost t" data-k="routing" type="button">routing.py</button><button class="btn ghost t" data-k="req" type="button">requirements.txt</button></div>
+    <span class="wlabel" id="wl"></span>
+    <div id="c"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#wl', el).textContent = V[k][1];
+    $('#c', el).innerHTML = codeLines(V[k][0].map(l => [l[0], l[1]]));
+    $$('#c .ln', el).forEach((ln, j) => ln.onclick = () => { $$('#c .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = V[k][0][j][2] || '…'; });
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('settings');
+});
+
+/* 13. АРХІТЕКТУРА — карта */
+add('arch', 'Потік даних', (el) => {
+  const A = [
+    ['browser', '🌐', 'Браузер', 'сторінка + group_chat.js', 'c-m', 'Сторінка чату й JS-клієнт. Відкриває WebSocket, показує кадри, екранує текст перед вставкою в HTML.', 'group_chat.html, static/hello_app/js/group_chat.js', 'HTML сторінки (HTTP), кадри <code>history</code> / <code>message</code>, код закриття', 'кадри <code>{"content": "…"}</code>'],
+    ['daphne', '🚪', 'daphne / runserver', 'ASGI-сервер', 'c-m', 'Приймає TCP, розбирає HTTP і WebSocket і викликає ASGI-застосунок. У розробці — <code>runserver</code>, перевизначений <code>daphne</code>.', 'settings.py: "daphne" першим, ASGI_APPLICATION', 'байти з мережі', 'виклик <code>application(scope, receive, send)</code>'],
+    ['ptr', '🚦', 'ProtocolTypeRouter', 'http чи websocket?', 'c-m', 'Розводить з\'єднання: HTTP — у звичайний Django, WebSocket — у стек Channels.', 'hello_project/asgi.py', '<code>scope["type"]</code>', 'той самий scope — далі по гілці'],
+    ['views', '🧭', 'Django views', 'group_chat → HTML', 'c-g', 'Звичайна view: перевіряє членство тим самим selector і рендерить сторінку чату. Не учасник — 404.', 'hello_app/views.py, urls.py', '<code>GET /groups/7/chat/</code>', '<code>200</code> HTML або <code>404</code>'],
+    ['origin', '🛂', 'AllowedHostsOriginValidator', 'ЗВІДКИ?', 'c-w', 'Перевіряє заголовок <code>Origin</code> рукостискання. Чужий сайт — відмова до будь-якої логіки.', 'hello_project/asgi.py', '<code>Origin: http://127.0.0.1:8000</code>', 'пропускає далі або закриває'],
+    ['auth', '🪪', 'AuthMiddlewareStack', 'ХТО?', 'c-w', 'Читає cookie <code>sessionid</code>, знаходить сесію і користувача — як <code>AuthenticationMiddleware</code> для HTTP.', 'hello_project/asgi.py', '<code>Cookie: sessionid=k3j9…</code>', '<code>scope["user"]</code> = olena або AnonymousUser'],
+    ['router', '🗺️', 'URLRouter', 'КУДИ?', 'c-m', 'Шукає шлях у <code>websocket_urlpatterns</code> і створює consumer для з\'єднання.', 'hello_project/routing.py', '<code>/ws/groups/7/chat/</code>', '<code>scope["url_route"]["kwargs"] = {"group_pk": "7"}</code>'],
+    ['consumer', '⚙️', 'GroupChatConsumer', 'транспорт', 'c-m', 'Один об\'єкт на з\'єднання. Розбирає кадр, викликає selector/service, розсилає результат або закриває з\'єднання. ORM тут немає.', 'hello_app/consumers.py', 'scope, кадри браузера, події channel layer', 'кадри браузеру, <code>group_send</code>, <code>close(4403)</code>'],
+    ['sel', '🔎', 'selectors', 'читання і правило доступу', 'c-s', 'Хто учасник групи (<code>is_group_member</code>) і останні 50 повідомлень (<code>recent_chat_messages</code> → список словників).', 'hello_app/selectors.py', 'user, group_pk', '<code>True/False</code>, <code>list[dict]</code>'],
+    ['srv', '🧩', 'services', 'запис і правила', 'c-s', 'Зберегти повідомлення з усіма перевірками; вилучення з групи надсилає подію <code>member.removed</code> після COMMIT.', 'hello_app/services.py', 'group_pk, author, content', '<code>ChatMessage</code> або <code>ValidationError</code> / <code>PermissionDenied</code>'],
+    ['layer', '📮', 'Channel layer', 'пам\'ять / Redis', 'c-g', 'Поштова служба між consumers: <code>group_add</code> підписує канал на групу, <code>group_send</code> доставляє подію всім підписникам.', 'settings.CHANNEL_LAYERS', '<code>group_send("chat_group_7", {...})</code>', 'виклик методу <code>type</code> в кожному consumer групи'],
+    ['db', '🗄️', 'База даних', 'hello_app_chatmessage', 'c-g', 'Таблиця повідомлень з індексом <code>(group, timestamp)</code> + таблиці груп і користувачів Django.', 'models.py ChatMessage, міграція 0004', 'SQL від ORM', 'рядки'],
+  ];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · архітектура</p>
+    <h2>З чого складається чат: карта компонентів</h2>
+    <p class="lead">Дванадцять частин. Натисни будь-яку — що це, де лежить, що отримує і що віддає. Зверни увагу на зелені: <b>selectors і services — ті самі</b>, що для сторінок і API.</p>
+  </div>
+  <div class="two">
+    <div class="widget">
+      <span class="wlabel">Браузер → сервер → шари → наш код → дані</span>
+      <div class="fgrid">${A.map(a => `<button type="button" class="fn ${a[4]}" data-k="${a[0]}"><span class="ic">${a[1]}</span><span><b>${esc(a[2])}</b><br><span class="nd">${esc(a[3])}</span></span></button>`).join('')}</div>
+    </div>
+    <div class="widget">
+      <h3 id="an"></h3>
+      <p id="ad"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:110px"><span class="pill info">Файл</span></td><td class="mono" id="af"></td></tr>
+        <tr><td><span class="pill wait">Отримує</span></td><td id="ai"></td></tr>
+        <tr><td><span class="pill ok">Повертає</span></td><td id="ao"></td></tr>
+      </tbody></table>
+      <p class="tip green"><b>Три транспорти — одні правила.</b> Сторінки, API і WebSocket викликають ті самі selectors і services. Правило «хто учасник групи» — одне, тому вилучення з групи діє скрізь одразу.</p>
+    </div>
+  </div>`;
+  const pick = k => {
+    const a = A.find(x => x[0] === k);
+    $$('.fn', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#an', el).textContent = `${a[1]} ${a[2]}`; $('#ad', el).innerHTML = a[5];
+    $('#af', el).textContent = a[6]; $('#ai', el).innerHTML = a[7]; $('#ao', el).innerHTML = a[8];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => pick(b.dataset.k));
+  pick('consumer');
+});
+
+/* 14. ФЛОВ — покроково з реальними даними */
+add('flow', 'Потік даних', (el, ctx) => {
+  const N = {
+    browser: ['🌐', 'Браузер', 'new WebSocket / send', 'Браузер Олени відкрив <code>/groups/7/chat/</code>; <code>group_chat.js</code> відкриває WebSocket. Рукостискання несе <code>Origin</code> і cookie.', 'GET /ws/groups/7/chat/ HTTP/1.1\nUpgrade: websocket\nOrigin: http://127.0.0.1:8000\nCookie: sessionid=k3j9…', 'Браузер сам додає cookie і <code>Origin</code> — сторінка не може їх підробити.'],
+    origin: ['🛂', 'Origin', 'AllowedHostsOriginValidator', 'Перший шар: звідки прийшло з\'єднання? <code>127.0.0.1</code> дозволений (DEBUG, порожній <code>ALLOWED_HOSTS</code>).', 'Origin: http://127.0.0.1:8000\n→ host 127.0.0.1 ∈ [localhost, 127.0.0.1, [::1]]  ✔', 'Чужий сайт відсікається тут — до сесії, бази й нашого коду.'],
+    auth: ['🪪', 'Сесія → user', 'AuthMiddlewareStack', 'Другий шар: cookie <code>sessionid</code> → запис у <code>django_session</code> → користувач.', 'scope["user"]  = <User: olena>   (pk=1)\nscope["url_route"]["kwargs"] = {"group_pk": "7"}', 'Без цього шару <code>scope["user"]</code> був би <code>AnonymousUser</code> навіть для залогіненої Олени.'],
+    connect: ['🔌', 'connect()', 'consumer: перевірка членства', 'Consumer бере користувача й номер групи і питає <b>selector</b>: учасник? Через <code>database_sync_to_async</code> — ORM синхронний.', 'self.user = olena\nself.group_pk = int("7") = 7\nawait database_sync_to_async(selectors.is_group_member)(olena, 7)', 'Те саме правило, що для сторінки групи: <code>groups_of(user).filter(pk=7).exists()</code>.'],
+    member: ['🔎', 'is_group_member', 'selector → SQL', 'Один запит <code>EXISTS</code> до таблиць груп користувача.', 'SELECT 1 FROM auth_group\n  JOIN auth_user_groups ON …\n WHERE auth_user_groups.user_id = 1\n   AND auth_group.id = 7  LIMIT 1;   -- скорочено\n→ True', 'Правило живе в <b>одному</b> місці — consumer його лише викликає.'],
+    join: ['📮', 'group_add + accept()', 'підписка на групу', 'Підписуємо канал цього з\'єднання на групу <code>chat_group_7</code> і приймаємо рукостискання — браузер отримує <b>101</b>.', 'room_group_name = "chat_group_7"\ngroup_add("chat_group_7", "specific.a1b2…!c3d4…")\naccept()   → 101 Switching Protocols', '<code>channel_name</code> — унікальна «поштова скринька» цього з\'єднання.'],
+    history: ['📜', 'історія', 'recent_chat_messages(7)', 'Selector повертає останні 50 повідомлень <b>списком</b> словників; consumer шле кожне кадром <code>history</code>.', '{"type": "history", "message_id": 41, "author": "olena",\n "content": "Хто купує хліб?",\n "timestamp": "2026-12-05T18:01:07.512340+00:00"}', 'Список, а не QuerySet: SQL має виконатися всередині <code>database_sync_to_async</code>.'],
+    receive: ['📥', 'receive()', 'consumer Анни', 'Анна вже підключена. Вона пише «Привіт» — у її consumer приходить рядок.', 'text_data = \'{"content": "Привіт"}\'\ncontent = json.loads(text_data).get("content", "")  # "Привіт"', 'Кадр — <b>сирий рядок</b> від браузера. Ніякої довіри, доки його не перевірив service.'],
+    service: ['🧩', 'post_chat_message', 'service: правила', 'Service обрізає пробіли, перевіряє довжину (1–2000) і <b>членство — на кожне повідомлення</b>.', 'services.post_chat_message(group_pk=7, author=ann, content="Привіт")\n  text = "Привіт"            ✔ не порожній, ≤ 2000\n  is_group_member(ann, 7)    ✔ True', 'Одне правило для будь-якого транспорту: WebSocket, API, тест.'],
+    insert: ['🗄️', 'INSERT', 'ChatMessage.objects.create', 'ORM записує рядок. Повертається об\'єкт з <code>id</code> і часом з бази.', 'INSERT INTO hello_app_chatmessage (group_id, author_id, content, timestamp)\nVALUES (7, 2, \'Привіт\', \'2026-12-05 18:04:12.345678\');\n→ ChatMessage(id=42)', 'Текст зберігається <b>як є</b>. Екранування — на клієнті, перед показом.'],
+    send: ['📮', 'group_send', 'channel layer', 'Consumer Анни не відповідає їй напряму — він надсилає подію всій групі.', 'group_send("chat_group_7", {\n  "type": "chat_message", "message_id": 42, "author": "ann",\n  "content": "Привіт", "timestamp": "2026-12-05T18:04:12.345678+00:00"})', 'Лише JSON-сумісні значення — подія мусить пройти й через Redis.'],
+    fanout: ['⚙️⚙️', 'chat_message()', 'у кожному consumer групи', 'Channel layer викликає метод <code>chat_message</code> (з <code>"type"</code>) в consumer Олени і в consumer Анни.', 'consumer Олени.chat_message(event)\nconsumer Анни.chat_message(event)', '<code>"chat.message"</code> теж стало б <code>chat_message</code>: крапка → підкреслення.'],
+    out: ['🖥️', 'send() → браузери', 'кадр message', 'Кожен consumer шле кадр своєму браузеру. JS екранує текст і додає бульбашку.', '↓ {"type": "message", "message_id": 42, "author": "ann",\n   "content": "Привіт", "timestamp": "2026-12-05T18:04:12.345678+00:00"}', 'Олена бачить «Привіт» за мілісекунди. Анна — своє, тим самим шляхом.'],
+    reject: ['⛔', 'close() до accept()', 'відмова в рукостисканні', 'Боб не в групі 7: selector повернув <code>False</code>. <code>close()</code> до <code>accept()</code> — з\'єднання не відкривається.', 'scope["user"] = <User: bob>\nis_group_member(bob, 7) → False\nawait self.close()\n↓ браузер: onclose, code 1006', 'Ні <code>group_add</code>, ні історії: Боб не отримує жодного кадру.'],
+    removed: ['🚪', 'remove_user_from_group', 'HTTP: Олена вилучає Анну', 'Олена на сторінці групи натискає «вилучити». Service видаляє зв\'язок і <b>після COMMIT</b> шле подію в чат.', 'POST /groups/7/  action=remove\nDELETE FROM auth_user_groups WHERE user_id=2 AND group_id=7\non_commit → group_send("chat_group_7",\n   {"type": "member.removed", "user_id": 2})', 'Після COMMIT — щоб consumer не побачив у базі старе членство.'],
+    mremoved: ['🔔', 'member_removed()', 'у кожному consumer групи', 'Кожен consumer порівнює <code>user_id</code> зі своїм користувачем.', 'consumer Олени: 2 == 1? ні → нічого\nconsumer Анни:  2 == 2? так → close(code=4403)', 'Подію отримують усі, діє лише той, кого вона стосується.'],
+    forbidden: ['🚫', 'onclose 4403', 'браузер Анни', 'Код 4000–4999 — «застосунок відмовив»: JS не перепідключається.', 'onclose: event.code = 4403\nsetStatus("forbidden")\n→ «Немає доступу до чату цієї групи»', 'Без цього Анна з відкритою вкладкою читала б і писала далі.'],
+  };
+  const SC = {
+    join: ['① Олена відкриває чат', ['browser', 'origin', 'auth', 'connect', 'member', 'join', 'history']],
+    msg: ['② Анна пише «Привіт»', ['receive', 'service', 'insert', 'send', 'fanout', 'out']],
+    bob: ['③ Боб — не учасник', ['browser', 'origin', 'auth', 'connect', 'member', 'reject']],
+    rm: ['④ Анну вилучили', ['removed', 'send', 'mremoved', 'forbidden']],
+  };
+  const COL = { browser: 'c-m', origin: 'c-w', auth: 'c-w', connect: 'c-m', member: 'c-s', join: 'c-g', history: 'c-s', receive: 'c-m', service: 'c-s', insert: 'c-s', send: 'c-g', fanout: 'c-g', out: 'c-m', reject: 'c-e', removed: 'c-e', mremoved: 'c-e', forbidden: 'c-e' };
+  const ORDER = ['browser', 'origin', 'auth', 'connect', 'member', 'join', 'history', 'receive', 'service', 'insert', 'send', 'fanout', 'out', 'reject', 'removed', 'mremoved', 'forbidden'];
+  let sc = 'join', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · потік даних</p>
+    <h2>Шлях даних чату: від клавіатури до екрана</h2>
+    <p class="lead">Чотири сценарії групи 7 «Сім'я». Обери сценарій і йди кроками: на кожному — хто працює, що відбувається і <b>які саме дані</b> в цей момент.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="two">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = n[3];
+    $('#nc', el).textContent = n[4];
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1600); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 15. Код флову: які рядки consumer виконуються */
+add('outcomes', 'Потік даних', (el) => {
+  const CODE = [
+    ['async def connect(self):', '', 'join bob'],
+    ['    self.user = self.scope["user"]', '', 'join bob'],
+    ['    self.group_pk = int(self.scope["url_route"]["kwargs"]["group_pk"])', '', 'join bob'],
+    ['    if not await database_sync_to_async(selectors.is_group_member)(self.user, self.group_pk):', 'warn', 'join bob'],
+    ['        await self.close()', 'bad', 'bob'],
+    ['        return', 'bad', 'bob'],
+    ['    self.room_group_name = services.chat_group_name(self.group_pk)', '', 'join'],
+    ['    await self.channel_layer.group_add(self.room_group_name, self.channel_name)', '', 'join'],
+    ['    await self.accept()', 'ok', 'join'],
+    ['    history = await database_sync_to_async(selectors.recent_chat_messages)(self.group_pk)', '', 'join'],
+    ['    for msg in history: await self.send(...)        # type: history', 'ok', 'join'],
+    ['', '', ''],
+    ['async def receive(self, text_data):', '', 'ok empty gone'],
+    ['    try: content = json.loads(text_data).get("content", "")', '', 'ok empty gone'],
+    ['    except (json.JSONDecodeError, AttributeError): return', 'dim', ''],
+    ['    try:', '', 'ok empty gone'],
+    ['        msg = await database_sync_to_async(services.post_chat_message)(', 'warn', 'ok empty gone'],
+    ['            group_pk=self.group_pk, author=self.user, content=content)', 'warn', 'ok empty gone'],
+    ['    except ValidationError:', '', 'empty'],
+    ['        return                                   # порожнє чи задовге', 'dim', 'empty'],
+    ['    except PermissionDenied:', '', 'gone'],
+    ['        await self.close(code=CLOSE_NOT_ALLOWED)  # 4403', 'bad', 'gone'],
+    ['        return', 'bad', 'gone'],
+    ['    await self.channel_layer.group_send(self.room_group_name, {"type": "chat_message", …})', 'ok', 'ok'],
+  ];
+  const O = {
+    join: ['Олена підключається', '<span class="pill ok">accept</span> → 101, підписка на <code>chat_group_7</code>, кадри <code>history</code>', 'Членство є: підписка, <code>accept()</code>, історія. З\'єднання відкрите.'],
+    bob: ['Боб підключається', '<span class="pill bad">close до accept</span> → рукостискання відхилено, браузер: 1006', '<code>is_group_member</code> = False: <code>close()</code> до <code>accept()</code>. Решта <code>connect</code> не виконується.'],
+    ok: ['Анна: «Привіт»', '<span class="pill ok">group_send</span> → кадр <code>message</code> усім у групі', 'Service повернув <code>ChatMessage(id=42)</code> — розсилаємо групі.'],
+    empty: ['Анна: «   »', '<span class="pill wait">тиша</span> → нічого не збережено, нікому не надіслано', '<code>ValidationError(\'Порожнє повідомлення.\')</code> — тихо ігноруємо. Так само з текстом довшим за 2000.'],
+    gone: ['Пише вже вилучена', '<span class="pill bad">close(4403)</span> → браузер: «Немає доступу до чату цієї групи»', 'Service на кожне повідомлення перевіряє членство: <code>PermissionDenied</code> → закрити з кодом 4403.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову · hello_app/consumers.py</p>
+    <h2>Один consumer — п'ять результатів</h2>
+    <p class="lead">Обери сценарій — підсвітяться рядки, які справді виконаються.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Consumer — <b>тонкий транспорт</b>: розібрати кадр → викликати selector/service → розіслати або закрити. Правила — у service. <code>tests_architecture.py</code> перевіряє, що <code>.objects</code> у <code>consumers.py</code> немає.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('join');
+});
+
+/* 16. Кордон довіри */
+add('trust', 'Потік даних', (el) => {
+  const R = [
+    ['Origin', '"https://evil.example" — будь-що', 'AllowedHostsOriginValidator', 'лише хости з ALLOWED_HOSTS'],
+    ['Cookie', 'sessionid=k3j9…', 'AuthMiddlewareStack', 'scope["user"] = &lt;User: olena&gt;'],
+    ['URL', '/ws/groups/<b>7</b>/chat/ — рядок "7"', 'int(...) + is_group_member', 'group_pk = 7, і olena — учасниця'],
+    ['Кадр', '\'{"content": "  &lt;b&gt;Хліб&lt;/b&gt;  "}\'', 'json.loads + post_chat_message', 'content = "&lt;b&gt;Хліб&lt;/b&gt;", 1–2000 символів, автор ще в групі'],
+    ['Час', 'з\'єднання відкрите годинами', 'кожне повідомлення + подія member.removed', 'права актуальні зараз, а не при підключенні'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>Що приходить ззовні — і що можна пропустити всередину</h2>
+    <p class="lead">Ліворуч — те, що надіслав браузер (і що міг надіслати будь-хто). Праворуч — те, чому вже можна вірити. Між ними — митниця: шари стеку, selector і service.</p>
+    <p class="tip">Другий кордон — на виході. Текст <code>&lt;b&gt;Хліб&lt;/b&gt;</code> зберігається як є і йде іншим браузерам як є. Тому <b>клієнт</b> екранує його (<code>escapeHtml</code>) перед <code>innerHTML</code> — і Олена бачить теги текстом.</p>
+  </div>
+  <div class="widget">
+    <div class="zones"><div class="zone out"><b>🌐 Ззовні: не довіряємо</b><span class="note">заголовки, cookie, URL, текст кадру</span></div><div class="zone in"><b>✅ Всередині: перевірено</b><span class="note">user, group_pk, чистий текст, актуальні права</span></div></div>
+    <table class="tbl"><thead><tr><th></th><th>🌐 сире</th><th>🛃 хто перевіряє</th><th>✅ можна далі</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td class="mono" style="font-size:13px">${r[1]}</td><td class="mono" style="font-size:13px">${r[2]}</td><td class="st"><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { $('.st', tr).innerHTML = `<span class="mono pop" style="font-size:13px;color:var(--ok)">${R[+tr.dataset.i][3]}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 17. Consumer: життєвий цикл */
+add('consumer', 'Consumer і channel layer', (el, ctx) => {
+  const EV = [
+    ['connect', '🔌 connect()', 'браузер відкрив з\'єднання', 'перевірити членство → group_add → accept() → історія', 'ok'],
+    ['receive', '📥 receive(text_data)', 'браузер надіслав кадр', 'json.loads → services.post_chat_message → group_send', 'warn'],
+    ['event', '📮 chat_message(event)', 'подія від channel layer', 'self.send(кадр message) своєму браузеру', 'ok'],
+    ['disconnect', '🔚 disconnect(code)', 'вкладку закрили / обрив', 'group_discard — відписатись від групи', 'dim'],
+  ];
+  const M = [['chat_message', 'chat_message()', 'нове повідомлення → кадр браузеру'], ['member.removed', 'member_removed()', 'вилучили саме нас → close(4403)'], ['group.deleted', 'group_deleted()', 'групи більше немає → close(4403)']];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 2 · consumer</p>
+    <h2>Consumer — «view для WebSocket», яка живе годинами</h2>
+    <p class="lead"><b>View</b> обробляє один запит і завершується. <b>Consumer</b> створюється на з'єднання і живе, поки воно відкрите: його методи викликаються знову й знову.</p>
+    <p>Два джерела подій: <b>браузер</b> (<code>receive</code>) і <b>channel layer</b> (методи за <code>"type"</code> події).</p>
+    <table class="tbl"><thead><tr><th>"type" у group_send</th><th>метод</th><th>що робить</th></tr></thead><tbody>
+      ${M.map(m => `<tr><td class="mono">${m[0]}</td><td class="mono">${m[1]}</td><td>${m[2]}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">Поглиблено: ${book('tutorials/07_async_django/7b_consumer/', '7B · Consumer')}, ${book('09_async_and_realtime/channels_websocket/', 'Channels and WebSocket')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Одне з'єднання Олени — натискай події</span>
+    <div class="controls">${EV.map(e => `<button class="btn ghost ev" data-k="${e[0]}" type="button">${e[1]}</button>`).join('')}<button class="btn" id="auto" type="button">Програти сесію</button></div>
+    <pre class="log" id="lg"><span class="dim"># consumer = GroupChatConsumer()  — один об'єкт на це з'єднання</span>
+</pre>
+    <div class="caption" id="cap">Consumer ще не існує: Олена тільки відкриває сторінку.</div>
+  </div>`;
+  const log = (s) => { const l = $('#lg', el); l.innerHTML += s + '\n'; l.scrollTop = l.scrollHeight; };
+  const fire = k => { const e = EV.find(x => x[0] === k); log(`<span class="${e[4]}">${esc(e[1])}</span>  <span class="dim"># ${esc(e[2])}</span>\n    ${esc(e[3])}`); $('#cap', el).innerHTML = `<b>${esc(e[1])}</b> — ${esc(e[2])}.`; };
+  $$('.ev', el).forEach(b => b.onclick = () => { ctx.run++; fire(b.dataset.k); });
+  $('#auto', el).onclick = async () => {
+    const my = ++ctx.run; $('#lg', el).innerHTML = '<span class="dim"># consumer = GroupChatConsumer()</span>\n';
+    for (const k of ['connect', 'event', 'receive', 'event', 'event', 'disconnect']) { fire(k); await sleep(900); if (my !== ctx.run) return; }
+    $('#cap', el).innerHTML = 'Один <code>connect</code>, багато <code>receive</code> і подій, один <code>disconnect</code>. Після нього об\'єкт consumer зникає.';
+  };
+});
+
+/* 18. Симулятор: два браузери */
+add('chat', 'Consumer і channel layer', (el, ctx) => {
+  const U = { olena: 'Олена', ann: 'Анна' };
+  let members = new Set(['olena', 'ann']), open = { olena: true, ann: true }, id = 42, min = 4;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Практика · два браузери</p>
+    <h2>Чат групи «Сім'я» — спробуй сам</h2>
+    <p class="lead">Ліворуч — вкладка Олени, праворуч — Анни. Пиши в будь-якій і дивись журнал сервера: кожне повідомлення проходить service і channel layer, і лише тоді з'являється в обох.</p>
+  </div>
+  <div class="widget">
+    <div class="chat2">${['olena', 'ann'].map(u => `
+      <div class="pane" id="p-${u}">
+        <div class="bar"><span class="sd" id="d-${u}"></span>${U[u]} (${u})<span class="stt" id="s-${u}">Підключено</span></div>
+        <div class="msgs" id="m-${u}"><div class="bub"><div class="ba">olena</div>Хто купує хліб?<div class="bt">18:01</div></div></div>
+        <div class="send"><input id="i-${u}" value="${u === 'ann' ? 'Привіт' : 'Я куплю'}" autocomplete="off" aria-label="повідомлення ${U[u]}"><button class="btn snd" data-u="${u}" type="button">Надіслати</button></div>
+      </div>`).join('')}
+    </div>
+    <div class="controls">
+      <button class="btn ghost" id="xss" type="button">Анна: &lt;b&gt;Хліб&lt;/b&gt;</button>
+      <button class="btn ghost" id="empty" type="button">Анна: порожнє</button>
+      <button class="btn ghost" id="rm" type="button">Олена вилучає Анну з групи</button>
+      <button class="btn ghost" id="back" type="button">Повернути Анну й перепідключити</button>
+    </div>
+    <pre class="log" id="lg" style="max-height:220px;overflow:auto"><span class="dim"># журнал сервера (daphne)</span>
+</pre>
+  </div>`;
+  const log = s => { const l = $('#lg', el); l.innerHTML += s + '\n'; l.scrollTop = l.scrollHeight; };
+  const bubble = (to, author, text) => {
+    const m = $('#m-' + to, el), mine = author === to;
+    m.insertAdjacentHTML('beforeend', `<div class="bub pop ${mine ? 'mine' : ''}">${mine ? '' : `<div class="ba">${esc(author)}</div>`}${esc(text)}<div class="bt">18:${String(min).padStart(2, '0')}</div></div>`);
+    m.scrollTop = m.scrollHeight;
+  };
+  const status = (u, ok, text) => { $('#d-' + u, el).classList.toggle('bad', !ok); $('#s-' + u, el).textContent = text; $('#i-' + u, el).disabled = !ok; $(`.snd[data-u="${u}"]`, el).disabled = !ok; };
+  const send = async (u, raw) => {
+    const my = ++ctx.run;
+    if (!open[u]) return;
+    log(`<span class="warn">↑ кадр від ${u}</span>  ${esc(JSON.stringify({content: raw}))}`);
+    await sleep(350); if (my !== ctx.run) return;
+    const text = raw.trim();
+    log(`  receive() → services.post_chat_message(group_pk=7, author=${u}, …)`);
+    await sleep(350); if (my !== ctx.run) return;
+    if (!text) { log('  <span class="dim">ValidationError: Порожнє повідомлення. → ігноруємо, нікому нічого</span>'); return; }
+    if (!members.has(u)) { log('  <span class="bad">PermissionDenied → close(code=4403)</span>'); open[u] = false; status(u, false, 'Немає доступу до чату цієї групи'); return; }
+    const mid = id++; min++;
+    log(`  <span class="ok">INSERT ChatMessage(id=${mid})</span>`);
+    await sleep(300); if (my !== ctx.run) return;
+    log(`  group_send("chat_group_7", {"type": "chat_message", "message_id": ${mid}, "author": "${u}", …})`);
+    await sleep(350); if (my !== ctx.run) return;
+    for (const to of ['olena', 'ann']) {
+      if (!open[to]) continue;
+      log(`  <span class="ok">↓ chat_message() → ${to}</span>`);
+      bubble(to, u, text);
+    }
+  };
+  $$('.snd', el).forEach(b => b.onclick = () => { const u = b.dataset.u, inp = $('#i-' + u, el), v = inp.value; inp.value = ''; send(u, v); });
+  $$('.send input', el).forEach(inp => inp.onkeydown = e => { if (e.key === 'Enter') { const u = inp.id.slice(2); const v = inp.value; inp.value = ''; send(u, v); } });
+  $('#xss', el).onclick = () => send('ann', '<b>Хліб</b>');
+  $('#empty', el).onclick = () => send('ann', '   ');
+  $('#rm', el).onclick = async () => {
+    const my = ++ctx.run;
+    if (!members.has('ann')) return;
+    members.delete('ann');
+    log('<span class="warn">HTTP POST /groups/7/ action=remove</span>  (Олена)');
+    log('  services.remove_user_from_group → DELETE auth_user_groups … → COMMIT');
+    await sleep(400); if (my !== ctx.run) return;
+    log('  on_commit → group_send("chat_group_7", {"type": "member.removed", "user_id": 2})');
+    await sleep(400); if (my !== ctx.run) return;
+    log('  member_removed() у consumer olena: не я → нічого');
+    if (open.ann) { log('  <span class="bad">member_removed() у consumer ann: це я → close(code=4403)</span>'); open.ann = false; status('ann', false, 'Немає доступу до чату цієї групи'); }
+  };
+  $('#back', el).onclick = () => {
+    ctx.run++; members.add('ann'); open.ann = true; status('ann', true, 'Підключено');
+    log('<span class="ok">ann знову в групі → новий WebSocket → connect() → accept() → історія</span>');
+  };
+});
+
+/* 19. Channel layer: пам'ять чи Redis */
+add('layer', 'Consumer і channel layer', (el, ctx) => {
+  let kind = 'mem';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Channel layer</p>
+    <h2>Пам'ять чи Redis: коли процесів більше одного</h2>
+    <p class="lead">Channel layer — поштова служба між consumers. <code>group_add</code> підписує з'єднання на групу, <code>group_send</code> доставляє подію всім підписникам.</p>
+    <table class="tbl"><thead><tr><th></th><th>InMemoryChannelLayer</th><th>RedisChannelLayer</th></tr></thead><tbody>
+      <tr><td>Де групи</td><td>у пам'яті процесу</td><td>у Redis</td></tr>
+      <tr><td>Кілька процесів</td><td>ні</td><td>так</td></tr>
+      <tr><td>Коли</td><td>розробка, тести, ноутбук</td><td>сервер (Docker, уроки 49–50)</td></tr>
+      <tr><td>У проєкті</td><td>без <code>REDIS_URL</code></td><td><code>REDIS_URL=redis://…</code></td></tr>
+    </tbody></table>
+    <p class="tip">Ті самі 76 тестів проходять з обома шарами. Це й перевірка, що в подіях лише JSON-сумісні значення (<code>user_id</code>, рядки, ISO-час), а не об'єкти моделей.</p>
+    <p class="note">Поглиблено: ${book('tutorials/09_deployment/redis/', '9 · Redis і Channel Layer')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сервер з двома процесами daphne</span>
+    <div class="tabs"><button class="btn ghost k" data-k="mem" type="button">InMemoryChannelLayer</button><button class="btn ghost k" data-k="redis" type="button">RedisChannelLayer</button></div>
+    <div class="procs">
+      <div class="proc" id="pr1"><b>Процес 1</b><span>⚙️ consumer Олени</span><span class="note mono" id="g1"></span></div>
+      <div class="proc" id="pr2"><b>Процес 2</b><span>⚙️ consumer Анни</span><span class="note mono" id="g2"></span></div>
+    </div>
+    <pre class="log" id="rd"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Анна пише «Привіт»</button></div>
+  </div>`;
+  const draw = () => {
+    $$('.k', el).forEach(b => b.classList.toggle('sel', b.dataset.k === kind));
+    ['#pr1', '#pr2'].forEach(p => $(p, el).classList.remove('got', 'miss'));
+    if (kind === 'mem') {
+      $('#g1', el).textContent = 'групи процесу 1: chat_group_7 = {Олена}'; $('#g2', el).textContent = 'групи процесу 2: chat_group_7 = {Анна}';
+      $('#rd', el).innerHTML = '<span class="dim"># Redis не використовується: у кожного процесу свій словник груп</span>';
+    } else {
+      $('#g1', el).textContent = 'групи — у Redis'; $('#g2', el).textContent = 'групи — у Redis';
+      $('#rd', el).innerHTML = '<span class="dim"># Redis (спрощено): одна група на всі процеси</span>\n<span class="warn">asgi:group:chat_group_7</span> → { specific.P1…!olena-канал, specific.P2…!ann-канал }';
+    }
+    $('#cap', el).innerHTML = 'Олену балансувальник відправив на процес 1, Анну — на процес 2. Що станеться?';
+  };
+  $$('.k', el).forEach(b => b.onclick = () => { ctx.run++; kind = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run; draw();
+    $('#cap', el).innerHTML = 'consumer Анни: <code>group_send("chat_group_7", …)</code>…';
+    await sleep(900); if (my !== ctx.run) return;
+    $('#pr2', el).classList.add('got');
+    if (kind === 'mem') { $('#pr1', el).classList.add('miss'); $('#cap', el).innerHTML = '<span class="pill bad">Олена нічого не бачить</span> Процес 2 знає лише своїх підписників — Анну. Кожен бачить тільки повідомлення «свого» процесу.'; }
+    else { $('#pr1', el).classList.add('got'); $('#cap', el).innerHTML = '<span class="pill ok">обидві бачать</span> Подія йде через Redis: процес 1 теж отримує її і викликає <code>chat_message()</code> в consumer Олени.'; }
+  };
+  draw();
+});
+
+/* 20. database_sync_to_async */
+add('dbsync', 'Consumer і channel layer', (el) => {
+  const V = {
+    bare: [[['history = selectors.recent_chat_messages(self.group_pk)', 'bad']], `<span class="bad">django.core.exceptions.SynchronousOnlyOperation:</span>
+You cannot call this from an async context - use a thread or sync_to_async.`, 'ORM — синхронний: він чекав би базу, блокуючи цикл подій, тобто <b>всі</b> чати. Django це забороняє і кидає помилку.'],
+    qs: [[['# у selector: return newest              ← QuerySet, не list', 'warn'], ['history = await database_sync_to_async(selectors.recent_chat_messages)(7)', ''], ['for msg in history:                        # ← SQL виконується ТУТ', 'bad']], `<span class="bad">SynchronousOnlyOperation</span> у for msg in history
+<span class="dim"># python manage.py test: FAILED (failures=1, errors=13)</span>`, 'Обгортка є, але QuerySet <b>лінивий</b>: з потоку повернулась «обіцянка», а SQL виконався в циклі подій під час <code>for</code>. Плюс зник <code>reversed(...)</code> — порядок від нових до старих.'],
+    ok: [[['# у selector: return list(reversed(newest))   ← SQL уже виконано', 'ok'], ['history = await database_sync_to_async(selectors.recent_chat_messages)(7)', 'ok'], ['for msg in history: await self.send(...)', 'ok']], `<span class="ok">50 кадрів history, від старих до нових</span>
+<span class="dim"># цикл подій вільний, поки потік чекає на базу</span>`, '<code>database_sync_to_async(f)(…)</code> — виконати синхронну функцію в пулі потоків і дочекатися результату через <code>await</code>. Той самий selector працює і з view (синхронно), і з consumer.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Async + ORM</p>
+    <h2>database_sync_to_async: ORM поза циклом подій</h2>
+    <p class="lead">Consumer — <code>async</code>. ORM Django — синхронний. Виклик ORM прямо в <code>async def</code> заблокував би цикл подій, тому Django його забороняє.</p>
+    <p>Звідси правило селекторів для consumer: повертати <b>список</b> (<code>list(...)</code>), а не QuerySet — SQL має виконатися всередині обгортки.</p>
+    <p class="tip">Ще одна деталь: <code>.order_by('-timestamp', '-id')[:50]</code> — «найновіші 50», <code>reversed</code> — показати від старих до нових. Другий ключ <code>-id</code> — бо два повідомлення можуть мати однаковий <code>timestamp</code>.</p>
+    <p class="note">Поглиблено: ${book('09_async_and_realtime/async_06_sync_to_async_full/', 'sync_to_async')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="bare" type="button">ORM напряму</button><button class="btn ghost t" data-k="qs" type="button">Обгортка + QuerySet</button><button class="btn ghost t" data-k="ok" type="button">Обгортка + list</button></div>
+    <div id="c"></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(V[k][0]); $('#out', el).innerHTML = V[k][1]; $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('bare');
+});
+
+/* 21. Права на кожне повідомлення */
+add('rights', 'Безпека і помилки', (el, ctx) => {
+  const V = {
+    before: [`<span class="dim"># стартовий код: членство перевіряється лише в connect()</span>
+Анна в групі: False
+Анна отримала: Обговорюємо подарунок для Анни
+збережено від Анни: 1`, 'Анна вже не учасниця, але її канал досі в групі channel layer (отримує), а в <code>receive</code> перевірки немає (пише). Сторінка групи її не пустить (<code>404</code>), а відкритий WebSocket — пускає.'],
+    after: [`<span class="dim"># після рефакторингу 3</span>
+remove_user_from_group(group, ann)
+  → on_commit: group_send(..., {"type": "member.removed", "user_id": 2})
+consumer ann: <span class="bad">close(code=4403)</span>
+consumer olena: <span class="ok">нічого</span>
+браузер ann: «Немає доступу до чату цієї групи», без перепідключення`, 'Дві речі: <b>service перевіряє членство на кожне повідомлення</b> (<code>PermissionDenied</code> → 4403) і <b>вилучення закриває відкриті чати одразу</b> — подією після COMMIT.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 3 · знахідка 1</p>
+    <h2>Права — не лише при вході, а на кожне повідомлення</h2>
+    <p class="lead">У HTTP кожен запит — нова перевірка. WebSocket-з'єднання живе годинами, а права за цей час можуть змінитися.</p>
+    <details class="reveal"><summary>🔮 Тест «не учасника не пускає» зелений. Чому дірка все одно є?</summary>Тест перевіряв <b>момент підключення</b>. Анну вилучили <b>під час</b> відкритого з'єднання — такого тесту не було. Новий: <code>test_removed_member_is_disconnected</code>.</details>
+    <p class="note">Поглиблено: ${book('tutorials/07_async_django/7b_consumer/', '7B · Consumer: що перевіряти у connect()')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="before" type="button">До: перевірка лише в connect()</button><button class="btn ghost t" data-k="after" type="button">Після рефакторингу</button></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+    ${codeLines([
+      ['def notify_chat(group_pk, event):', ''],
+      ['    layer = get_channel_layer()', ''],
+      ['    if layer is not None:', ''],
+      ['        transaction.on_commit(lambda: async_to_sync(layer.group_send)(', 'warn'],
+      ['            chat_group_name(group_pk), event))', 'warn'],
+    ])}
+    <p class="note">Подія — <b>після COMMIT</b>: інакше consumer міг би перевірити базу і ще побачити старе членство.</p>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#out', el).innerHTML = V[k][0]; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('before');
+});
+
+/* 22. Origin і CSWSH */
+add('origin', 'Безпека і помилки', (el) => {
+  const O = [['http://127.0.0.1:8000', 'наша сторінка'], ['https://evil.example', 'чужий сайт'], ['http://localhost.evil.example', 'схоже на localhost'], ['', 'без Origin']];
+  let o = 1, guard = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 4 · знахідка 2</p>
+    <h2>Звідки прийшло з'єднання: Origin</h2>
+    <p class="lead">HTML-форми захищає CSRF-токен. У WebSocket-рукостисканні токена немає, а cookie сесії браузер надсилає на наш сайт <b>з будь-якої сторінки</b>.</p>
+    <pre class="log"><span class="dim">// на evil.example, поки Олена залогінена в нотатках:</span>
+new WebSocket("wss://notes.example/ws/groups/7/chat/")
+<span class="dim">// cookie Олени піде разом із запитом</span></pre>
+    <p>Це <b>Cross-Site WebSocket Hijacking</b>: чужа сторінка читає історію чату від імені Олени. Але заголовок <code>Origin</code> сторінка підробити не може — його ставить браузер.</p>
+    <p class="tip">На сервері (<code>DEBUG=0</code>) без <code>DJANGO_ALLOWED_HOSTS=notes.example</code> список порожній — і чат не приймає <b>жодного</b> з'єднання.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">1. Стек у asgi.py</span>
+    <div class="tabs"><button class="btn ghost g" data-g="0" type="button">Старт: AuthMiddlewareStack(URLRouter)</button><button class="btn ghost g" data-g="1" type="button">+ AllowedHostsOriginValidator</button></div>
+    <span class="wlabel">2. Origin рукостискання (cookie — Олени)</span>
+    <div class="tabs">${O.map((x, i) => `<button class="btn ghost o" data-i="${i}" type="button">${x[0] ? esc(x[0].replace(/^https?:\/\//, '')) : '(немає)'}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = () => {
+    $$('.g', el).forEach(b => b.classList.toggle('sel', +b.dataset.g === +guard));
+    $$('.o', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === o));
+    const ok = !guard || o === 0;
+    $('#out', el).innerHTML = `GET /ws/groups/7/chat/  Upgrade: websocket\nOrigin: ${O[o][0] || '<span class="dim">(немає)</span>'}\nCookie: sessionid=…(Олена)\n\n${ok ? '<span class="ok">connect() → (True, None)  — з\'єднання прийнято</span>' : '<span class="bad">відмова в рукостисканні — consumer навіть не створено</span>'}`;
+    $('#cap', el).innerHTML = ok
+      ? (o === 0 ? 'Наша сторінка — так і має бути.' : `<span class="pill bad">дірка</span> ${esc(O[o][1])} отримав чат від імені Олени. Справжній запуск стартового стеку з <code>Origin: https://evil.example</code>: <code>(True, None)</code>.`)
+      : `<span class="pill ok">захищено</span> ${esc(O[o][1])}: хост не з <code>ALLOWED_HOSTS</code>${o === 2 ? ' — порівнюється <b>весь</b> домен, а не початок рядка' : ''}.`;
+  };
+  $$('.g', el).forEach(b => b.onclick = () => { guard = b.dataset.g === '1'; show(); });
+  $$('.o', el).forEach(b => b.onclick = () => { o = +b.dataset.i; show(); });
+  show();
+});
+
+/* 23. XSS: escapeHtml */
+add('xss', 'Безпека і помилки', (el) => {
+  const P = ['<b>Хліб</b>', '<img src=x onerror=alert(1)>', 'Купи молоко & сир'];
+  const escJs = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Другий кордон · вихід</p>
+    <h2>Текст Анни в браузері Олени</h2>
+    <p class="lead">Сервер зберігає текст <b>як є</b> і розсилає як є. Шаблон Django тут не допоможе: повідомлення вставляє JavaScript через <code>innerHTML</code>.</p>
+    <p>Тому <code>group_chat.js</code> екранує <b>кожне</b> поле від користувача перед вставкою: <code>escapeHtml(data.author)</code>, <code>escapeHtml(data.content)</code>.</p>
+    ${codeLines([
+      ['function escapeHtml(str) {', ''],
+      ['    return String(str)', ''],
+      ["        .replace(/&/g, '&amp;')     // першим!", 'warn'],
+      ["        .replace(/</g, '&lt;')", ''],
+      ["        .replace(/>/g, '&gt;')", ''],
+      ['        .replace(/"/g, \'&quot;\')', ''],
+      ["        .replace(/'/g, '&#039;');", ''],
+      ['}', ''],
+    ])}
+    <p class="note">Тест <code>JsEscapeTests</code> запускає цю функцію в Node.js і перевіряє, що <code>innerHTML</code> отримує лише екрановані поля.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що надіслала Анна</span>
+    <div class="tabs">${P.map((p, i) => `<button class="btn ghost p" data-i="${i}" type="button">${esc(p)}</button>`).join('')}</div>
+    <table class="tbl"><thead><tr><th></th><th>у innerHTML піде</th><th>Олена побачить</th></tr></thead><tbody>
+      <tr><td><span class="pill bad">без escapeHtml</span></td><td class="mono" id="r1"></td><td id="v1"></td></tr>
+      <tr><td><span class="pill ok">з escapeHtml</span></td><td class="mono" id="r2"></td><td id="v2"></td></tr>
+    </tbody></table>
+  </div>`;
+  const show = i => {
+    const s = P[i];
+    $$('.p', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    $('#r1', el).textContent = s; $('#r2', el).textContent = escJs(s);
+    $('#v1', el).innerHTML = i === 0 ? '<b>Хліб</b> <span class="note">(жирний — браузер виконав тег)</span>' : i === 1 ? '<span class="pill bad">⚠ виконається JS: alert(1)</span> <span class="note">— і міг би вкрасти дані сторінки</span>' : 'Купи молоко &amp; сир';
+    $('#v2', el).textContent = s;
+  };
+  $$('.p', el).forEach(b => b.onclick = () => show(+b.dataset.i)); show(0);
+});
+
+/* 24. Типові помилки */
+add('mistakes', 'Безпека і помилки', (el) => {
+  const M = [
+    ['"daphne" не першим', 'WebSocket-адреса — 404, у консолі браузера помилка з\'єднання.', '<code>runserver</code> лишився WSGI. <code>"daphne"</code> — першим в <code>INSTALLED_APPS</code>.'],
+    ['Імпорт routing до get_asgi_application()', '<code>AppRegistryNotReady: Apps aren\'t loaded yet.</code>', 'Спершу <code>django_asgi_app = get_asgi_application()</code>, потім імпорти з <code>hello_app</code>.'],
+    ['ORM прямо в async def', '<code>SynchronousOnlyOperation</code>', '<code>database_sync_to_async(selector)(…)</code>; selector повертає список.'],
+    ['group_send з "type" без методу', '<code>ValueError: No handler for message type …</code> — consumer падає.', '<code>"type": "chat_message"</code> ↔ <code>async def chat_message(self, event)</code>.'],
+    ['Забули group_discard', 'Доставка йде в мертві канали, пам\'ять росте.', '<code>disconnect()</code>: <code>group_discard(room_group_name, channel_name)</code>.'],
+    ['Права лише в connect()', 'Вилучений з групи читає й пише далі.', 'Перевірка в service на кожне повідомлення + подія <code>member.removed</code>.'],
+    ['Немає AllowedHostsOriginValidator', 'Чужий сайт відкриває чат від імені користувача.', 'Обгорнути WebSocket-стек валідатором; на сервері — <code>DJANGO_ALLOWED_HOSTS</code>.'],
+    ['innerHTML без escapeHtml', 'XSS: текст повідомлення виконується як HTML/JS.', '<code>escapeHtml</code> для кожного поля від користувача.'],
+    ['InMemory на сервері з кількома процесами', 'Частина людей «не чує» інших.', '<code>RedisChannelLayer</code> через <code>REDIS_URL</code>.'],
+    ['TestCase для тестів consumer', 'Дані з <code>setUp</code> для consumer «не існують».', '<code>TransactionTestCase</code>: consumer ходить у базу з іншого потоку.'],
+    ['Багаторядковий {# … #} у шаблоні', 'Коментар потрапляє в HTML як текст; слово <code>&lt;script&gt;</code> в ньому ламає сторінку.', '<code>{% comment %} … {% endcomment %}</code>; тест <code>test_template_comments_are_not_rendered</code>.'],
+    ['Перепідключення після 4403', 'Безкінечні спроби кожні 30 с, які нічого не дадуть.', 'Коди 4000–4999 — стоп; після 5 невдалих спроб — повідомлення.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Дебаг</p>
+    <h2>Дванадцять типових помилок з чатом</h2>
+    <p class="lead">Натисни картку — побачиш, як це виправити. Більшість із них у нашому проєкті ловить хоча б один тест.</p>
+    <p class="tip blue">Де дивитися: консоль браузера (вкладка Network → WS → кадри), термінал <code>runserver</code>, <code>python manage.py test hello_app.tests_chat</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" style="overflow-wrap:anywhere;min-width:0" data-i="${i}"><h3>${m[0]}</h3><span class="note">${m[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => { c.classList.toggle('sel'); $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop" style="white-space:normal">✔ ${M[+c.dataset.i][2]}</span>` : ''; });
+});
+
+/* 25. Тести: WebsocketCommunicator */
+add('tests', 'Безпека і помилки', (el, ctx) => {
+  const ST = [
+    ['olena, ann = communicator_for(7, olena), communicator_for(7, ann)', 'Два «браузери» без сервера й мережі: стек збирається для конкретного користувача.'],
+    ['assert (await olena.connect())[0]  ·  assert (await ann.connect())[0]', 'Обидві підключились: <code>connect()</code> повертає <code>(True, subprotocol)</code>.'],
+    ['await database_sync_to_async(services.remove_user_from_group)(group, ann)', 'Те, що в житті робить Олена на сторінці групи.'],
+    ["closed = await ann.receive_output(timeout=1)", "Анна отримала <code>{'type': 'websocket.close', 'code': 4403}</code>."],
+    ['assert await olena.receive_nothing(timeout=0.3)', 'Олені — нічого: подія не для неї.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Тести</p>
+    <h2>WebsocketCommunicator — «браузер» у тесті</h2>
+    <p class="lead">Він підключається до consumer напряму і дає <code>connect()</code>, <code>send_json_to()</code>, <code>receive_json_from()</code>, <code>receive_nothing()</code>.</p>
+    <p class="tip">Тести consumer — <code>TransactionTestCase</code>, а не <code>TestCase</code>: consumer ходить у базу з іншого потоку (<code>database_sync_to_async</code>), а транзакцію <code>TestCase</code> інший потік не бачить.</p>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Що</th><th>Тестів</th></tr></thead><tbody>
+      <tr><td class="mono">tests_consumers.py</td><td>з книги без змін</td><td>9</td></tr>
+      <tr><td class="mono">tests_chat.py</td><td>service, сторінка, вилучення, Origin, escapeHtml</td><td>18</td></tr>
+      <tr><td class="mono">інші</td><td>уроки 35–45 + consumers.py без ORM</td><td>49</td></tr>
+    </tbody></table>
+    <p class="note">Поглиблено: ${book('tutorials/06_testing/test_consumers/', '6 · Тестування consumers')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">test_removed_member_is_disconnected</span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити тест</button><button class="btn ghost" id="all" type="button">python manage.py test</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el); lg.innerHTML = '';
+    for (let i = 0; i < ST.length; i++) {
+      $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+      lg.innerHTML += esc(ST[i][0]) + '\n'; $('#cap', el).innerHTML = ST[i][1];
+      await sleep(1100); if (my !== ctx.run) return;
+    }
+    lg.innerHTML += '<span class="ok">ok</span>';
+  };
+  $('#all', el).onclick = () => { ctx.run++; $('#lg', el).innerHTML = `$ python manage.py test\n<span class="ok">............................................................................</span>\n----------------------------------------------------------------------\nRan 76 tests in 90.405s\n\n<span class="ok">OK</span>`; $('#cap', el).innerHTML = 'На стартовому коді <code>tests_chat.py</code> давав 9 червоних. Після рефакторингу — 76 зелених, і з InMemory, і з Redis + PostgreSQL.'; };
+});
+
+/* 26. Поглиблення: продакшн і перепідключення */
+add('production', 'Поглиблення', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · продакшн</p>
+    <h2>Що змінюється на справжньому сервері</h2>
+    <table class="tbl"><thead><tr><th>Розробка</th><th>Сервер</th></tr></thead><tbody>
+      <tr><td><code>runserver</code> (daphne)</td><td>daphne / uvicorn, кілька процесів</td></tr>
+      <tr><td>InMemoryChannelLayer</td><td>RedisChannelLayer (<code>REDIS_URL</code>)</td></tr>
+      <tr><td><code>ws://127.0.0.1:8000</code></td><td><code>wss://</code> за nginx з HTTPS</td></tr>
+      <tr><td>DEBUG: localhost дозволено</td><td><code>DJANGO_ALLOWED_HOSTS</code> — інакше чат мовчить</td></tr>
+      <tr><td>—</td><td>nginx: <code>proxy_set_header Upgrade $http_upgrade;</code> і <code>Connection "upgrade"</code> для <code>/ws/</code></td></tr>
+    </tbody></table>
+    <p class="note">Docker, Redis як сервіс і деплой — уроки 49–50.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перепідключення з backoff (group_chat.js)</span>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap">Сервер перезапустили під час деплою — усі вкладки отримали <code>onclose</code> одночасно.</div>
+    <div class="controls"><button class="btn" id="drop" type="button">Сервер перезапустився (1006)</button><button class="btn ghost" id="dead" type="button">Сервер лежить довго</button><button class="btn ghost" id="deny" type="button">Відмова 4403</button></div>
+    <p class="note">Чому не <code>setTimeout(connect, 3000)</code>? Тисяча вкладок перепідключилась би в одну мить — «шторм». Backoff подвоює паузу, jitter розносить клієнтів у часі.</p>
+  </div>`;
+  const run = async (fails) => {
+    const my = ++ctx.run, lg = $('#lg', el); lg.innerHTML = '<span class="bad">onclose code=1006</span>\n';
+    let delay = 1000;
+    for (let a = 1; a <= 6; a++) {
+      if (a > 5) { lg.innerHTML += '<span class="bad">failedAttempts > 5 → setStatus("gave_up")</span>\n«Не вдалося підключитись. Онови сторінку пізніше»'; return; }
+      const j = Math.round(Math.random() * 1000);
+      lg.innerHTML += `спроба ${a}: чекаємо ${delay} + ${j} мс (jitter)\n`;
+      await sleep(500); if (my !== ctx.run) return;
+      if (a > fails) { lg.innerHTML += '<span class="ok">onopen → «Підключено», backoff скинуто до 1 с</span>'; return; }
+      lg.innerHTML += '  <span class="dim">onclose 1006</span>\n';
+      delay = Math.min(delay * 2, 30000);
+    }
+  };
+  $('#drop', el).onclick = () => run(2);
+  $('#dead', el).onclick = () => run(99);
+  $('#deny', el).onclick = () => { ctx.run++; $('#lg', el).innerHTML = '<span class="bad">onclose code=4403</span>\n4000 ≤ code < 5000 → setStatus("forbidden")\n«Немає доступу до чату цієї групи»  — без спроб'; };
+});
+
+/* 27. Поглиблення: presence — зміна протоколу */
+add('presence', 'Поглиблення', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · розібраний приклад</p>
+    <h2>«Хто зараз у чаті» — і чому впали 10 старих тестів</h2>
+    <p class="lead">Задача: при підключенні й відключенні всі в групі отримують <code>{"type": "presence", "user": "ann", "online": true}</code>. У базу нічого не пишемо — це подія транспорту, тож лише consumer.</p>
+    ${codeLines([
+      ['async def connect(self):', ''],
+      ['    ...', 'dim'],
+      ['    await self.accept()', ''],
+      ['    await self.channel_layer.group_send(self.room_group_name, {', 'ok'],
+      ['        "type": "presence", "user": self.user.username, "online": True})', 'ok'],
+      ['', ''],
+      ['async def presence(self, event):', 'ok'],
+      ['    await self.send(text_data=json.dumps(event))', 'ok'],
+    ])}
+    <p class="note">Спробуй сам: «Анна друкує…» — <code>{"typing": true}</code> не частіше ніж раз на 2 с, розсилка всім, <b>крім</b> автора, вилученому — 4403.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Справжній вивід після додавання presence</span>
+    <pre class="log">FAIL: test_message_broadcast_to_other_member (…)
+AssertionError: 'presence' != 'message'
+FAIL: test_message_stays_within_group (…)
+AssertionError: False is not true : Carol не має отримувати повідомлення з іншої групи
+...
+<span class="bad">FAILED (failures=9, errors=1)</span></pre>
+    <details class="reveal"><summary>🔮 Чому червоні тести, яких ми не чіпали?</summary>Вони читали «наступний кадр» і чекали <code>message</code> або тиші, а першим тепер приходить <code>presence</code> (кожен отримує і <b>власну</b>). Carol не отримала нічого з чужої групи — вона отримала свою presence. Це зміна <b>протоколу</b>: кожен клієнт, що покладався на порядок кадрів, мусить знати новий тип. Тести оновлюють — пропускають кадри <code>presence</code>, де вони не перевіряються.</details>
+  </div>`;
+});
+
+/* 28. Що далі */
+add('route', 'Що далі', (el) => {
+  const B = [
+    ['HTTP проти WebSocket', 'tutorials/07_async_django/7b_websocket_protocol/', '7B · WebSocket протокол'],
+    ['ASGI і Channels', 'tutorials/07_async_django/7b_asgi_stack/', '7B · ASGI stack'],
+    ['Налаштування', 'tutorials/07_async_django/7b_channels_settings/', '7B · Channels settings'],
+    ['Consumer', 'tutorials/07_async_django/7b_consumer/', '7B · Consumer'],
+    ['JS-клієнт', 'tutorials/07_async_django/7b_websocket_client/', '7B · WebSocket клієнт'],
+    ['Channel layer', 'tutorials/09_deployment/redis/', '9 · Redis і Channel Layer'],
+    ['Тести consumer', 'tutorials/06_testing/test_consumers/', '6 · Тестування consumers'],
+    ['Async views і ORM', 'tutorials/07_async_django/7a_async_views/', '7A · Async Views та ORM'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що далі</p>
+    <h2>Куди рухається проєкт і де читати</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях — крок 7 Django-книги <a href="${TUT}" target="_blank" rel="noopener"><b>Zero to Hero</b></a>: спершу частина 7B (чат), потім 7A.</p>
+    <div class="route">
+      <span class="ls">47</span><span>Security advanced: CSWSH і права на кожне повідомлення — частина ширшої картини.</span>
+      <span class="ls">49–50</span><span>Docker і деплой: кілька процесів сервера, Redis як channel layer, <code>DJANGO_ALLOWED_HOSTS</code>.</span>
+    </div>
+    <p class="tip green">Ноутбук заняття — чат з кількома «браузерами» прямо в ноутбуці, без сервера: <code>note_lesson_46_chat_student.ipynb</code> поруч із цією презентацією.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Тема → крок книги</span>
+    <table class="tbl"><tbody>${B.map(b => `<tr><td>${b[0]}</td><td>${book(b[1], b[2])}</td></tr>`).join('')}</tbody></table>
+    <p>${book('tutorials/07_async_django/', 'Крок 7. Async Django')} · ${book('tutorials/07_async_django/checkpoint/', 'Контрольна точка кроку 7')} · ${book('12_final_project/async_and_chat/', 'Async та Chat у готовому проєкті')}</p>
+  </div>`;
+});
+
+/* 29. Квіз */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Чому для WebSocket потрібен ASGI, а не WSGI?', ['WSGI не вміє JSON', 'З\'єднання живе годинами; потік на кожне — не вистачить', 'ASGI швидше рендерить шаблони', 'WSGI не підтримує cookie'], 1, 'WSGI — «запит → відповідь → кінець», працівник на запит. ASGI тримає тисячі відкритих з\'єднань одним циклом подій.'],
+    ['Яким статусом сервер відповідає на рукостискання WebSocket?', ['200 OK', '201 Created', '101 Switching Protocols', '302 Found'], 2, '<b>101</b>: «переходимо на інший протокол». Далі — кадри по тому самому TCP.'],
+    ['Навіщо get_asgi_application() викликати до імпорту routing?', ['Для швидкості', 'Він робить django.setup(); інакше AppRegistryNotReady', 'Так вимагає PEP 8', 'Щоб працював Redis'], 1, '<code>routing</code> імпортує consumers → selectors → моделі. Моделі можна імпортувати лише після <code>setup()</code>.'],
+    ['recent_chat_messages повертає QuerySet замість list. Що буде?', ['Нічого', 'SynchronousOnlyOperation у connect()', 'Повідомлення задвоюються', '404'], 1, 'SQL виконається в циклі подій під час <code>for msg in history</code> — Django кидає <code>SynchronousOnlyOperation</code>.'],
+    ['Олена на процесі 1, Анна на процесі 2, InMemoryChannelLayer. Що вони бачать?', ['Усе', 'Кожна — лише свої повідомлення', 'Нічого, чат не відкриється', 'Лише історію'], 1, 'Групи в пам\'яті — окремі в кожному процесі. Потрібен <code>RedisChannelLayer</code>.'],
+    ['group_send(..., {"type": "member.removed", ...}). Який метод consumer викличеться?', ['member.removed()', 'member_removed()', 'receive()', 'chat_message()'], 1, 'Крапка → підкреслення: <code>member_removed</code>.'],
+    ['Чому перевірки членства лише в connect() недостатньо?', ['connect() повільний', 'З\'єднання живе довше за права', 'Django не дозволяє', 'Через Redis'], 1, 'Вилучений з групи лишається «своїм» для відкритого consumer. Потрібна перевірка на кожне повідомлення + подія, що закриває з\'єднання.'],
+    ['Від чого захищає AllowedHostsOriginValidator?', ['Від XSS', 'Від SQL-ін\'єкцій', 'Від Cross-Site WebSocket Hijacking', 'Від DDoS'], 2, 'Чужа сторінка відкриває WebSocket до нашого сайту з cookie користувача. CSRF-токена в рукостисканні немає, а <code>Origin</code> підробити сторінка не може.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань про чат</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 30. Підсумок */
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П'ять речень, які варто запам'ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>WebSocket</b> — одне з'єднання, писати можуть обидві сторони; відкривається HTTP-запитом з <code>Upgrade</code>, відповідь <b>101</b>.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>ASGI</b> тримає тисячі з'єднань одним циклом подій; <code>ProtocolTypeRouter</code>: HTTP → Django, WebSocket → Channels.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>Consumer</b> — тонкий транспорт над selectors і services; ORM — через <code>database_sync_to_async</code>, selector повертає список.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span><b>Channel layer</b>: <code>group_add</code> / <code>group_send</code>, <code>type</code> → метод; пам'ять — один процес, Redis — кілька.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span><b>Захист у шарах</b>: Origin → сесія → членство при connect → на кожне повідомлення → <code>escapeHtml</code> на клієнті.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['polling дорогий → WebSocket', 'daphne першим + ASGI_APPLICATION + CHANNEL_LAYERS', 'asgi.py: Origin → сесія → URLRouter', 'routing.py → GroupChatConsumer', 'consumer викликає selectors і services', 'group_send → chat_message() у кожному', 'права на кожне повідомлення, member.removed → 4403', '76 тестів: InMemory і Redis'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

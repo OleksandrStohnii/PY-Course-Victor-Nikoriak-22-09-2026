@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як будують архітектуру застосунку</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як будують архітектуру застосунку» --- */
+.split2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; }
+.amap { display: flex; flex-direction: column; gap: 10px; }
+.arow { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; }
+.arow .al { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.arow .ac { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.chips { display: flex; flex-direction: column; gap: 6px; }
+.chip { text-align: left; font-family: var(--mono); font-size: 13px; background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; cursor: pointer; white-space: pre-wrap; word-break: break-word; }
+.chip:hover { border-color: var(--signal); }
+.chip.sel { border-color: var(--signal); background: var(--signal-soft); }
+.chip.right { border-color: var(--ok); background: var(--ok-soft); cursor: default; }
+.chip.wrong { border-color: var(--bad); background: var(--bad-soft); cursor: default; }
+.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lanes .btn { font-size: 14px; padding: 8px 6px; }
+.zones { display: grid; grid-template-columns: 1fr 20px 1fr; gap: 8px; align-items: center; }
+.zones .pill { justify-content: center; }
+.card, .tbl td { min-width: 0; overflow-wrap: anywhere; }
+.card code, .tbl td code { white-space: normal; }
+@media (max-width: 900px) { .split2 { grid-template-columns: 1fr; } .lanes { grid-template-columns: 1fr 1fr; } .arow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як будують архітектуру застосунку</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* вузол-рядок для .flow */
+const flowNode = n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`;
+const playFlow = async (el, ctx, caps, ms) => {
+  const my = ++ctx.run, nodes = $$('.flow .node', el);
+  nodes.forEach(n => n.classList.remove('on', 'done'));
+  for (let i = 0; i < nodes.length; i++) {
+    if (i) nodes[i - 1].classList.replace('on', 'done');
+    nodes[i].classList.add('on'); if (caps) $('#cap', el).innerHTML = caps[i];
+    await sleep(ms); if (my !== ctx.run) return;
+  }
+  nodes[nodes.length - 1].classList.replace('on', 'done');
+};
+
+/* 1. Титул */
+add('start', 'Навіщо архітектура', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 45 · Архітектура застосунків і патерни</p>
+    <h1>Як будують архітектуру застосунку</h1>
+    <p class="lead">Сьогодні застосунок нотаток <b>не вчиться нічому новому</b>. Змінюється лише те, <span class="key">як</span> розкладено код: хто приймає запит, хто вирішує «кому можна», хто змінює дані.</p>
+    <p>Приклад — <code>crispy_notes_project</code>: Олена редагує нотатку «План ремонту» своєї групи «Сім’я». Подивись, через які шари проходить цей запит.</p>
+    <p class="tip">Головне речення: <span class="key">view не знає SQL, selector не знає HTTP, service не знає форм.</span> Кожен шар знає лише сусіда нижче.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і запит пройде крізь шари</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Сім зупинок між браузером і базою. Натисни «Запустити».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити POST /notes/7/edit/</button></div>
+  </div>`;
+  const N = [
+    ['🌐', 'Браузер', 'POST /notes/7/edit/ — форма «Зберегти»'],
+    ['🧭', 'urls.py', '"notes/&lt;int:pk&gt;/edit/" → NoteUpdateView'],
+    ['🚪', 'View — транспорт', 'вхід? форма валідна? куди перенаправити?'],
+    ['🔎', 'selectors.py — читання', 'notes_visible_to(user): хто що бачить'],
+    ['⚙️', 'services.py — запис', 'update_note(note, title=…, priority=…)'],
+    ['🗄️', 'ORM', 'QuerySet → SELECT … / UPDATE …'],
+    ['🐘', 'PostgreSQL або SQLite', 'яка саме — каже DATABASE_URL'],
+  ];
+  const C = [
+    'Браузер надсилає форму: <code>title=План ремонту кухні&amp;priority=3</code>.',
+    '<b>urls.py</b> знаходить маршрут і передає <code>pk=7</code> у class-based view.',
+    '<b>View</b> — лише транспорт: перевіряє вхід, розбирає форму і вирішує, яку відповідь дати. SQL тут немає.',
+    '<b>Selector</b> повертає QuerySet «нотатки, які Олена бачить». Правило доступу вже вшите в SQL.',
+    '<b>Service</b> змінює дані: оновлює поля нотатки і теги. Його ж викличе й API.',
+    '<b>ORM</b> перекладає все це в SQL з параметрами.',
+    '<b>База</b> виконує запит. Код не знає, SQLite це чи PostgreSQL. Відповідь: <b>302 → /notes/7/</b>.',
+  ];
+  $('#fl', el).innerHTML = N.map(flowNode).join('');
+  $('#go', el).onclick = () => playFlow(el, ctx, C, 1500);
+});
+
+/* 2. Дві вади */
+add('bugs', 'Навіщо архітектура', (el) => {
+  const B = [
+    ['Олена ділиться списком справ «Ремонт» з Анною <b>і</b> Бобом. Потім відкриває свою сторінку списку. Що вона побачить?', ['200 — список', '404 — не знайдено', '500 — помилка сервера'], 2, '<b>500.</b> <code>MultipleObjectsReturned: get() returned more than one TodoList -- it returned 2!</code> Падає саме <b>власниця</b>. Чому — розберемо на екрані про <code>distinct()</code>.'],
+    ['Анна — учасниця групи «Сім’я». У її переліку покупок є список групи «На тиждень». Вона клацає на нього. Що буде?', ['200 — список', '404 — не знайдено', '403 — заборонено'], 1, '<b>404.</b> Перелік (<code>get_user_shopping_lists</code>) знав про групи, а сторінка (<code>get_shopping_list_detail</code>) — ні. Урок 41 оновив одну копію правила і забув другу.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>Дві вади, яких не бачив жоден із 29 тестів</h2>
+    <p class="lead">Після уроку 41 нотатки вміли все: сторінки, API, групи, JWT. Тести зелені. А в користувачів — дві помилки.</p>
+    <p>🔮 Передбач, потім натисни відповідь.</p>
+    <p class="tip">Спільна причина: правило «хто що бачить» записано <b>в кількох місцях</b> — у selectors і у views. Копії розійшлися. Кожна копія правила — ще одне місце, яке треба не забути змінити.</p>
+  </div>
+  <div class="widget">
+    ${B.map((b, i) => `<div class="card" data-i="${i}"><span class="wlabel">Вада ${i + 1}</span><p>${b[0]}</p><div class="controls">${b[1].map((o, j) => `<button type="button" class="btn ghost o" data-j="${j}">${o}</button>`).join('')}</div><p class="fb note"></p></div>`).join('')}
+  </div>`;
+  $$('.card', el).forEach(c => $$('.o', c).forEach(b => b.onclick = () => {
+    const q = B[+c.dataset.i], ok = +b.dataset.j === q[2];
+    $$('.o', c).forEach((x, n) => x.classList.toggle('sel', n === q[2]));
+    $('.fb', c).innerHTML = `${ok ? '<span class="pill ok">Так</span>' : '<span class="pill bad">Ні</span>'} ${q[3]}`;
+  }));
+});
+
+/* 3. Товстий view */
+add('fat', 'Навіщо архітектура', (el) => {
+  const R = {
+    http: ['HTTP', 'info', 'Знає про запит, форму, повідомлення, редирект. Це справжня робота view.'],
+    rule: ['правило доступу', 'bad', 'Хто що бачить і хто що змінює. Та сама умова є ще у двох selectors і ще одному view. Копія!'],
+    write: ['зміна даних', 'hot', 'Бізнес-дія: оновити поля і теги. Її ж потрібно викликати з API — але вона тут, у view.'],
+  };
+  const L = [
+    ['@login_required', 'http'],
+    ['def note_edit(request, pk):', 'http'],
+    ['    user_groups = request.user.groups.all()', 'rule'],
+    ['    note = get_object_or_404(', 'rule'],
+    ['        Note.objects.filter(Q(user=request.user) | Q(group__in=user_groups)), pk=pk)', 'rule'],
+    ['    if note.user != request.user:', 'rule'],
+    [`        messages.error(request, 'Ти не можеш редагувати нотатку іншого користувача.')`, 'http'],
+    [`        return redirect('hello_app:note_detail', pk=pk)`, 'http'],
+    [`    if request.method == 'POST':`, 'http'],
+    ['        form = NoteForm(request.POST, instance=note, user=request.user)', 'http'],
+    ['        if form.is_valid():', 'http'],
+    ['            ...                  # 10 рядків: поля форми → services.update_note', 'write'],
+    [`            return redirect('hello_app:note_detail', pk=note.pk)`, 'http'],
+    ['    else:', 'http'],
+    ['        form = NoteForm(instance=note, user=request.user)', 'http'],
+    [`    return render(request, 'hello_app/note_form.html', {...})`, 'http'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Товстий view</p>
+    <h2>Один view робить усе</h2>
+    <p class="lead">Ось <code>note_edit</code> з уроку 41 — 30 рядків. Він приймає HTTP, вирішує, хто має доступ, і змінює дані. Три різні роботи в одній функції.</p>
+    <p><b>Як би ти це розв’язав?</b> Спершу розбери, що тут змішано: натискай рядки або «Розфарбувати все».</p>
+    <div class="caption" id="cap">Натисни рядок коду праворуч.</div>
+    <p class="tip blue">Наївна думка: «скопіюю фільтр у ще один view — і все». Саме так виникли обидві вади з попереднього екрана.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/views.py (урок 41)</span>
+    ${codeLines(L.map(l => [l[0], '']), 'fv')}
+    <div class="controls"><button class="btn" id="all" type="button">Розфарбувати все</button>
+      ${Object.entries(R).map(([k, r]) => `<span class="pill ${r[1]}">${r[0]}: ${L.filter(l => l[1] === k).length}</span>`).join('')}</div>
+  </div>`;
+  const CLS = { http: '', rule: 'bad', write: 'warn' };
+  const paint = (ln, j) => { ln.innerHTML = L[j][1] === 'http' ? esc(L[j][0]) : `<span class="${CLS[L[j][1]]}">${esc(L[j][0])}</span>`; };
+  $$('#fv .ln', el).forEach((ln, j) => ln.onclick = () => {
+    $$('#fv .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); paint(ln, j);
+    const r = R[L[j][1]]; $('#cap', el).innerHTML = `<span class="pill ${r[1]}">${r[0]}</span> ${r[2]}`;
+  });
+  $('#all', el).onclick = () => { $$('#fv .ln', el).forEach(paint); $('#cap', el).innerHTML = '<b>Червоне</b> — правило доступу (має жити в selectors), <b>помаранчеве</b> — зміна даних (services), решта — HTTP (лишається у view).'; };
+});
+
+/* 4. Звідки ідеї */
+add('history', 'Навіщо архітектура', (el, ctx) => {
+  const T = [
+    ['2002', 'Martin Fowler, «Patterns of Enterprise Application Architecture»', 'Дає назви рішенням, які вже повторювались у великих системах: <b>Service Layer</b>, <b>Repository</b>, <b>Unit of Work</b>.'],
+    ['2003', 'Eric Evans, «Domain-Driven Design»', 'Шари застосунку і репозиторії як «колекції об’єктів домену». Логіка — окремо від транспорту й бази.'],
+    ['Django', '«Товсті моделі, тонкі views»', 'Стара порада Django-спільноти: логіку — з view у модель. Працює, поки моделі не стають на тисячі рядків.'],
+    ['CQRS', 'Greg Young: читання окремо від запису', 'Запити для показу й зміни даних мають різні потреби. Легка версія цієї ідеї — пара selectors / services.'],
+    ['Сьогодні', 'services і selectors у Django', 'Популярна домовленість (зокрема HackSoft Django Styleguide): <b>selectors</b> читають, <b>services</b> пишуть, views тонкі. Так влаштована і книга Notes Chat App.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки це взялося</p>
+    <h2>Проблема старша за Django</h2>
+    <p class="lead">Кожен застосунок, що росте, впирається в те саме: <b>одна й та сама логіка потрібна з різних входів</b> — сторінки, API, фонової задачі, тесту.</p>
+    <p>Інженери давно дали цим рішенням назви. Назва не робить код кращим — вона допомагає швидко пояснити рішення колезі й упізнати його в чужому коді.</p>
+    <p class="tip blue"><b>Патерн</b> — назва для рішення, яке повторюється: «проблема такого типу розв’язується такою формою коду».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від книжок до нашого проєкту</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:13px;width:74px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playFlow(el, ctx, null, 1400);
+});
+
+/* 5. Три способи */
+add('choice', 'Навіщо архітектура', (el) => {
+  const W = [
+    ['🐘 Усе у view', 'Швидко на старті. Але правило доступу копіюється у кожен view, а API мусить повторити ту саму логіку.', 'Годиться для проєкту з 3–5 сторінок. Уроки 34–35.'],
+    ['🧱 Товсті моделі', 'Логіка — методами моделі. Модель обростає всім: правила доступу, запити, листи, інтеграції.', 'Метод моделі — для властивості <b>одного</b> об’єкта без запитів (наприклад, <code>__str__</code> нотатки з 📌).'],
+    ['🧩 Selectors + services', 'Читання — функції selectors, зміни — функції services, view лише транспорт. Одна функція для сторінки, API і тесту.', 'Наш вибір з уроку 45. Ціна — більше файлів і ще один рівень, який треба прочитати.'],
+    ['🏛️ Повна «чиста архітектура»', 'Свої інтерфейси-репозиторії поверх ORM, DI-контейнер, окремі доменні класи.', 'Для нотаток зайве: <code>Note.objects</code> уже є репозиторієм. Окупається, коли є кілька баз чи провайдерів.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чесно про ціну</p>
+    <h2>Куди дівати логіку: чотири підходи</h2>
+    <p class="lead">Ідеальної архітектури немає. Кожен рівень — ще одне місце, яке треба прочитати, щоб зрозуміти код.</p>
+    <p>Натисни картку — побачиш, коли підхід доречний.</p>
+    <p class="tip">Правило уроку: <b>патерн окупається, коли розв’язує наявну проблему</b>, а не «на майбутнє».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від простого до складного</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el) => {
+  const V = {
+    before: ['урок 41', [
+      ['views.py', 'FBV + власні Q(...) і Model.objects', 'bad'],
+      ['api.py', 'Notebook.objects.filter(user=…) — ще копія', 'bad'],
+      ['selectors.py', 'є, але правило для списку і сторінки — різне', 'warn'],
+      ['services.py', 'зміни даних — уже тут', 'ok'],
+      ['settings.py', 'DATABASES = SQLite у коді', 'warn'],
+      ['tests', '29 тестів — вад не бачать', 'warn'],
+    ]],
+    after: ['урок 45', [
+      ['views.py', 'CBV для нотаток, записників, тегів + тонкі FBV; жодного ORM', 'ok'],
+      ['api.py', 'лише selectors і services', 'ok'],
+      ['selectors.py', '*_visible_to / *_owned_by — одне правило для всіх входів', 'ok'],
+      ['services.py', 'без змін: create_note, update_note, …', 'ok'],
+      ['database.py', 'DATABASE_URL → PostgreSQL або SQLite', 'ok'],
+      ['tests_architecture.py', '+20 тестів: 49 зелених на обох базах', 'ok'],
+    ]],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>crispy_notes_project: той самий сайт, інша будова</h2>
+    <p class="lead">Нотатки, записники, теги, нагадування, списки справ і покупок, групи, JSON API з JWT — усе з уроків 34–41. Сьогодні — <b>жодної нової можливості</b>.</p>
+    <p>Три рефакторинги: <b>1)</b> правило доступу — одна функція в selectors; <b>2)</b> class-based views; <b>3)</b> база з <code>DATABASE_URL</code>. Наприкінці — каталог патернів обох проєктів: нотаток і агрегатора <code>news_hub</code>.</p>
+    <p class="tip green">Старі 29 тестів не змінено: URL і поведінка ті самі. Отже, рефакторинг нічого не зламав — це перевіряє машина, а не домовленість.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="before" type="button">Було: урок 41</button><button class="btn ghost t" data-k="after" type="button">Стало: урок 45</button></div>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Що в ньому</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#tb', el).innerHTML = V[k][1].map(r => `<tr><td class="mono">${r[0]}</td><td><span class="pill ${r[2]}">${r[2] === 'ok' ? '✔' : r[2] === 'bad' ? '✗' : '!'}</span> ${esc(r[1])}</td></tr>`).join('');
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('before');
+});
+
+/* 7. Розкладаємо крок за кроком */
+add('split', 'Шари', (el, ctx) => {
+  const ST = [
+    ['Крок 0 · Товстий view', 30, 4, [
+      ['def note_edit(request, pk):', ''],
+      ['    user_groups = request.user.groups.all()', 'bad'],
+      ['    note = get_object_or_404(Note.objects.filter(', 'bad'],
+      ['        Q(user=request.user) | Q(group__in=user_groups)), pk=pk)', 'bad'],
+      ['    if note.user != request.user: ...', 'bad'],
+      ['    ...  # форма + 10 рядків полів → збереження', 'warn'],
+    ], [['# selectors.py — своя копія того ж правила', 'dim'], ['def get_user_notes(user, ...):', ''], ['    user_groups = user.groups.all()', 'bad'], ['    return Note.objects.filter(Q(user=user) | Q(group__in=user_groups))...', 'bad']],
+      'Правило «нотатку бачить автор і його група» записано у двох selectors і ще двічі у views. Змінити його — означає знайти всі копії.'],
+    ['Крок 1 · Читання → selector', 22, 1, [
+      ['def note_edit(request, pk):', ''],
+      ['    note = get_object_or_404(selectors.notes_visible_to(request.user), pk=pk)', 'ok'],
+      ['    if note.user != request.user: ...', ''],
+      ['    ...  # форма + 10 рядків полів → збереження', 'warn'],
+    ], [['# selectors.py', 'dim'], ['def notes_visible_to(user):', ''], ['    """Свої нотатки + нотатки груп користувача."""', 'dim'], ['    return Note.objects.filter(Q(user=user) | Q(group__in=user.groups.all()))', 'ok']],
+      'Правило стало функцією з ім’ям. View каже, <b>яке</b> правило, а не <b>як</b> його перевірити. Функція повертає QuerySet — view дописує <code>pk=pk</code>.'],
+    ['Крок 2 · Запис → service', 16, 1, [
+      ['def note_edit(request, pk):', ''],
+      ['    note = get_object_or_404(selectors.notes_visible_to(request.user), pk=pk)', 'ok'],
+      ['    if note.user != request.user: ...', ''],
+      ['    if form.is_valid():', ''],
+      ['        services.update_note(note, title=..., priority=..., tag_ids=...)', 'ok'],
+    ], [['# services.py', 'dim'], ['def update_note(note, *, title=None, content=None, priority=None,', ''], ['                notebook=None, is_pinned=None, group=..., tag_ids=None):', ''], ['    ...  # змінені поля → save(update_fields=...) + теги', 'ok']],
+      'Зміна даних — одна функція. Її викликає і сторінка, і <code>api.py</code>, і тест. Форми service не бачить: отримує вже чисті значення.'],
+    ['Крок 3 · Тонкий CBV', 14, 1, [
+      ['class NoteUpdateView(LoginRequiredMixin, OwnerRequiredMixin,', ''],
+      ['                     NoteFormMixin, UpdateView):', ''],
+      ['    selector = selectors.notes_visible_to', 'ok'],
+      [`    denied_message = 'Ти не можеш редагувати нотатку іншого користувача.'`, ''],
+      ['    def form_valid(self, form):', ''],
+      ['        note = services.update_note(self.object, **self.note_fields(form, tags_default=[]))', 'ok'],
+      [`        return redirect('hello_app:note_detail', pk=note.pk)`, ''],
+    ], [['# OwnerRequiredMixin — один на нотатки, видалення, …', 'dim'], ['def dispatch(self, request, *args, **kwargs):', ''], ['    obj = self.get_object()   # 404, якщо не видно', 'ok'], ['    if obj.user_id != request.user.id: ...  # змінює лише автор', 'ok']],
+      '<code>if request.method == "POST"</code>, <code>is_valid()</code>, «порожня форма чи з instance» — робить <code>UpdateView</code>. Лишилось те, що унікальне для нотатки.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг крок за кроком</p>
+    <h2>Розкладаємо товстий view на шари</h2>
+    <p class="lead">Не переписуємо все за раз. Кожен крок — одна зміна, після якої тести знову зелені.</p>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>
+  <div class="widget">
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <span class="wlabel" id="wl"></span>
+    <div id="v"></div>
+    <span class="wlabel">Куди переїхало</span>
+    <div id="m"></div>
+  </div>`;
+  const show = () => {
+    const s = ST[i];
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#wl', el).textContent = `${s[0]} · views.py`;
+    $('#v', el).innerHTML = codeLines(s[3]); $('#m', el).innerHTML = codeLines(s[4]);
+    $('#cap', el).innerHTML = s[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < ST.length; i++) { show(); await sleep(2200); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 8. Selectors */
+add('selectors', 'Шари', (el) => {
+  const U = { olena: ['Олена', 1, 'авторка, у групі «Сім’я»'], ann: ['Анна', 2, 'у групі «Сім’я», не авторка'], bob: ['Боб', 3, 'не в групі'] };
+  const R = {
+    visible: ['notes_visible_to', u => `("hello_app_note"."user_id" = ${u} OR "hello_app_note"."group_id" IN (\n    SELECT U0."id" FROM "auth_group" U0\n    INNER JOIN "auth_user_groups" U1 ON (U0."id" = U1."group_id")\n    WHERE U1."user_id" = ${u}))\n  AND "hello_app_note"."id" = 7`, { olena: true, ann: true, bob: false }],
+    owned: ['notes_owned_by', u => `("hello_app_note"."user_id" = ${u}\n  AND "hello_app_note"."id" = 7)`, { olena: true, ann: false, bob: false }],
+  };
+  let u = 'ann', r = 'visible';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Selectors — читання</p>
+    <h2>Правило доступу = функція, що повертає QuerySet</h2>
+    <p class="lead">Selector лише <b>читає</b>: нічого не створює й не змінює. У проєкті два види правил: <code>*_visible_to(user)</code> — «хто бачить», <code>*_owned_by(user)</code> — «хто змінює».</p>
+    ${codeLines([['def notes_visible_to(user):', ''], ['    return Note.objects.filter(Q(user=user) | Q(group__in=user.groups.all()))', 'ok'], ['', ''], ['def notes_owned_by(user):', ''], ['    """Змінювати й видаляти — лише автор."""', 'dim'], ['    return Note.objects.filter(user=user)', 'ok']])}
+    <p class="tip blue">Чому <b>QuerySet</b>, а не <code>True/False</code>? Його можна доповнити: <code>.get(pk=7)</code>, <code>.annotate()</code>, пагінація. А правило стає частиною SQL — база чужих рядків просто не віддає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Нотатка 7 «План ремонту»: авторка Олена, група «Сім’я»</span>
+    <div class="tabs">${Object.entries(U).map(([k, v]) => `<button class="btn ghost us" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="tabs">${Object.entries(R).map(([k, v]) => `<button class="btn ghost rl" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="sql"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = () => {
+    $$('.us', el).forEach(b => b.classList.toggle('sel', b.dataset.k === u));
+    $$('.rl', el).forEach(b => b.classList.toggle('sel', b.dataset.k === r));
+    const found = R[r][2][u];
+    $('#sql', el).innerHTML = `<span class="dim">selectors.${R[r][0]}(${u}).get(pk=7)</span>\n<span class="warn">SELECT</span> … <span class="warn">FROM</span> "hello_app_note"\n<span class="warn">WHERE</span> ${esc(R[r][1](U[u][1]))}\n${found ? '<span class="ok">→ 1 рядок: &lt;Note: План ремонту&gt;</span>' : '<span class="bad">→ 0 рядків → Note.DoesNotExist → 404</span>'}`;
+    $('#cap', el).innerHTML = `<b>${U[u][0]}</b> (${U[u][2]}) · <code>${R[r][0]}</code>: ${found ? 'нотатку знайдено.' : 'нотатки «не існує».'} ${r === 'visible' && u === 'ann' ? 'Бачити — можна, а змінювати? Перемкни на <code>notes_owned_by</code>.' : ''}${r === 'owned' && u === 'ann' ? 'Тому редагування від Анни не пройде.' : ''}`;
+  };
+  $$('.us', el).forEach(b => b.onclick = () => { u = b.dataset.k; show(); });
+  $$('.rl', el).forEach(b => b.onclick = () => { r = b.dataset.k; show(); });
+  show();
+});
+
+/* 9. Services і транзакція */
+add('services', 'Шари', (el, ctx) => {
+  const LOG = {
+    ok: [['BEGIN', 'warn'], [`INSERT INTO "hello_app_note" ("user_id", "group_id", …, "title", …) VALUES (1, 1, …, 'Купити фарбу', …) RETURNING "id"`, ''], [`SELECT … FROM "hello_app_tag" WHERE ("id" IN (1) AND "user_id" = 1)`, ''], [`INSERT OR IGNORE INTO "hello_app_note_tags" ("note_id", "tag_id") VALUES (2, 1)`, ''], ['COMMIT', 'ok']],
+    fail: [['BEGIN', 'warn'], [`INSERT INTO "hello_app_note" (… 'Купити фарбу' …) RETURNING "id"`, ''], [`SELECT … FROM "hello_app_tag" WHERE …`, ''], ['💥 помилка під час збереження тегів', 'bad'], ['ROLLBACK', 'bad']],
+    noatomic: [[`INSERT INTO "hello_app_note" (… 'Купити фарбу' …)   ← одразу збережено`, ''], [`SELECT … FROM "hello_app_tag" WHERE …`, ''], ['💥 помилка під час збереження тегів', 'bad']],
+  };
+  const RES = {
+    ok: '<span class="pill ok">COMMIT</span> Нотатка і її теги з’явились <b>разом</b>.',
+    fail: '<span class="pill ok">ROLLBACK</span> Нотатки в базі <b>немає</b> — ніби нічого не було. Користувач побачить помилку і спробує знову.',
+    noatomic: '<span class="pill bad">півнотатки</span> Без <code>atomic()</code> кожен запит фіксується окремо: нотатка є, тегів немає. Таку «напівзміну» потім ніхто не помітить.',
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Services — запис</p>
+    <h2>Бізнес-дія — одна функція, кілька таблиць — одна транзакція</h2>
+    <p class="lead">Service <b>змінює</b> дані. Якщо дія торкається кількох таблиць, вона загорнута в <code>transaction.atomic()</code>: або все, або нічого.</p>
+    ${codeLines([['def create_note(*, user, title, content="", notebook=None, priority=1,', ''], ['                is_pinned=False, group=None, tag_ids=None):', ''], ['    with transaction.atomic():', 'warn'], ['        note = Note.objects.create(user=user, title=title, ...)', ''], ['        if tag_ids:', ''], ['            valid_tags = Tag.objects.filter(id__in=tag_ids, user=user)', 'ok'], ['            note.tags.set(valid_tags)', ''], ['    return note', '']])}
+    <p class="note">Зверни увагу на <code>user=user</code> у фільтрі тегів: чужі теги до нотатки не причепиш, навіть якщо надіслати їхні id.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Справжній SQL services.create_note (SQLite)</span>
+    <div class="tabs"><button class="btn ghost t" data-k="ok" type="button">Усе гаразд</button><button class="btn ghost t" data-k="fail" type="button">Збій на тегах</button><button class="btn ghost t" data-k="noatomic" type="button">Збій без atomic()</button></div>
+    <pre class="log" id="log"></pre>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Транзакція — справа service, а не view: view не знає, скільки таблиць зачіпає дія. Це патерн <b>Unit of Work</b>.</p>
+  </div>`;
+  const show = async k => {
+    const my = ++ctx.run;
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#log', el).innerHTML = ''; $('#cap', el).innerHTML = '…';
+    for (const [t, c] of LOG[k]) { await sleep(350); if (my !== ctx.run) return; $('#log', el).insertAdjacentHTML('beforeend', `${c ? `<span class="${c}">${esc(t)}</span>` : esc(t)}\n`); }
+    $('#cap', el).innerHTML = RES[k];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ok');
+});
+
+/* 10. Розклади рядки по шарах */
+add('assign', 'Шари', (el) => {
+  const LANES = { view: '🚪 view / api.py', sel: '🔎 selectors.py', svc: '⚙️ services.py', model: '🧱 models.py' };
+  const L = [
+    ['form = NoteForm(request.POST, instance=note, user=request.user)', 'view', 'Форма і <code>request.POST</code> — це HTTP. Лише view.'],
+    ['return Response(NoteOutputSerializer(note).data, status=status.HTTP_201_CREATED)', 'view', 'Статус і JSON-відповідь — транспорт (<code>api.py</code>).'],
+    ['return TodoList.objects.filter(Q(user=user) | Q(shared_with=user)).distinct()', 'sel', 'Хто що бачить → <code>todo_lists_visible_to</code>.'],
+    [`notebooks_owned_by(user).annotate(note_count=Count('notes', filter=Q(notes__is_archived=False)))`, 'sel', 'Запит для показу з підрахунком → <code>get_user_notebooks</code>.'],
+    ['Notebook.objects.filter(user=user, is_default=True).update(is_default=False)', 'svc', 'Змінює дані: знімає позначку «за замовчуванням» → <code>create_notebook</code>, в <code>atomic()</code>.'],
+    ['todo_list.shared_with.add(user)', 'svc', 'Поділитись списком — зміна → <code>share_todo_list</code>.'],
+    [`Note.objects.filter(pk=note.pk).update(is_pinned=~F('is_pinned'))`, 'svc', 'Закріпити/відкріпити → <code>toggle_pin_note</code>. <code>F()</code> — перемикає в базі, без гонки.'],
+    [`messages.success(self.request, f'✅ Нотатку "{note.title}" оновлено!')`, 'view', 'Повідомлення користувачу — частина HTTP-відповіді.'],
+    [`pin = "📌 " if self.is_pinned else ""; return f"{pin}{self.title}"`, 'model', '<code>Note.__str__</code>: властивість одного об’єкта без запитів — метод моделі.'],
+    [`url_has_allowed_host_and_scheme(target, allowed_hosts={self.request.get_host()})`, 'view', 'Перевірка <code>?next=</code> — про HTTP-адресу запиту. <code>TagCreateView.next_url()</code>.'],
+  ];
+  let pick = null, score = 0, done = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Практика · куди це покласти</p>
+    <h2>Розклади рядки по шарах</h2>
+    <p class="lead">Десять справжніх рядків з <code>crispy_notes_project</code>. Натисни рядок, потім — шар, де він має жити.</p>
+    <p class="note">Підказка: знає про запит, форму, статус → view. Змінює дані → service. Вирішує, хто що бачить, або готує дані для показу → selector. Властивість одного об’єкта без запитів → модель.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${L.length}</span></div></div>
+    <div class="caption" id="cap">Обери рядок праворуч.</div>
+  </div>
+  <div class="widget">
+    <div class="lanes">${Object.entries(LANES).map(([k, v]) => `<button type="button" class="btn ghost lane" data-k="${k}">${v}</button>`).join('')}</div>
+    <div class="chips">${L.map((l, i) => `<button type="button" class="chip" data-i="${i}">${esc(l[0])}</button>`).join('')}</div>
+    <div class="controls"><button class="btn ghost" id="reset" type="button">Почати знову</button><button class="btn ghost" id="show" type="button">Показати відповіді</button></div>
+  </div>`;
+  const mark = (c, k) => {
+    const l = L[+c.dataset.i], ok = k === l[1];
+    c.classList.remove('sel'); c.classList.add(ok ? 'right' : 'wrong'); c.dataset.done = '1';
+    c.innerHTML = `${esc(l[0])}<br><span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✗'} ${esc(LANES[l[1]])}</span>`;
+    return ok;
+  };
+  $$('.chip', el).forEach(c => c.onclick = () => {
+    if (c.dataset.done) return;
+    pick = c; $$('.chip', el).forEach(x => x.classList.toggle('sel', x === c));
+    $('#cap', el).innerHTML = 'Тепер натисни шар угорі.';
+  });
+  $$('.lane', el).forEach(b => b.onclick = () => {
+    if (!pick) { $('#cap', el).textContent = 'Спершу обери рядок.'; return; }
+    const ok = mark(pick, b.dataset.k), l = L[+pick.dataset.i];
+    if (ok) score++; done++;
+    $('#sc', el).textContent = `${score} / ${L.length}`;
+    $('#cap', el).innerHTML = `${ok ? '<b>Так.</b>' : '<b>Не зовсім.</b>'} ${l[2]}`;
+    pick = null;
+  });
+  $('#show', el).onclick = () => { $$('.chip', el).forEach(c => { if (!c.dataset.done) mark(c, L[+c.dataset.i][1]); }); pick = null; $('#cap', el).textContent = 'Усі відповіді показано.'; };
+  $('#reset', el).onclick = () => { score = 0; done = 0; pick = null; $('#sc', el).textContent = `0 / ${L.length}`; $$('.chip', el).forEach(c => { delete c.dataset.done; c.className = 'chip'; c.textContent = L[+c.dataset.i][0]; }); $('#cap', el).textContent = 'Обери рядок праворуч.'; };
+});
+
+/* 11. Куди класти новий код */
+add('where', 'Шари', (el, ctx) => {
+  const Q = ['Код знає про HTTP: request, форма, статус?', 'Змінює дані?', 'Вирішує, хто що бачить?', 'Властивість одного об’єкта без запитів?'];
+  const D = { view: ['🚪 view / api.py', 'тонкий: розібрати запит, викликати, відповісти'], svc: ['⚙️ services.py', '+ transaction.atomic, якщо таблиць кілька'], rule: ['🔎 selectors.py', '*_visible_to / *_owned_by'], model: ['🧱 models.py', 'метод чи property'], show: ['🔎 selectors.py', 'запит для показу'] };
+  const E = [
+    ['Повернути 403, якщо не автор, у API', [true], 'view'],
+    ['Поділитись списком покупок з користувачем', [false, true], 'svc'],
+    ['Учасники групи бачать списки покупок групи', [false, false, true], 'rule'],
+    ['Сума некуплених покупок у списку', [false, false, false, false], 'show'],
+    ['Підпис пріоритету «🟡 Середній»', [false, false, false, true], 'model'],
+    ['Позначити всі справи списку виконаними', [false, true], 'svc'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Правило вибору</p>
+    <h2>Куди класти новий код: чотири питання</h2>
+    <p class="lead">Коли не знаєш, куди писати, — питай по черзі. Перше «так» визначає шар.</p>
+    <ol class="note" style="margin:0;padding-left:20px">${Q.map(q => `<li>${q}</li>`).join('')}</ol>
+    <p class="tip green">Сума покупок колись рахувалась циклом у view. Тепер це <code>pending_total</code> — <code>SUM</code> у selector: обчислення над даними — там, де дані.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери задачу</span>
+    <div class="tree">${E.map((e, i) => `<button type="button" data-i="${i}">${esc(e[0])}</button>`).join('')}</div>
+    <div class="flow" id="qs">${Q.map((q, i) => `<div class="node"><span class="ic">${i + 1}</span><span><span class="nt">${q}</span><br><span class="nd a"></span></span></div>`).join('')}</div>
+    <div class="caption" id="cap">Натисни задачу — і пройди питання.</div>
+  </div>`;
+  $$('.tree button', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, e = E[+b.dataset.i], nodes = $$('#qs .node', el);
+    $$('.tree button', el).forEach(x => x.classList.toggle('sel', x === b));
+    nodes.forEach(n => { n.classList.remove('on', 'done'); n.style.opacity = 1; $('.a', n).textContent = ''; });
+    $('#cap', el).innerHTML = '…';
+    for (let i = 0; i < e[1].length; i++) {
+      nodes[i].classList.add('on'); await sleep(550); if (my !== ctx.run) return;
+      $('.a', nodes[i]).innerHTML = e[1][i] ? '<span class="pill ok">так</span>' : '<span class="pill wait">ні</span>';
+      nodes[i].classList.replace('on', 'done');
+    }
+    nodes.forEach((n, j) => { if (j >= e[1].length) n.style.opacity = .35; });
+    const d = D[e[2]];
+    $('#cap', el).innerHTML = `→ <b>${d[0]}</b> — ${d[1]}`;
+  });
+});
+
+/* 12. Напрям залежностей */
+add('direction', 'Шари', (el) => {
+  const I = [
+    ['views.py', 'from . import selectors, services', true, 'Транспорт кличе шар нижче. Так і має бути.'],
+    ['api.py', 'from . import selectors, services', true, 'API — ще один транспорт над тими самими функціями.'],
+    ['services.py', 'from .models import Note, Notebook, Tag, …', true, 'Service працює з ORM — це його рівень.'],
+    ['selectors.py', 'from django.http import HttpRequest', false, 'Selector не знає HTTP: йому дають <code>user</code>, а не <code>request</code>. Інакше його не викличеш із фонової задачі чи тесту без запиту.'],
+    ['services.py', 'from .forms import NoteForm', false, 'Service не знає форм: отримує вже чисті значення. Інакше API (де форми немає) не зможе його викликати.'],
+    ['models.py', 'from . import services', false, 'Нижчий шар не імпортує вищий: це циклічний імпорт (services уже імпортує models) і плутанина «хто головний».'],
+    ['views.py', 'from .models import Note', true, 'Можна — для типів і винятків (<code>Note.DoesNotExist</code>). А от <code>Note.objects</code> у views заборонено тестом.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Напрям залежностей</p>
+    <h2>Стрілки йдуть лише вниз</h2>
+    <p class="lead">Кожен шар знає лише сусіда нижче. Транспорт → selectors / services → ORM → база. Ніколи навпаки.</p>
+    <pre class="log">  <span class="warn">views.py · api.py · (урок 46: consumer)</span>   ← знають HTTP
+            │ викликають
+            ▼
+  <span class="ok">selectors.py</span> (читання)   <span class="ok">services.py</span> (запис)
+            │
+            ▼
+  <span class="warn">models.py</span> → ORM → <span class="warn">PostgreSQL / SQLite</span></pre>
+    <p class="tip">Навіщо: нижній шар можна викликати <b>звідки завгодно</b> — сторінка, API, WebSocket, тест, команда <code>manage.py</code>, — бо він ні від кого з них не залежить.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Дозволений імпорт? Натисни рядок</span>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Імпорт</th><th></th></tr></thead><tbody>
+    ${I.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono">${r[0]}</td><td class="mono">${esc(r[1])}</td><td class="st"><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">Натисни рядок — побачиш вердикт.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const r = I[+tr.dataset.i];
+    $('.st', tr).innerHTML = r[2] ? '<span class="pill ok pop">✔ можна</span>' : '<span class="pill bad pop">✗ ні</span>';
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    $('#cap', el).innerHTML = `<b>${r[0]}</b>: ${r[3]}`;
+  });
+});
+
+/* 13. Карта архітектури */
+add('map', 'Потік даних', (el) => {
+  const ROWS = [
+    ['Клієнти', [
+      ['browser', '🌐', 'Браузер', 'c-m', 'Людина на сайті: сторінки й форми.', '—', 'HTML-сторінки, cookie <code>sessionid</code>', 'HTTP-запит: <code>POST /notes/7/edit/</code> з полями форми'],
+      ['client', '📱', 'API-клієнт', 'c-m', 'Мобільний застосунок, бот, скрипт.', '—', 'JSON', '<code>Authorization: Bearer &lt;JWT&gt;</code> з <code>POST /api/token/</code> + JSON'],
+      ['staff', '🧑‍💼', 'Адмін (staff)', 'c-m', 'Співробітник у <code>/admin/</code>.', '—', 'сторінки адмінки', 'зміни будь-яких записів'],
+    ]],
+    ['Транспорт', [
+      ['urls', '🧭', 'urls.py', 'c-g', 'Таблиця маршрутів: адреса → view.', 'hello_project/urls.py, hello_app/urls.py', 'шлях <code>notes/7/edit/</code>', 'виклик <code>NoteUpdateView.as_view()(request, pk=7)</code>'],
+      ['views', '🚪', 'views.py', 'c-g', 'Сторінки: CBV для нотаток, записників, тегів; тонкі функції для списків і груп. Міксини <code>LoginRequiredMixin</code>, <code>OwnerRequiredMixin</code>, <code>SelectorQuerySetMixin</code>.', 'hello_app/views.py', '<code>request</code>, <code>pk</code>; форма з <code>forms.py</code>', '<code>HttpResponse</code>: 200 зі сторінкою, 302 редирект, 404'],
+      ['api', '🔌', 'api.py', 'c-g', 'DRF <code>NoteViewSet</code> + серіалізатори. Той самий доступ, що й на сторінках.', 'hello_app/api.py', 'JSON + користувач з JWT', 'JSON: 200 / 201 / 403 / 404'],
+      ['admin', '🗂️', 'admin.py', 'c-e', '<code>admin.site.register(Note)</code> … Адмінка Django працює з моделями <b>напряму</b>, повз selectors і services.', 'hello_app/admin.py', 'форми адмінки', 'зміни через ORM'],
+    ]],
+    ['Логіка', [
+      ['sel', '🔎', 'selectors.py', 'c-s', 'Лише читання. Правила доступу <code>*_visible_to</code> / <code>*_owned_by</code> і запити для показу з <code>select_related</code>, <code>annotate</code>.', 'hello_app/selectors.py', '<code>user</code> (не <code>request</code>!), фільтри', 'QuerySet або об’єкт / <code>None</code>'],
+      ['svc', '⚙️', 'services.py', 'c-s', 'Лише зміни: <code>create_note</code>, <code>update_note</code>, <code>share_todo_list</code>… Кілька таблиць — <code>transaction.atomic()</code>.', 'hello_app/services.py', 'чисті значення: <code>user=</code>, <code>title=</code>, <code>tag_ids=</code>', 'змінений об’єкт або <code>(ok, помилка)</code>'],
+    ]],
+    ['Дані', [
+      ['models', '🧱', 'models.py → ORM', 'c-m', 'Моделі <code>Note</code>, <code>Notebook</code>, <code>Tag</code>, <code>TodoList</code>, <code>ShoppingList</code>… ORM перекладає QuerySet у SQL.', 'hello_app/models.py', 'QuerySet, <code>save()</code>', 'SQL з параметрами'],
+      ['dburl', '🔧', 'database.py', 'c-m', 'Читає <code>DATABASE_URL</code> і будує <code>DATABASES["default"]</code>. Немає змінної — SQLite.', 'hello_project/database.py', '<code>postgres://notes_user:…@localhost:5432/notes_db</code>', 'словник ENGINE / NAME / USER / …'],
+      ['db', '🐘', 'PostgreSQL 16 / SQLite', 'c-m', 'Сама база. PostgreSQL — у <code>docker-compose.yml</code>; SQLite — файл <code>db.sqlite3</code> для тестів і Colab.', 'docker-compose.yml / db.sqlite3', 'SQL', 'рядки таблиць'],
+    ]],
+    ['Сторож', [
+      ['arch', '🧪', 'tests_architecture.py', 'c-e', 'Читає <code>views.py</code> і <code>api.py</code> через <code>ast</code> і падає, якщо там є <code>.objects</code>, <code>Q(…)</code> чи <code>get_object_or_404(Модель, …)</code>. Плюс тести правил доступу, CBV, кількості запитів.', 'hello_app/tests_architecture.py', 'вихідний код і тестова база', 'зелено / червоно в <code>manage.py test</code>'],
+    ]],
+  ];
+  const ALL = Object.fromEntries(ROWS.flatMap(r => r[1]).map(n => [n[0], n]));
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Карта архітектури</p>
+    <h2>З чого складається застосунок нотаток</h2>
+    <p class="lead">Чотири рівні: хто приходить → хто приймає запит → хто вирішує й змінює → де лежать дані. Натисни будь-який блок.</p>
+  </div>
+  <div class="split2">
+    <div class="widget">
+      <span class="wlabel">crispy_notes_project, урок 45</span>
+      <div class="amap">${ROWS.map(r => `<div class="arow"><span class="al">${r[0]}</span><div class="ac">${r[1].map(n => `<button type="button" class="fn ${n[3]}" data-k="${n[0]}"><span class="ic">${n[1]}</span><span><b>${esc(n[2])}</b></span></button>`).join('')}</div></div>`).join('')}</div>
+      <p class="note">Стрілки йдуть згори вниз. Червона смужка — місця, де правила можуть «протекти»: адмінка обходить services, а тест архітектури це правило стереже.</p>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nw"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:110px"><span class="pill info">Файл</span></td><td class="mono" id="nf"></td></tr>
+        <tr><td><span class="pill wait">Отримує</span></td><td id="ni"></td></tr>
+        <tr><td><span class="pill ok">Повертає</span></td><td id="no"></td></tr>
+      </tbody></table>
+    </div>
+  </div>`;
+  const show = k => {
+    const n = ALL[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).textContent = ROWS.find(r => r[1].includes(n))[0];
+    $('#nt', el).textContent = `${n[1]} ${n[2]}`; $('#nw', el).innerHTML = n[4];
+    $('#nf', el).textContent = n[5]; $('#ni', el).innerHTML = n[6]; $('#no', el).innerHTML = n[7];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('sel');
+});
+
+/* 14. ФЛОВ — серце уроку */
+add('flow', 'Потік даних', (el, ctx) => {
+  const POST_OK = `POST /notes/7/edit/ HTTP/1.1
+Cookie: sessionid=…; csrftoken=…
+Content-Type: application/x-www-form-urlencoded
+
+csrfmiddlewaretoken=…&title=План+ремонту+кухні&priority=3&group=1`;
+  const N = {
+    browser: ['🌐', 'Браузер', 'надсилає запит', {
+      author: ['Олена натискає «Зберегти» у формі нотатки 7.', POST_OK],
+      member: ['Анна з тієї ж групи пробує змінити назву.', 'POST /notes/7/edit/ HTTP/1.1\nCookie: sessionid=…  (Анна)\n\ntitle=Зламано&priority=1'],
+      stranger: ['Боб (не в групі) вгадав адресу.', 'GET /notes/7/edit/ HTTP/1.1\nCookie: sessionid=…  (Боб)'],
+      anon: ['Хтось без входу відкриває сторінку редагування.', 'GET /notes/7/edit/ HTTP/1.1\n(cookie sessionid немає)'],
+      invalid: ['Олена стерла заголовок і натиснула «Зберегти».', 'POST /notes/7/edit/ HTTP/1.1\nCookie: sessionid=…\n\ntitle=&priority=3'],
+    }, 'HTTP — це текст. Усе, що прийшло, — рядки.'],
+    mw: ['🛡️', 'Middleware', 'сесія → request.user', {
+      _: ['Сесія з cookie → користувач. CSRF-токен перевірено для POST.', 'request.user  →  <User: olena>'],
+      member: ['Сесія з cookie → користувач.', 'request.user  →  <User: ann>'],
+      stranger: ['Сесія з cookie → користувач.', 'request.user  →  <User: bob>'],
+      anon: ['Cookie немає → анонім.', 'request.user  →  AnonymousUser\nrequest.user.is_authenticated  →  False'],
+    }, 'Твій код ще не почав працювати — а користувач уже відомий.'],
+    urls: ['🧭', 'urls.py', 'адреса → view', { _: ['Збіг маршруту, <code>pk</code> вирізано з адреси.', "path('notes/<int:pk>/edit/', views.NoteUpdateView.as_view(), name='note_edit')\n→ kwargs = {'pk': 7}"] }, '<code>pk=7</code> — лише число з адреси. Доступу воно ще не означає.'],
+    setup: ['🏗️', 'as_view() → setup()', 'новий об’єкт view', { _: ['На кожен запит — новий об’єкт <code>NoteUpdateView</code>. <code>setup()</code> зберігає запит і аргументи.', "self.request = request\nself.kwargs = {'pk': 7}\n# у базу тут — НЕ ходимо: вхід ще не перевірено"] }, '<code>setup()</code> виконується <b>до</b> перевірки входу. Пастка, на яку натрапили з <code>NoteListView</code>.'],
+    login: ['🔐', 'LoginRequiredMixin', 'dispatch(): увійшов?', {
+      _: ['Перший у MRO: перевіряє вхід і передає далі <code>super().dispatch()</code>.', 'request.user.is_authenticated  →  True\nsuper().dispatch(...)  →  OwnerRequiredMixin'],
+      anon: ['Не увійшов → <code>handle_no_permission()</code>.', 'request.user.is_authenticated  →  False\nreturn self.handle_no_permission()'],
+    }, '<code>LoginRequiredMixin</code> стоїть <b>першим</b> у списку базових класів — тому перевіряє першим.'],
+    owner: ['👤', 'OwnerRequiredMixin', 'get_object() → автор?', {
+      _: ['Бере нотатку через selector і порівнює автора.', 'obj = self.get_object()          # → get_queryset() → selector\nobj.user_id == request.user.id   # 1 == 1 → True'],
+      member: ['Нотатку видно (група), але авторка — Олена.', 'obj = self.get_object()          # <Note: План ремонту>\nobj.user_id == request.user.id   # 1 == 2 → False'],
+      stranger: ['<code>get_object()</code> не знайшов рядка.', 'obj = self.get_object()\n→ raise Http404'],
+    }, 'Один міксин на нотатки, видалення і все, що має поле <code>user</code>.'],
+    sel: ['🔎', 'selectors.notes_visible_to', 'правило доступу → QuerySet', {
+      _: ['<code>SelectorQuerySetMixin.get_queryset()</code> кличе selector для поточного користувача.', 'type(self).selector(self.request.user)\n→ Note.objects.filter(Q(user=olena) | Q(group__in=olena.groups.all()))'],
+      member: ['Те саме правило — для Анни.', 'notes_visible_to(<User: ann>)\n→ Note.objects.filter(Q(user=ann) | Q(group__in=ann.groups.all()))'],
+      stranger: ['Те саме правило — для Боба.', 'notes_visible_to(<User: bob>)\n→ Note.objects.filter(Q(user=bob) | Q(group__in=bob.groups.all()))'],
+    }, 'Selector отримав <code>user</code>, а не <code>request</code>: HTTP він не знає.'],
+    dbr: ['🗄️', 'SELECT', 'база шукає pk=7', {
+      _: ['Правило вже всередині SQL.', 'SELECT … FROM "hello_app_note"\nWHERE (("user_id" = 1 OR "group_id" IN (SELECT … WHERE U1."user_id" = 1))\n  AND "id" = 7)\n→ 1 рядок: <Note: План ремонту>  user_id=1  group_id=1'],
+      member: ['Анна в групі 1 — рядок знайдено.', 'SELECT … WHERE (("user_id" = 2 OR "group_id" IN (SELECT … WHERE U1."user_id" = 2))\n  AND "id" = 7)\n→ 1 рядок: <Note: План ремонту>  user_id=1'],
+      stranger: ['Боб не автор і не в групі — рядків нуль.', 'SELECT … WHERE (("user_id" = 3 OR "group_id" IN (SELECT … WHERE U1."user_id" = 3))\n  AND "id" = 7)\n→ 0 рядків'],
+    }, 'База не віддає чужого — нічого фільтрувати в Python.'],
+    form: ['📋', 'get_form() → is_valid()', 'UpdateView робить сам', {
+      _: ['<code>NoteFormMixin</code> додає <code>user=</code>; форма перевіряє поля.', "form = NoteForm(request.POST, instance=note, user=olena)\nform.is_valid()  →  True\ncleaned_data = {'title': 'План ремонту кухні', 'priority': 3,\n                'group': <Group: Сім'я>, 'tags': <QuerySet []>, …}"],
+      invalid: ['Порожній заголовок — валідація не пройшла.', "form.is_valid()  →  False\nform.errors = {'title': [\"Це поле обов'язкове.\"]}"],
+    }, 'Варіанти записників, тегів і груп у формі — лише свої (<code>user=</code>).'],
+    svc: ['⚙️', 'services.update_note', 'зміна даних', { _: ['<code>form_valid()</code> кличе service — а <b>не</b> <code>super().form_valid()</code>.', "services.update_note(note, title='План ремонту кухні', content='',\n    priority=3, notebook=None, is_pinned=False,\n    group=<Group: Сім'я>, tag_ids=[])"] }, 'Та сама функція, яку кличе <code>api.py</code>. Форми service не бачить.'],
+    dbw: ['💾', 'UPDATE', 'лише змінені поля', { _: ['<code>save(update_fields=…)</code> — оновлюються тільки передані поля + <code>updated_at</code>.', `UPDATE "hello_app_note" SET "group_id" = 1, "title" = 'План ремонту кухні',
+  "content" = '', "priority" = 3, "is_pinned" = 0, "updated_at" = '…'
+WHERE "hello_app_note"."id" = 7`] }, 'Значення йдуть параметрами — SQL-ін’єкції немає.'],
+    ok: ['✅', '302 → /notes/7/', 'успіх + повідомлення', { _: ['Повідомлення і редирект на сторінку нотатки (PRG).', 'messages.success → \'✅ Нотатку "План ремонту кухні" оновлено!\'\nHTTP/1.1 302 Found\nLocation: /notes/7/'] }, 'F5 після цього повторить безпечний GET, а не POST.'],
+    deny: ['↩️', '302 → /notes/7/', 'не автор', { _: ['Повідомлення і повернення на сторінку нотатки. Нічого не змінено.', "messages.error → 'Ти не можеш редагувати нотатку іншого користувача.'\nHTTP/1.1 302 Found\nLocation: /notes/7/\n# у базі й далі title = 'План ремонту'"] }, 'Бачить група — змінює автор.'],
+    nf: ['🚫', '404 Not Found', 'наче нотатки немає', { _: ['Http404 → сторінка «не знайдено».', 'HTTP/1.1 404 Not Found'] }, 'Не 403: чужий навіть не дізнається, що нотатка 7 існує.'],
+    lg: ['🔑', '302 → логін', 'жодного запиту до нотаток', { _: ['Редирект на вхід з поверненням назад.', 'HTTP/1.1 302 Found\nLocation: /accounts/login/?next=/notes/7/edit/\n# запитів до hello_app_note: 0'] }, 'Тест <code>test_anonymous_is_redirected_before_any_query</code> перевіряє 0 запитів (для <code>/notes/</code>).'],
+    err: ['❌', '200 + помилки форми', 'та сама форма', { _: ['<code>form_invalid()</code> → сторінка з помилкою біля поля. Service не викликано.', "HTTP/1.1 200 OK\n… «Це поле обов'язкове.» біля поля «Заголовок» …"] }, 'У базу не потрапило нічого.'],
+  };
+  const SC = {
+    author: ['① Олена — авторка ✅', ['browser', 'mw', 'urls', 'setup', 'login', 'owner', 'sel', 'dbr', 'form', 'svc', 'dbw', 'ok']],
+    member: ['② Анна — група, не авторка', ['browser', 'mw', 'urls', 'setup', 'login', 'owner', 'sel', 'dbr', 'deny']],
+    stranger: ['③ Боб — чужий', ['browser', 'mw', 'urls', 'setup', 'login', 'owner', 'sel', 'dbr', 'nf']],
+    anon: ['④ Без входу', ['browser', 'mw', 'urls', 'setup', 'login', 'lg']],
+    invalid: ['⑤ Порожній заголовок', ['browser', 'mw', 'urls', 'setup', 'login', 'owner', 'sel', 'dbr', 'form', 'err']],
+  };
+  const COL = { browser: 'c-m', mw: 'c-m', urls: 'c-m', setup: 'c-g', login: 'c-g', owner: 'c-g', sel: 'c-s', dbr: 'c-s', form: 'c-g', svc: 'c-s', dbw: 'c-s', ok: 'c-s', deny: 'c-e', nf: 'c-e', lg: 'c-e', err: 'c-e' };
+  const ORDER = ['browser', 'mw', 'urls', 'setup', 'login', 'owner', 'sel', 'dbr', 'form', 'svc', 'dbw', 'ok', 'deny', 'nf', 'lg', 'err'];
+  const data = (k, sc) => { const d = N[k][3]; return d[sc] || (sc === 'invalid' && k === 'dbr' ? d._ : d._); };
+  let sc = 'author', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Шлях даних: POST /notes/7/edit/ крізь усі шари</h2>
+    <p class="lead">Одна адреса, один <code>NoteUpdateView</code> — п’ять різних людей і п’ять різних шляхів. Обери сценарій і йди кроками: праворуч — справжні дані на кожному кроці.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="split2">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k], d = data(k, sc);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = d[0];
+    $('#nc', el).textContent = d[1];
+    $('#nn', el).innerHTML = n[4];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 15. Код флову */
+add('outcomes', 'Потік даних', (el) => {
+  const CODE = [
+    ['# LoginRequiredMixin.dispatch()  (Django)', 'dim', 'all'],
+    ['if not request.user.is_authenticated:', '', 'all'],
+    ['    return self.handle_no_permission()          # 302 → /accounts/login/', '', 'anon'],
+    ['# OwnerRequiredMixin.dispatch()  (hello_app/views.py)', 'dim', 'author member stranger invalid'],
+    ['obj = self.get_object()     # notes_visible_to(user).get(pk=7) → 404', '', 'author member stranger invalid'],
+    ['if obj.user_id != request.user.id:', '', 'author member invalid'],
+    ['    messages.error(request, self.denied_message)', '', 'member'],
+    ['    return redirect(self.denied_url, pk=obj.pk)   # 302 → /notes/7/', '', 'member'],
+    ['return super().dispatch(request, *args, **kwargs)   # → post()', '', 'author invalid'],
+    ['# UpdateView.post()  (Django)', 'dim', 'author invalid'],
+    ['self.object = self.get_object()     # з кешу міксина, без запиту', '', 'author invalid'],
+    ['form = self.get_form()', '', 'author invalid'],
+    ['if form.is_valid(): return self.form_valid(form)', '', 'author invalid'],
+    ['else:              return self.form_invalid(form)   # 200', '', 'invalid'],
+    ['# NoteUpdateView.form_valid()  (hello_app/views.py)', 'dim', 'author'],
+    ['note = services.update_note(self.object, **self.note_fields(form, tags_default=[]))', '', 'author'],
+    [`messages.success(self.request, f'✅ Нотатку "{note.title}" оновлено!')`, '', 'author'],
+    [`return redirect('hello_app:note_detail', pk=note.pk)            # 302`, '', 'author'],
+  ];
+  const O = {
+    author: ['Олена', '<span class="pill ok">302 → /notes/7/</span> нотатку оновлено', 'Пройдено обидві перевірки, форма валідна, <code>form_valid()</code> кличе service.'],
+    member: ['Анна', '<span class="pill warn">302 → /notes/7/</span> «Ти не можеш редагувати…»', 'Нотатку видно (група), але <code>user_id</code> 1 ≠ 2. До форми справа не доходить.'],
+    stranger: ['Боб', '<span class="pill bad">404</span>', '<code>get_object()</code> шукає в QuerySet правила — рядка немає → <code>Http404</code>. Решта рядків не виконується.'],
+    anon: ['Без входу', '<span class="pill info">302 → /accounts/login/?next=/notes/7/edit/</span>', 'Зупинка на першому ж міксині. До бази — жодного запиту за нотаткою.'],
+    invalid: ['Порожній заголовок', '<span class="pill hot">200</span> форма з помилкою', '<code>is_valid()</code> = False → <code>form_invalid()</code>: та сама сторінка з «Це поле обов’язкове.». Service не викликано.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову</p>
+    <h2>Які рядки справді виконуються</h2>
+    <p class="lead">Це весь шлях <code>NoteUpdateView</code>, склеєний у порядку MRO: міксин Django, міксин проєкту, <code>UpdateView</code>, наш <code>form_valid()</code>. Обери людину — підсвітяться виконані рядки.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Зверни увагу: у view немає жодного <code>Note.objects</code> і жодного <code>Q(…)</code>. Доступ — у selector, зміна — у service.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">NoteUpdateView — шлях POST /notes/7/edit/</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2] === 'all' || CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on && !CODE[j][1]); ln.style.opacity = on ? 1 : .3; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('author');
+});
+
+/* 16. Кордон довіри */
+add('trust', 'Потік даних', (el) => {
+  const T = [
+    ['pk з адреси', "'7' → 7", '✗ сам по собі — не доступ', 'notes_visible_to(user).get(pk=7)', 'Число в адресі може вписати будь-хто. Через кордон воно проходить лише всередині правила доступу.'],
+    ['request.POST', "{'title': ['План ремонту кухні'], 'priority': ['3']}", '✗ напряму в service', "cleaned_data → update_note(title='…', priority=3)", 'Сирі рядки перевіряє форма (у API — серіалізатор). Далі йдуть лише чисті значення.'],
+    ['request.user', '<User: olena>', '✔ після LoginRequiredMixin', 'selectors.notes_visible_to(user)', 'Користувача встановив middleware із сесії, вхід перевірено. У selector і service він іде як <code>user</code>.'],
+    ['?next=', "'https://evil.example/login'", '✗ без перевірки', "url_has_allowed_host_and_scheme(...) або reverse('hello_app:note_create')", 'Інакше — відкритий редирект на чужий сайт, схожий на наш (OWASP, урок 41).'],
+    ['API: notebook', '"notebook": 12', '✗ будь-який id', 'queryset = selectors.notebooks_owned_by(request.user)', 'Серіалізатор приймає лише свій записник — як <code>NoteForm(user=…)</code> на сторінці.'],
+    ['весь request', 'HttpRequest', '✗ нижче view не йде', '—', 'Selectors і services не знають HTTP: їх викликають і з API, і з тесту, і (урок 46) з WebSocket, де <code>HttpRequest</code> немає.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кордон довіри</p>
+    <h2>View — митниця між HTTP і доменом</h2>
+    <p class="lead">Ліворуч — те, що прийшло з інтернету й могло бути підроблене. Праворуч — перевірене, що можна передати в selectors і services.</p>
+    <p>Натисни рядок: що саме проходить кордон і через яку перевірку.</p>
+    <p class="tip">Правило: <b>у selectors і services іде тільки перевірене</b> — <code>user</code> після входу, <code>cleaned_data</code> після форми, <code>pk</code> лише всередині правила доступу.</p>
+  </div>
+  <div class="widget">
+    <div class="zones"><span class="pill hot">🌐 HTTP: сире</span><span></span><span class="pill ok">✅ домен: перевірене</span></div>
+    <table class="tbl"><thead><tr><th>Що</th><th>Сире значення</th><th>Як проходить</th></tr></thead><tbody>
+    ${T.map((t, i) => `<tr class="click" data-i="${i}"><td><b>${t[0]}</b></td><td class="mono">${esc(t[1])}</td><td class="st"><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <pre class="log" id="out"><span class="dim">… натисни рядок</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const t = T[+tr.dataset.i];
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    $('.st', tr).innerHTML = `<span class="pill ${t[2].startsWith('✔') ? 'ok' : 'bad'} pop">${esc(t[2])}</span>`;
+    $('#out', el).innerHTML = `<span class="warn">${esc(t[1])}</span>\n   │ кордон\n   ▼\n<span class="ok">${esc(t[3])}</span>`;
+    $('#cap', el).innerHTML = t[4];
+  });
+});
+
+/* 17. Ті самі шари — різні входи */
+add('transports', 'Потік даних', (el) => {
+  const V = {
+    page: ['Сторінка', [['class NoteUpdateView(LoginRequiredMixin, OwnerRequiredMixin, NoteFormMixin, UpdateView):', ''], ['    selector = selectors.notes_visible_to', 'ok'], ['    def form_valid(self, form):', ''], ['        note = services.update_note(self.object, **self.note_fields(form, tags_default=[]))', 'ok']],
+      `<span class="dim">Олена: POST /notes/7/edit/</span>\n<span class="ok">302 → /notes/7/</span>\n<span class="dim">Анна:</span> <span class="warn">302 → /notes/7/  «Ти не можеш редагувати нотатку іншого користувача.»</span>\n<span class="dim">Боб:</span>  <span class="bad">404</span>`, 'Не-автор отримує редирект з повідомленням — людині зручно.'],
+    api: ['API', [['def _get_own_note(self, request, pk):', ''], ['    note = self._get_note(request, pk)     # selectors.get_note_detail', 'ok'], ['    if note.user_id != request.user.id:', ''], ['        raise PermissionDenied("Змінювати й видаляти нотатку може лише її автор.")', 'warn'], ['def partial_update(self, request, pk=None):', ''], ['    note = services.update_note(self._get_own_note(request, pk), **self._input(request, partial=True))', 'ok']],
+      `<span class="dim">Олена: PATCH /api/notes/7/ {"is_pinned": true}</span>\n<span class="ok">200</span> {"id": 7, "title": "План ремонту кухні", "priority": 3,\n      "priority_label": "🟠 Високий", "is_pinned": true, …}\n<span class="dim">Анна:</span> <span class="warn">403</span> {"detail": "Змінювати й видаляти нотатку може лише її автор."}\n<span class="dim">Боб:</span>  <span class="bad">404</span> {"detail": "Нотатку не знайдено."}`, 'Те саме правило, той самий service — інша форма відповіді: JSON і статус 403 замість редиректу.'],
+    admin: ['Адмінка', [['admin.site.register(Note)', 'warn'], ['# ModelAdmin зберігає через form.save() → ORM напряму', 'dim']],
+      `<span class="dim">staff у /admin/hello_app/note/7/change/</span>\n<span class="warn">зберігає повз services.update_note</span>`, 'Чесно: адмінка Django — ще один вхід, але <b>не</b> через наші шари. Правила, що живуть лише в services (наприклад, «теги — тільки свої» у <code>create_note</code>), там не діють. Тому в адмінку пускають лише довірений персонал.'],
+    ws: ['Урок 46: чат', [['# consumer WebSocket — ще один транспорт', 'dim'], ['# викликатиме ті самі services і selectors', 'dim']],
+      `<span class="dim">ws://…  (урок 46)</span>`, 'Наступний урок додає WebSocket-обробник чату. Нових правил доступу писати не доведеться: вони вже в selectors.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Навіщо все це</p>
+    <h2>Одні шари — багато входів</h2>
+    <p class="lead">Сторінка, JSON API, а в уроці 46 — WebSocket. Кожен вхід лише «перекладає» свій протокол і кличе ті самі <code>selectors</code> і <code>services</code>.</p>
+    <p>Перемикай вкладки: правило «бачить група — змінює автор» однакове всюди, а відповідь — у мові свого транспорту.</p>
+    <p class="tip green">Виправив правило в <code>selectors.py</code> — виправились сторінка, API і чат. Саме цього бракувало в уроці 41.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="c"></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(V[k][1]); $('#out', el).innerHTML = V[k][2]; $('#cap', el).innerHTML = V[k][3]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('page');
+});
+
+/* 18. Тести без HTTP */
+add('testing', 'Тести', (el, ctx) => {
+  const T = {
+    sel: ['Selector без HTTP', [['todo = services.create_todo_list(user=olena, title="Ремонт")', ''], ['services.share_todo_list(todo, "ann"); services.share_todo_list(todo, "bob")', ''], ['rows_raw = TodoList.objects.filter(Q(user=olena) | Q(shared_with=olena)).count()', 'warn'], ['rows_rule = selectors.todo_lists_visible_to(olena).count()', 'ok']], 'сирий фільтр: 2 | правило: 1', 'Звичайні функції — звичайні виклики. Ні браузера, ні запиту, ні шаблону.'],
+    prop: ['«Що видно — відкривається»', [['lists = [*selectors.get_user_shopping_lists(ann), *selectors.get_shared_shopping_lists(ann)]', ''], ['listed = sorted(sl.title for sl in lists)', ''], ['opened = sorted(sl.title for sl in lists', ''], ['                if selectors.get_shopping_list_detail(ann, sl.pk) is not None)', 'ok']], "видно: ['Від Боба', 'На тиждень'] | відкривається: ['Від Боба', 'На тиждень']", 'Тест формулює правило як <b>властивість</b>: «кожен список, який видно, відкривається». На коді уроку 41 він червоний — ловить ваду №2.'],
+    cbv: ['CBV через тестовий клієнт', [['client.force_login(ann)', ''], ['status_view = client.get(f"/notes/{plan.pk}/").status_code', ''], ['edit = client.post(f"/notes/{plan.pk}/edit/", {"title": "Зламано", "priority": "1"})', ''], ['client.force_login(bob)', ''], ['status_bob = client.get(f"/notes/{plan.pk}/edit/").status_code', 'ok']], 'Анна бачить: 200 | редагування → 302 /notes/<pk>/ | Боб: 404', 'Повний шлях через шари — і перевірка, що нотатка не змінилась: <code>plan.title == "План ремонту"</code>.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Виграш №1 — тести</p>
+    <h2>Шари легко перевіряти по одному</h2>
+    <p class="lead">Правило доступу — функція від <code>user</code>. Її можна викликати в тесті напряму, без HTTP. Це швидко і точно показує, <b>де</b> зламалось.</p>
+    <p>Приклади — з ноутбука заняття (вправи 1, 2, 5). Вивід — справжній.</p>
+    <p class="tip blue">Тести <code>tests_architecture.py</code> перевірено мутаціями: 14 навмисних поломок (прибрати <code>distinct()</code>, дозволити не-автору змінювати, забути <code>select_related</code>…) — кожну ловить хоча б один тест.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="c"></div>
+    <div class="controls"><button class="btn" id="run" type="button">▶ Запустити</button></div>
+    <pre class="log" id="out"><span class="dim">… натисни «Запустити»</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  let k = 'sel';
+  const show = () => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(T[k][1]); $('#out', el).innerHTML = '<span class="dim">… натисни «Запустити»</span>'; $('#cap', el).innerHTML = T[k][3]; };
+  $$('.t', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; show(); });
+  $('#run', el).onclick = async () => { const my = ++ctx.run; $('#out', el).innerHTML = '<span class="dim">виконується…</span>'; await sleep(600); if (my !== ctx.run) return; $('#out', el).innerHTML = `<span class="ok">${esc(T[k][2])}</span>\n<span class="ok">✅ пройдено</span>`; };
+  show();
+});
+
+/* 19. Тест архітектури */
+add('archtest', 'Тести', (el) => {
+  const F = {
+    fat: ['Товстий view (урок 41)', [['def todo_list_edit(request, pk):', ''], ['    todo = get_object_or_404(', ''], ['        TodoList.objects.filter(Q(user=request.user) | Q(shared_with=request.user)),', 'bad'], ['        pk=pk,', ''], ['    )', ''], ['    return render(request, "hello_app/todo_form.html", {"todo": todo})', '']], `<span class="bad">['fat_view.py:4 .objects', 'fat_view.py:4 Q(...)', 'fat_view.py:4 Q(...)']</span>`],
+    thin: ['Тонкий view (урок 45)', [['def todo_list_edit(request, pk):', ''], ['    todo = get_object_or_404(selectors.todo_lists_visible_to(request.user), pk=pk)', 'ok'], ['    return render(request, "hello_app/todo_form.html", {"todo": todo})', '']], '<span class="ok">[]</span>'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Правило, яке стереже машина</p>
+    <h2>Тест архітектури: у views немає ORM</h2>
+    <p class="lead">«У views без ORM» легко порушити одним рядком. Тому правило перевіряє тест: він читає код як дерево синтаксису (<code>ast</code>, урок 13) і шукає <code>.objects</code>, <code>Q(…)</code> і <code>get_object_or_404(Модель, …)</code>.</p>
+    ${codeLines([['class ThinTransportLayerTests(TestCase):', ''], ['    def test_views_and_api_have_no_orm(self):', ''], ['        for name in ("views.py", "api.py"):', ''], ['            with self.subTest(name):', ''], ['                self.assertEqual(orm_in_transport_layer(APP / name), [])', 'ok']])}
+    <p class="tip">Другий тест перевіряє <b>саму перевірку</b>: на фрагменті коду уроку 41 вона мусить знайти порушення. Тест, який нічого не може знайти, нічого й не захищає. <code>Model.objects.none()</code> дозволено — він не робить запиту.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(F).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="c"></div>
+    <span class="wlabel" id="fn"></span>
+    <pre class="log" id="out"></pre>
+    <p class="note">На всьому коді уроку 41 <code>tests_architecture.py</code> дає 10 червоних тестів. Сім із них — справжні вади (ORM у views і api, 500 на списку з двома, 404 на списку групи, відкритий редирект). Три — бо нових функцій ще немає.</p>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(F[k][1]); $('#out', el).innerHTML = F[k][2]; $('#fn', el).textContent = `orm_in_transport_layer(Path("${k}_view.py"))`; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('fat');
+});
+
+/* 20. FBV → CBV */
+add('cbv', 'CBV і MRO', (el) => {
+  const R = [
+    ['@login_required', 'LoginRequiredMixin — першим у списку базових класів', 'міксин Django'],
+    ['get_object_or_404(Note.objects.filter(Q…), pk=pk)', 'selector = selectors.notes_visible_to', 'SelectorQuerySetMixin.get_queryset() + SingleObjectMixin.get_object()'],
+    ['if note.user != request.user: …', 'OwnerRequiredMixin', 'один міксин для нотаток, видалення й усього, що має user'],
+    ['NoteForm(request.POST, instance=note, user=…)', 'NoteFormMixin.get_form_kwargs()', 'FormMixin'],
+    ["if request.method == 'POST' … form.is_valid()", '— (нічого не пишемо)', 'UpdateView / ProcessFormView'],
+    ['поля форми → services.update_note(...)', 'form_valid() → services.update_note(...)', 'view; НЕ super().form_valid() — той зробив би form.save() повз service'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 2 · class-based views</p>
+    <h2>Від функції до класу: хто тепер що робить</h2>
+    <p class="lead">Нотатки, записники й теги — CBV зі стартового <code>notes_project_cbv</code>. Типову роботу (GET чи POST, порожня форма чи з <code>instance</code>) робить <code>UpdateView</code>. Лишилось унікальне: яке правило доступу і що робити з валідною формою.</p>
+    <p>Натисни рядок — побачиш, хто виконує цю роботу в CBV.</p>
+    <p class="tip blue">CBV — не мета. Списки справ, покупок, нагадування й групи лишились <b>тонкими функціями</b>: для «поділитись списком» з двома діями в одній формі функція читається простіше.</p>
+    <p class="note">Поглиблено: ${book('tutorials/03_crud_and_architecture/cbv/', 'FBV → CBV у книзі')}, ${book('02_django_core/views_full/', 'Views')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">note_edit (FBV, урок 41) → NoteUpdateView (CBV, урок 45)</span>
+    <table class="tbl"><thead><tr><th>Було (FBV)</th><th>Стало (CBV)</th></tr></thead><tbody>
+    ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">Натисни рядок.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); $('#cap', el).innerHTML = `<span class="pill info">хто робить</span> ${esc(R[+tr.dataset.i][2])}`; });
+});
+
+/* 21. Порядок методів і MRO */
+add('mro', 'CBV і MRO', (el) => {
+  const RIGHT = ['setup', 'dispatch', 'get_queryset', 'get', 'get_context_data', 'get_form'];
+  const WHY = {
+    setup: 'першим, ще <b>до</b> перевірки входу — тут не можна в базу',
+    dispatch: 'по MRO: LoginRequiredMixin (увійшов?) → OwnerRequiredMixin',
+    get_queryset: 'OwnerRequiredMixin.get_object() → selector; один раз — об’єкт кешується',
+    get: 'View.dispatch() вибрав метод за request.method',
+    get_context_data: 'get() будує контекст шаблону…',
+    get_form: '…а get_context_data() кладе туди форму',
+  };
+  const SHUF = ['get', 'dispatch', 'get_form', 'setup', 'get_queryset', 'get_context_data'];
+  let mine = [];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔮 Передбач, потім перевір</p>
+    <h2>У якому порядку Django кличе методи CBV?</h2>
+    <p class="lead"><code>GET /notes/7/edit/</code> від авторки. Натисни шість методів у тому порядку, в якому вони, на твою думку, виконаються.</p>
+    <p class="note">Справжній порядок отримано в ноутбуці (вправа 4): підклас <code>Traced</code> записує назву кожного методу.</p>
+    <span class="wlabel">NoteUpdateView.__mro__ (справжній, з Python)</span>
+    <p class="mono note">NoteUpdateView → <b>LoginRequiredMixin</b> → AccessMixin → <b>OwnerRequiredMixin</b> → SelectorQuerySetMixin → NoteFormMixin → UpdateView → SingleObjectTemplateResponseMixin → TemplateResponseMixin → BaseUpdateView → ModelFormMixin → FormMixin → SingleObjectMixin → ContextMixin → ProcessFormView → View → object</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Твій порядок</span>
+    <div class="controls" id="opts">${SHUF.map(m => `<button type="button" class="btn ghost m" data-m="${m}">${m}()</button>`).join('')}</div>
+    <div class="flow" id="mine"></div>
+    <div class="caption" id="cap">Натискай методи по черзі.</div>
+    <div class="controls"><button class="btn ghost" id="reset" type="button">Почати знову</button><button class="btn" id="reveal" type="button">Показати правильний</button></div>
+  </div>`;
+  const draw = (list, check) => {
+    $('#mine', el).innerHTML = list.map((m, i) => `<div class="node ${check ? (m === RIGHT[i] ? 'done' : 'on') : ''}"><span class="ic">${i + 1}</span><span><span class="nt mono">${m}()</span>${check ? `<br><span class="nd">${m === RIGHT[i] ? '✔ ' : `✗ тут має бути ${RIGHT[i]}() — `}${WHY[RIGHT[i]]}</span>` : ''}</span></div>`).join('');
+  };
+  $$('.m', el).forEach(b => b.onclick = () => {
+    if (mine.includes(b.dataset.m)) return;
+    mine.push(b.dataset.m); b.disabled = true; draw(mine, false);
+    if (mine.length === RIGHT.length) {
+      const ok = mine.filter((m, i) => m === RIGHT[i]).length;
+      draw(mine, true); $('#cap', el).innerHTML = `<b>${ok} / 6</b> на своїх місцях. ${ok === 6 ? 'Чудово!' : 'Порівняй з правильним.'}`;
+    }
+  });
+  $('#reset', el).onclick = () => { mine = []; $$('.m', el).forEach(b => b.disabled = false); draw([], false); $('#cap', el).textContent = 'Натискай методи по черзі.'; };
+  $('#reveal', el).onclick = () => { mine = RIGHT.slice(); $$('.m', el).forEach(b => b.disabled = true); draw(RIGHT, true); $('#cap', el).innerHTML = '<code>["setup", "dispatch", "get_queryset", "get", "get_context_data", "get_form"]</code> — і саме тому <code>LoginRequiredMixin</code> мусить стояти <b>першим</b>.'; };
+});
+
+/* 22. M2M + OR → distinct */
+add('distinct', 'Помилки і продакшн', (el) => {
+  let n = 2, dist = false, who = 'olena';
+  const P = ['ann', 'bob'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку · вада №1</p>
+    <h2>Чому падає саме власниця списку</h2>
+    <p class="lead"><code>shared_with</code> — зв’язок «багато до багатьох». Щоб перевірити <code>Q(shared_with=user)</code>, Django приєднує проміжну таблицю — і кожен, з ким поділено список, дає <b>окремий рядок</b>.</p>
+    <p>Для Олени умова <code>user = olena</code> правдива в <b>кожному</b> рядку. <code>.get()</code> отримує кілька — і кидає виняток.</p>
+    <p class="tip">Чому тест не бачив: він ділився з <b>однією</b> людиною. Межовий випадок — «поділено з двома». Для <code>group</code> (FK) проблеми немає: у кожного рядка одна група.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Список справ «Ремонт», авторка Олена</span>
+    <div class="tabs"><button class="btn ghost nn" data-n="1" type="button">поділено з 1</button><button class="btn ghost nn" data-n="2" type="button">поділено з 2</button></div>
+    <div class="tabs"><button class="btn ghost ww" data-w="olena" type="button">відкриває Олена</button><button class="btn ghost ww" data-w="ann" type="button">відкриває Анна</button><button class="btn ghost" id="d" type="button">.distinct(): вимкнено</button></div>
+    <table class="tbl"><thead><tr><th>рядок JOIN</th><th>умова WHERE</th></tr></thead><tbody id="rows"></tbody></table>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const show = () => {
+    $$('.nn', el).forEach(b => b.classList.toggle('sel', +b.dataset.n === n));
+    $$('.ww', el).forEach(b => b.classList.toggle('sel', b.dataset.w === who));
+    $('#d', el).textContent = `.distinct(): ${dist ? 'увімкнено' : 'вимкнено'}`; $('#d', el).classList.toggle('sel', dist);
+    $('thead th:last-child', el).textContent = `WHERE user = ${who} OR shared = ${who}`;
+    const rows = P.slice(0, n).map(p => [p, who === 'olena' || p === who]);
+    $('#rows', el).innerHTML = rows.map(r => `<tr><td class="mono">Ремонт · user=olena · shared=${r[0]}</td><td>${r[1] ? '<span class="pill warn">так</span>' : '<span class="pill wait">ні</span>'}</td></tr>`).join('');
+    const hits = rows.filter(r => r[1]).length, got = dist ? Math.min(hits, 1) : hits;
+    $('#out', el).innerHTML = `<span class="dim">TodoList.objects.filter(Q(user=${who}) | Q(shared_with=${who}))${dist ? '.distinct()' : ''}.get(pk=…)</span>\n` +
+      (got > 1 ? `<span class="bad">MultipleObjectsReturned: get() returned more than one TodoList -- it returned ${got}!\n→ 500</span>` : `<span class="ok">→ &lt;TodoList: Ремонт&gt;  (200)</span>`);
+  };
+  $$('.nn', el).forEach(b => b.onclick = () => { n = +b.dataset.n; show(); });
+  $$('.ww', el).forEach(b => b.onclick = () => { who = b.dataset.w; show(); });
+  $('#d', el).onclick = () => { dist = !dist; show(); };
+  show();
+});
+
+/* 23. Типові помилки */
+add('mistakes', 'Помилки і продакшн', (el) => {
+  const W = [
+    ['🧨 Запит до бази в setup()', '<code>setup()</code> виконується до <code>dispatch()</code>, тобто до перевірки входу. Анонім з <code>/notes/?tag=1</code> дійшов би до <code>Tag.objects.get(user=AnonymousUser)</code> → <code>TypeError</code>.', 'Фільтри — у <code>get()</code>, після всіх перевірок <code>dispatch()</code>.'],
+    ['🔀 OwnerRequiredMixin перед LoginRequiredMixin', 'Анонім дійде до <code>get_object()</code> раніше за перевірку входу: помилка замість редиректу на логін.', '<code>LoginRequiredMixin</code> — завжди першим у списку базових класів.'],
+    ['🕳️ super().form_valid()', 'Він викликає <code>form.save()</code> — збереження <b>повз</b> service: без його транзакції і перевірки тегів.', 'У <code>form_valid()</code> — <code>services.update_note(...)</code> і власний <code>redirect</code>.'],
+    ['🪤 self.selector', 'Функція, записана як атрибут класу, при зверненні через екземпляр стає <b>методом</b> і отримує <code>self</code> першим аргументом.', '<code>type(self).selector(self.request.user)</code>.'],
+    ['🎣 ?next= без перевірки', '<code>…/tags/new/?next=https://evil.example/login</code> після створення тегу відправить людину на чужий сайт — відкритий редирект.', '<code>url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()})</code>.'],
+    ['📋 Нова копія правила', '«Швиденько» написати <code>Q(user=…) | Q(…)</code> у view — і через місяць копії розійдуться, як у вадах №1 і №2.', 'Взяти <code>*_visible_to</code> з selectors. Тест архітектури не пропустить <code>Q(…)</code> у views.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Налагодження</p>
+    <h2>Шість пасток цього рефакторингу</h2>
+    <p class="lead">Усі шість — справжні: на частину з них ми натрапили, переносячи код, частину ловлять тести <code>tests_architecture.py</code>.</p>
+    <p>Натисни картку — побачиш виправлення.</p>
+    <p class="note">Поглиблено: ${book('tutorials/03_crud_and_architecture/checkpoint/', 'типові помилки кроку 3 книги')}.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 24. DATABASE_URL */
+add('dburl', 'Помилки і продакшн', (el) => {
+  const EX = ['', 'postgres://notes_user:notes_pass@localhost:5432/notes_db', 'postgres://notes_user:p%40ss%3Aword@db.example.com:5433/notes_db?sslmode=require', 'mysql://root@localhost/notes'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 3 · база — це конфігурація</p>
+    <h2>Одна змінна — PostgreSQL чи SQLite</h2>
+    <p class="lead">Крок 3 книги переводить нотатки на PostgreSQL. Щоб тести, ноутбук і Colab працювали без сервера, базу задає змінна середовища <code>DATABASE_URL</code> — як у <code>news_hub</code>.</p>
+    ${codeLines([['# hello_project/settings.py', 'dim'], ['DATABASES = {"default": database_from_url(os.environ.get("DATABASE_URL"), base_dir=BASE_DIR)}', 'ok']])}
+    <p>Код застосунку не знає, яка база: ті самі 49 тестів проходять на SQLite і на PostgreSQL 16.</p>
+    <p class="note">Готовий пакет для цього — <code>dj-database-url</code>; тут ~30 рядків стандартної бібліотеки, щоб було видно, що всередині. Драйвер — <code>psycopg[binary]</code> (psycopg 3).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">database_from_url(url) — спробуй</span>
+    <div class="field"><input class="wide" id="u" spellcheck="false" autocomplete="off"><button class="btn" id="go" type="button">Розібрати</button></div>
+    <div class="controls">${EX.map((e, i) => `<button class="btn ghost ex" data-i="${i}" type="button">${i === 0 ? '(без змінної)' : i === 1 ? 'docker compose' : i === 2 ? 'пароль з @ і :' : 'mysql://'}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const parse = url => {
+    if (!url) return { ENGINE: 'django.db.backends.sqlite3', NAME: 'BASE_DIR / "db.sqlite3"' };
+    const m = url.match(/^([A-Za-z][\w+.-]*):\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^:/?]*)(?::(\d+))?(\/[^?]*)?(?:\?(.*))?$/);
+    if (!m) throw new Error('не схоже на URL');
+    const [, scheme, user, pass, host, port, path, query] = m;
+    const E = { postgres: 'django.db.backends.postgresql', postgresql: 'django.db.backends.postgresql', sqlite: 'django.db.backends.sqlite3' };
+    if (!E[scheme]) throw new Error(`ValueError: DATABASE_URL: невідома схема '${scheme}' (postgres:// або sqlite://)`);
+    if (scheme === 'sqlite') return { ENGINE: E.sqlite, NAME: decodeURIComponent(path || '') || 'BASE_DIR / "db.sqlite3"' };
+    const opts = {}; (query || '').split('&').filter(Boolean).forEach(p => { const [k, v = ''] = p.split('='); opts[decodeURIComponent(k)] = decodeURIComponent(v); });
+    return { ENGINE: E[scheme], NAME: decodeURIComponent((path || '').replace(/^\/+/, '')), USER: decodeURIComponent(user || ''), PASSWORD: decodeURIComponent(pass || ''), HOST: (host || '').toLowerCase(), PORT: port || '', CONN_MAX_AGE: 60, OPTIONS: opts };
+  };
+  const run = () => {
+    const url = $('#u', el).value.trim();
+    try {
+      const d = parse(url);
+      $('#out', el).innerHTML = `<span class="dim">DATABASE_URL=${esc(url) || '(не задано)'}</span>\n{\n${Object.entries(d).map(([k, v]) => `  <span class="warn">"${k}"</span>: <span class="ok">${esc(typeof v === 'object' ? JSON.stringify(v) : typeof v === 'number' ? v : `"${v}"`)}</span>`).join(',\n')}\n}`;
+    } catch (e) { $('#out', el).innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+  };
+  $('#go', el).onclick = run;
+  $('#u', el).onkeydown = e => { if (e.key === 'Enter') run(); };
+  $$('.ex', el).forEach(b => b.onclick = () => { $('#u', el).value = EX[+b.dataset.i]; run(); });
+  $('#u', el).value = EX[2]; run();
+});
+
+/* 25. Кількість запитів — контракт */
+add('queries', 'Помилки і продакшн', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Production · швидкість</p>
+    <h2>Кількість запитів — теж контракт</h2>
+    <p class="lead">N+1 — коли сторінка робить окремий запит на кожен рядок. Selectors проєкту вже мають <code>select_related</code> / <code>prefetch_related</code> / <code>annotate</code>, тому кількість запитів не залежить від кількості нотаток.</p>
+    <table class="tbl"><thead><tr><th>Сторінка</th><th>5 рядків</th><th>50 рядків</th></tr></thead><tbody>
+      <tr><td class="mono">/notes/</td><td>8</td><td>8</td></tr><tr><td class="mono">/notebooks/</td><td>7</td><td>7</td></tr>
+      <tr><td class="mono">/shopping/&lt;pk&gt;/</td><td>10</td><td>10</td></tr><tr><td class="mono">/todo/&lt;pk&gt;/</td><td>10</td><td>10</td></tr>
+    </tbody></table>
+    <p class="tip">Щоб так і лишилось, тест порівнює кількість запитів на <b>3 і на 30</b> рядках. На 3 нотатках різниці майже не видно — тому й два розміри.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">/notes/: що, якщо get_user_notes забуде select_related і prefetch_related?</span>
+    <div class="range"><span>нотаток на сторінці</span><input type="range" id="n" min="3" max="30" value="3"><b id="nv">3</b></div>
+    <div class="stats"><div class="stat"><span class="sl">з select_related / prefetch_related</span><span class="big" id="a">8</span></div><div class="stat"><span class="sl">без них</span><span class="big" id="b">16</span></div></div>
+    <div class="queries" id="qa"></div>
+    <div class="queries" id="qb"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = () => {
+    const n = +$('#n', el).value, a = 8, b = 7 + 3 * n;
+    $('#nv', el).textContent = n; $('#a', el).textContent = a; $('#b', el).textContent = b;
+    $('#qa', el).innerHTML = '<i class="one"></i>'.repeat(a); $('#qb', el).innerHTML = '<i></i>'.repeat(b);
+    $('#cap', el).innerHTML = (n === 3 || n === 30 ? '<span class="pill ok">справжній замір</span> ' : '<span class="pill wait">та сама залежність</span> ') +
+      `Кожна нотатка дотягує записник, групу й теги окремими запитами: <b>+3 на нотатку</b>. Заміри: 3 нотатки → 8 / 16, 30 нотаток → 8 / 97.`;
+  };
+  $('#n', el).oninput = show; show();
+});
+
+/* 26. Каталог патернів */
+add('patterns', 'Поглиблення: патерни', (el) => {
+  const P = [
+    ['Шари', 'зміна в одному місці не ламає інші', 'views.py / api.py → services / selectors → ORM', 'api.py → analysis.py / repository.py → SQLAlchemy'],
+    ['Service layer', 'бізнес-дія — одна функція для сторінки, API, фонової задачі', 'services.create_note(...)', 'analyze_news(...), run_analyze_job(...)'],
+    ['CQRS-light', 'запити для показу оптимізують інакше, ніж зміни', 'selectors читають, services пишуть', 'NewsRepository.find / stats проти add_many / save_analysis'],
+    ['Repository', 'увесь доступ до даних за інтерфейсом; тести без SQL', 'ORM уже є репозиторієм (Note.objects); selectors — «запити домену»', 'BaseRepository / NewsRepository — «увесь SQL в одному місці»'],
+    ['Dependency Injection', 'залежність приходить ззовні → її можна підмінити', 'get_queryset(), get_form_kwargs() — CBV питає, а не створює', 'Depends(get_repo), Depends(get_llm), dependency_overrides у тестах'],
+    ['Strategy', 'кілька взаємозамінних реалізацій однієї ролі', 'selector = selectors.notes_visible_to — правило як параметр', 'LLMClient: GeminiClient, AnthropicClient, FakeLLM'],
+    ['Decorator / Proxy', 'додати поведінку, не змінюючи об’єкт і його інтерфейс', 'LoginRequiredMixin загортає dispatch()', 'GuardedLLM(client, breaker) — той самий generate() + circuit breaker'],
+    ['Factory', 'вибір класу за конфігурацією — в одному місці', 'database_from_url(...) → налаштування потрібної бази', 'make_llm() за LLM_PROVIDER'],
+    ['Template method', 'каркас алгоритму фіксований, кроки перевизначають', 'UpdateView: get_object → get_form → form_valid', '—'],
+    ['Unit of Work', 'кілька змін — або всі, або жодної', 'transaction.atomic() у services', 'сесія на запит + COMMIT у get_db'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення</p>
+    <h2>Каталог патернів: два проєкти, одні ідеї</h2>
+    <p class="lead">Усі патерни нижче <b>вже є</b> в наших двох проєктах — нотатках (Django) і агрегаторі <code>news_hub</code> (FastAPI). Ми їх лише називаємо.</p>
+    <p class="tip">Коли патерн зайвий: окремий <code>NoteRepository</code> поверх ORM у нотатках нічого б не додав — <code>Note.objects</code> і selectors уже дають і інтерфейс, і місце для запитів. А <code>LLMClient</code> з трьома реалізаціями виправданий: провайдерів справді два, і тестам потрібен фейк.</p>
+    <p class="note">Поглиблено: ${book('06_application_architecture/', 'частина VI книги — архітектура застосунку')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни патерн</span>
+    <table class="tbl"><thead><tr><th>Патерн</th><th>Яку проблему розв’язує</th></tr></thead><tbody>
+    ${P.map((p, i) => `<tr class="click" data-i="${i}"><td><b>${p[0]}</b></td><td>${esc(p[1])}</td></tr>`).join('')}
+    </tbody></table>
+    <pre class="log" id="out"><span class="dim">… натисни рядок</span></pre>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const p = P[+tr.dataset.i];
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    $('#out', el).innerHTML = `<span class="warn">Нотатки (Django):</span>  ${esc(p[2])}\n<span class="ok">news_hub (FastAPI):</span>  ${esc(p[3])}`;
+  });
+});
+
+/* 27. Strategy і Decorator у news_hub */
+add('decorator', 'Поглиблення: патерни', (el) => {
+  let calls = 0, fails = 0, n = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · news_hub</p>
+    <h2>Strategy міняє «хто робить», Decorator додає «що ще навколо»</h2>
+    <p class="lead"><b>Strategy</b> — <code>LLMClient</code>: будь-який клас з <code>generate()</code> і <code>aclose()</code>. <code>analyze_news</code> не знає, Gemini це, Anthropic чи фейк у тестах.</p>
+    <p><b>Decorator</b> — <code>GuardedLLM</code>: має <b>той самий</b> <code>generate()</code>, загортає будь-який клієнт і додає circuit breaker. Код, що його викликає, не змінюється.</p>
+    ${codeLines([['async def generate(self, prompt, *, system, schema):', ''], ['    if wait := await self.breaker.retry_after():', 'warn'], ['        raise CircuitOpen(wait)', 'bad'], ['    try:', ''], ['        reply = await self.inner.generate(prompt, system=system, schema=schema)', 'ok'], ['    except LLMUnavailable:', ''], ['        await self.breaker.record_failure()', 'warn'], ['        raise', ''], ['    await self.breaker.record_success()', ''], ['    return reply', '']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">Вправа 9 ноутбука: Broken завжди падає, breaker з threshold=2</span>
+    <div class="controls"><button class="btn" id="call" type="button">guarded.generate(...)</button><button class="btn ghost" id="reset" type="button">Скинути</button></div>
+    <div class="stats"><div class="stat"><span class="sl">викликів guarded</span><span class="big" id="n">0</span></div><div class="stat"><span class="sl">Broken справді викликано</span><span class="big" id="c">0</span></div></div>
+    <pre class="log" id="out"><span class="dim">… натисни 4 рази</span></pre>
+    <div class="caption" id="cap">Після двох збоїв breaker «розмикається»: провайдер більше не смикаємо — одразу <code>CircuitOpen</code>.</div>
+  </div>`;
+  const kinds = [];
+  $('#call', el).onclick = () => {
+    n++;
+    if (fails >= 2) kinds.push('CircuitOpen'); else { calls++; fails++; kinds.push('LLMUnavailable'); }
+    $('#n', el).textContent = n; $('#c', el).textContent = calls;
+    $('#out', el).innerHTML = kinds.map((k, i) => `${i + 1}. <span class="${k === 'CircuitOpen' ? 'warn' : 'bad'}">${k}</span>${k === 'CircuitOpen' ? '  <span class="dim">← Broken не викликано</span>' : ''}`).join('\n');
+  };
+  $('#reset', el).onclick = () => { calls = 0; fails = 0; n = 0; kinds.length = 0; $('#n', el).textContent = 0; $('#c', el).textContent = 0; $('#out', el).innerHTML = '<span class="dim">… натисни 4 рази</span>'; };
+});
+
+/* 28. Що далі */
+add('route', 'Що далі · перевір себе', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Що далі і де читати</h2>
+    <p class="lead">Цей урок — <b>огляд</b>. Увесь шлях з кодом веде Django-книга: для уроку 45 це <b>крок 3 Zero to Hero — «CRUD і архітектура»</b>.</p>
+    <p><b>Урок 46</b> — чат групи на WebSocket: ще один транспорт (consumer) над тими самими services і selectors. <b>Урок 48</b> — Telegram-бот агрегатора: ще один транспорт над <code>analyze_news</code> і <code>NewsRepository</code>.</p>
+    <p class="tip green">Практика: ноутбук заняття (selectors без HTTP, порядок методів CBV, кількість запитів, патерни <code>news_hub</code>) і завдання «CBV для списків справ» з критеріями на сторінці уроку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Порядок читання після уроку</span>
+    <div class="route">
+      <span class="ls">1</span><span><a href="${TUT}03_crud_and_architecture/" target="_blank" rel="noopener">Крок 3. CRUD і архітектура</a> — від початку до <a href="${TUT}03_crud_and_architecture/checkpoint/" target="_blank" rel="noopener">контрольної точки</a></span>
+      <span class="ls">2</span><span>${book('06_application_architecture/services_selectors_full/', 'Services та Selectors')}</span>
+      <span class="ls">3</span><span>${book('12_final_project/architecture/', 'Архітектура Notes Chat App')}</span>
+    </div>
+    <span class="wlabel">За темами</span>
+    <table class="tbl"><thead><tr><th>Тема</th><th>Практика</th><th>Як працює</th></tr></thead><tbody>
+      <tr><td>services і selectors</td><td><a href="${TUT}03_crud_and_architecture/services_and_selectors/" target="_blank" rel="noopener">3 · Services і Selectors</a></td><td>${book('06_application_architecture/django_services_full/', 'Services')}, ${book('06_application_architecture/django_selectors_full/', 'Selectors')}</td></tr>
+      <tr><td>тест правил</td><td><a href="${TUT}06_testing/test_services/" target="_blank" rel="noopener">6 · Тестування сервісів</a></td><td>${book('08_testing_and_quality/django_testing_full/', 'Django Testing')}</td></tr>
+      <tr><td>CBV, MRO</td><td><a href="${TUT}03_crud_and_architecture/cbv/" target="_blank" rel="noopener">3 · FBV → CBV</a></td><td>${book('02_django_core/views_full/', 'Views')}</td></tr>
+      <tr><td>PostgreSQL</td><td><a href="${TUT}03_crud_and_architecture/postgresql/" target="_blank" rel="noopener">3 · PostgreSQL</a></td><td>${book('03_database_and_orm/postgresql_advanced_full/', 'PostgreSQL')}</td></tr>
+      <tr><td>кількість запитів</td><td><a href="${TUT}03_crud_and_architecture/queryset_deep/" target="_blank" rel="noopener">3 · QuerySet поглиблено</a></td><td>${book('03_database_and_orm/indexing_deep_full/', 'Індекси')}</td></tr>
+    </tbody></table>
+  </div>`;
+});
+
+/* 29. Квіз */
+add('quiz', 'Що далі · перевір себе', (el) => {
+  const Q = [
+    ['Де має жити правило «список покупок бачать автор, ті, з ким поділено, і група»?', ['У кожному view, що показує списки', 'У selectors.py — одна функція', 'У шаблоні', 'У services.py'], 1, '<code>shopping_lists_visible_to(user)</code> — одне правило для переліку, сторінки, редагування й API. Копії розходяться.'],
+    ['Чому правило доступу повертає QuerySet, а не True/False?', ['Так швидше пишеться', 'QuerySet можна доповнити, а правило стає частиною SQL', 'True/False не працює в Django', 'Щоб не писати тести'], 1, 'View дописує <code>.get(pk=…)</code>, <code>.annotate()</code>, пагінацію — а база взагалі не віддає чужих рядків.'],
+    ['Олена поділилась списком з двома людьми. .get() без distinct() для Олени дасть…', ['Список', 'DoesNotExist → 404', 'MultipleObjectsReturned → 500', 'Порожній список'], 2, 'JOIN з M2M дає рядок на кожного, з ким поділено. Для власниці умова правдива в обох.'],
+    ['Учасниця групи надсилає POST /notes/7/edit/ для чужої нотатки групи. Що поверне сторінка?', ['200', '302 на /notes/7/ з повідомленням', '404', '500'], 1, 'Нотатку видно (<code>notes_visible_to</code>), але <code>OwnerRequiredMixin</code> бачить іншого автора: повідомлення і редирект.'],
+    ['А те саме через API (PATCH /api/notes/7/)?', ['200', '302', '403', '404'], 2, '<code>_get_own_note</code> кидає <code>PermissionDenied</code>: «Змінювати й видаляти нотатку може лише її автор.»'],
+    ['Чому у form_valid() не викликають super().form_valid()?', ['Він повільний', 'Він зробить form.save() повз service', 'Він видаляє об’єкт', 'Його немає в UpdateView'], 1, 'Збереження має йти через <code>services.update_note</code> — та сама функція для сторінки й API.'],
+    ['Куди класти «позначити всі справи списку виконаними»?', ['views.py', 'selectors.py', 'services.py з transaction.atomic', 'шаблон'], 2, 'Змінює дані в двох таблицях — <code>complete_todo_list</code> у services, в <code>atomic()</code>.'],
+    ['Strategy чи Decorator: GuardedLLM(client, breaker)?', ['Strategy', 'Decorator', 'Factory', 'Repository'], 1, 'Той самий інтерфейс <code>generate()</code>, загортає будь-який клієнт і додає поведінку. Strategy — це самі взаємозамінні клієнти.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань про шари</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 30. Підсумок */
+add('summary', 'Що далі · перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>Транспорт тонкий</b>: views і api.py розбирають запит, вибирають правило, кличуть service і відповідають.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>Selectors читають</b>, <b>services пишуть</b> — у <code>transaction.atomic()</code>, якщо таблиць кілька.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>Одне правило доступу — одна функція</b> <code>*_visible_to</code> / <code>*_owned_by</code>, що повертає QuerySet.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Стрілки йдуть <b>вниз</b>: selector не знає HTTP, service не знає форм — тому їх кличуть сторінка, API, чат і тест.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Правила архітектури стереже <b>тест</b>, а патерн окупається, лише коли розв’язує наявну проблему.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['дві вади: 500 і 404 через копії правила', 'правило доступу → selectors.*_visible_to', 'зміни даних → services, транзакції там же', 'тест ast: у views і api.py немає ORM', 'CBV: LoginRequiredMixin першим, form_valid → service', 'M2M + OR → .distinct()', 'DATABASE_URL: PostgreSQL або SQLite, 49 тестів на обох', 'патерни обох проєктів — названі'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

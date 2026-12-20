@@ -1,248 +1,389 @@
-# news_hub — новинний агрегатор (крок 11: Compose і деплой)
+# news_hub — урок 50: Docker Compose і деплой
 
-Наскрізний проєкт FastAPI-гілки курсу: парсер новин → перевірені моделі → API → база → кеш → підсумки від Gemini → Telegram-бот → Docker. Кожен урок — рефакторинг проєкту попереднього.
+Наскрізний проєкт FastAPI-гілки курсу: парсер новин → перевірені моделі → API → база → кеш → аналіз LLM →
+Telegram-бот → Docker → **Compose** → CI/CD. Кожен урок — рефакторинг проєкту попереднього.
+Код цієї папки збігається з кроком 11 книги [News Hub](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/).
+Поруч у цьому уроці — `crispy_notes_project/` (Django-гілка) зі своїм README.
 
-| Урок | Крок |
+| Урок | Що додається |
 |---|---|
-| 36 | стартовий парсер з анотаціями типів; `NewsItem` на Pydantic |
-| 37 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
-| 38 | SQLAlchemy: новини в базі, унікальний `url`, повний CRUD, Alembic |
-| 39 | middleware, кеш і rate limit на Redis, фоновий збір |
-| 41 | тести: unit / integration, HTML-фікстури, мок і фейк мережі, httpx, покриття |
-| 42 | Claude Code у проєкті: CLAUDE.md, дозволи, hook; друге джерело — RSS «Української правди», написане AI за тестами |
-| 43 | LLM: підсумок, тема, тональність, ключові слова — Gemini (або Anthropic) за спільним інтерфейсом, перевірка Pydantic, кеш, circuit breaker |
-| 46 | безпека: запис лише адміну з JWT, RSS-джерела за URL без SSRF, підписані webhook |
-| 47 | Telegram-бот: `/news`, `/digest`, підписки на слова й сповіщення, webhook у FastAPI |
-| 48 | Docker: образ застосунку — `Dockerfile`, `.dockerignore`, користувач без root, HEALTHCHECK, `/health/ready` |
-| **49** | **Compose: nginx → api → PostgreSQL + Redis, міграції окремим кроком, бот; реальний IP клієнта за nginx; бекап** ← ти тут |
-| 50 | CI/CD |
+| 37 | стартовий парсер з анотаціями типів; `NewsItem` на Pydantic |
+| 38 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
+| 39 | SQLAlchemy: новини в базі, унікальний `url`, повний CRUD, Alembic |
+| 40 | middleware, кеш і rate limit на Redis, фоновий збір |
+| 42 | тести: unit / integration, HTML-фікстури, мок і фейк мережі, httpx, покриття |
+| 43 | Claude Code у проєкті: CLAUDE.md, дозволи, hook; друге джерело — RSS «Української правди» |
+| 44 | LLM: підсумок, тема, тональність, ключові слова — Gemini (або Anthropic), перевірка Pydantic, кеш, circuit breaker |
+| 47 | безпека: запис лише адміну з JWT, RSS-джерела без SSRF, підписані webhook |
+| 48 | Telegram-бот: `/news`, `/digest`, підписки й сповіщення, webhook у FastAPI |
+| 49 | Docker: `Dockerfile`, `.dockerignore`, користувач без root, HEALTHCHECK, `/health/ready` |
+| **50** | **Compose: nginx → api → PostgreSQL + Redis, міграції окремим сервісом, бот; реальний IP клієнта за nginx; бекап** ← ти тут |
+| 51 | CI/CD: GitHub Actions на кожен PR; образ у ghcr.io з `main` |
 
-## Що тут
+## Що додає цей урок
+
+В уроці 49 система — це чотири команди `docker run` у правильному порядку, мережа й том. Тепер вона описана
+одним `docker-compose.yml` і запускається однією командою:
+
+- **сервіси** `postgres` і `redis` з healthcheck; **`migrate`** — `alembic upgrade head` один раз, до API;
+  **`api`** стартує, лише коли міграції завершились (`service_completed_successfully`) і Redis `healthy`;
+  **`nginx`** — коли `api` `healthy` (healthcheck api питає `/health/ready`);
+- **дві мережі**: `backend` (api, база, Redis) і `edge` (nginx ↔ api); база й Redis портів назовні не мають;
+- **справжній IP клієнта за nginx**: nginx перезаписує `X-Forwarded-For`, а uvicorn вірить лише адресі nginx
+  (`FORWARDED_ALLOW_IPS`) — ліміт спроб входу адміна рахує клієнтів, а не nginx;
+- **`.env`** поза git і поза образом; `.env.example` — усі змінні стеку; значення з `$` (хеш bcrypt) — в одинарних
+  лапках; обрізаний хеш тепер зупиняє старт, а не дає `500` при вході;
+- **`/docs`, `/redoc`, `/openapi.json` на сервері вимкнено** (`DOCS_ENABLED: ${DOCS_ENABLED:-false}`);
+  nginx не показує своєї версії (`server_tokens off`);
+- **бот**: профіль `polling` або webhook усередині `api`; реєстрація в Telegram — фонова задача з повторами,
+  недоступний Telegram більше не зупиняє API; профіль `twin` — двійник Telegram для локальної перевірки;
+- **`docker-compose.dev.yml`** — порти бази й Redis лише на `127.0.0.1` для `uvicorn --reload`;
+- **`scripts/backup.sh` / `restore.sh`** — `pg_dump` / `psql` у контейнері, `set -euo pipefail`.
+
+## Що змінилось порівняно з попереднім уроком
+
+Порівняння з [`news_hub` уроку 49](../../lesson_49_docker/news_hub/README.md)
+(`git diff --no-index --stat`, без README і кешів): 14 файлів, +367 / −33 рядки.
+
+| Файл | Що змінилось |
+|---|---|
+| `docker-compose.yml` | **переписаний**: було лише `db` і `redis` для розробки; стало `x-app`, `postgres`, `redis`, `migrate`, `api`, `nginx`, `bot` (профіль `polling`), `twin` (профіль `twin`), мережі `backend` / `edge`, том `pgdata` |
+| `docker-compose.dev.yml` | **новий**: порти `127.0.0.1:5432` і `127.0.0.1:6379` |
+| `nginx/nginx.conf` | **новий**: `upstream api:8000`, `/nginx-health`, `X-Forwarded-For $remote_addr`, `client_max_body_size 1m`, `server_tokens off` |
+| `.env.example` | **новий**: змінні стеку, правило про `$` і одинарні лапки, `EDGE_SUBNET` / `NGINX_IP`, `DOCS_ENABLED=false` |
+| `.gitignore` | **новий**: `.env`, `backups/` |
+| `scripts/backup.sh`, `scripts/restore.sh` | **нові** |
+| `news_hub/api.py` | `register_bot()` — реєстрація в Telegram фоновою задачею з повторами (`TELEGRAM_RETRY_DELAYS`); `version="0.11.0"` |
+| `news_hub/security.py` | `BCRYPT_HASH.fullmatch` замість «починається з `$2`» |
+| `.dockerignore` | + `nginx/`, `scripts/`, `backups/` |
+| `Dockerfile` | лише тег у коментарях: `news_hub:11` |
+| `tests/unit/test_security.py` | + `test_truncated_hash_fails_at_startup` |
+| `tests/integration/test_telegram_webhook.py` | + `test_api_starts_while_telegram_is_down`, `test_wrong_token_does_not_stop_api` |
+| `CLAUDE.md` | команди Compose |
+
+Тестів було 361, стало 364 (+3).
+
+## Карта коду
 
 ```
 news_hub/
+├── docker-compose.yml      ← урок 50: уся система — postgres, redis, migrate, api, nginx; профілі polling і twin
+├── docker-compose.dev.yml  ← урок 50: порти бази й Redis на 127.0.0.1 для розробки
+├── nginx/nginx.conf        ← урок 50: проксі до api, X-Forwarded-For перезаписується, server_tokens off
+├── .env.example            ← урок 50: усі змінні стеку (копіюєш у .env)
+├── .gitignore              ← урок 50: .env, backups/
+├── scripts/backup.sh, restore.sh  ← урок 50: бекап і відновлення PostgreSQL
+├── Dockerfile, .dockerignore      ← урок 49: образ застосунку
+├── requirements.txt, requirements-dev.txt
+├── alembic.ini, migrations/       ← схема: 0001 news, 0002 аналіз LLM, 0003 sources, 0004 subscriptions
+├── data/rbc_news_snapshot.json    ← знімок стрічки (168 новин)
+├── postman/news_hub.postman_collection.json  ← 18 запитів з перевірками
+├── examples/, CLAUDE.md, .claude/, pytest.ini, .coveragerc
 ├── news_hub/
-│   ├── parser.py     ← стартовий parse_rbc_news + типи: HTML → list[RawNews]
-│   ├── rss.py        ← урок 43: parse_pravda_rss — RSS «Української правди» → list[RawNews] (написав Claude Code)
-│   ├── models.py     ← NewsItem (Pydantic), validate_news, is_allowed_host (rbc.ua, pravda.com.ua, epravda.com.ua)
-│   ├── snapshot.py   ← знімок стрічки: data/rbc_news_snapshot.json → list[RawNews]
-│   ├── scraper.py    ← урок 38: сторінки rbc.ua через aiohttp — разом (gather) або по черзі
-│   ├── db.py         ← урок 39: engine, сесії, get_db (сесія й транзакція на запит)
-│   ├── tables.py     ← урок 39: NewsRow — таблиця news (SQLAlchemy 2.0)
-│   ├── repository.py ← урок 39: NewsRepository — увесь SQL; замінив NewsStore з уроку 38
-│   ├── cache.py      ← урок 40: клієнт Redis, NewsCache (cache-aside з версією)
-│   ├── middleware.py ← урок 40: X-Request-ID / X-Process-Time, rate limit → 429, інвалідація кешу
-│   ├── jobs.py       ← урок 40: фоновий збір, статус задачі в Redis; урок 44: пакетний аналіз LLM
-│   ├── llm.py        ← урок 44: LLMClient — GeminiClient (пул моделей), AnthropicClient, FakeLLM; CircuitBreaker у Redis
-│   ├── analysis.py   ← урок 44: NewsAnalysis (Pydantic), промпт, analyze_news (перевірка + 1 повтор), кеш за хешем тексту
-│   ├── security.py   ← урок 47: пароль адміна (bcrypt), JWT, require_admin (401 / 403 / 503)
-│   ├── safe_fetch.py ← урок 47: завантаження чужого URL без SSRF — схема, порт, IP після DNS, кожне перенаправлення
-│   ├── webhooks.py   ← урок 47: підпис HMAC (час + тіло), вікно 5 хв, захист від повтору
-│   ├── bot/          ← урок 48: aiogram — factory.py (Bot, Dispatcher), handlers.py (команди), middlewares.py
-│   │                   (rate limit, сесія бази на update), formatting.py (HTML, 4096), settings.py; __main__ — polling
-│   ├── notify.py     ← урок 48: нові новини → підписникам (403 — видалити підписки, 429 — retry_after)
-│   └── api.py        ← FastAPI: /api/news (+ CRUD, кеш), /stats, POST /api/scrape, /api/scrape/jobs,
-│                       POST /api/news/{id}/analyze, /api/analyze/jobs; урок 47: /api/admin/token, /api/sources,
-│                       POST /api/webhooks/scrape; запис — лише з токеном адміна; урок 48: POST /api/telegram/webhook
-├── data/rbc_news_snapshot.json   ← 168 новин, зібраних parse_rbc_news
-├── migrations/       ← урок 39: Alembic — версії схеми бази (0001: таблиця news; 0002: колонки аналізу LLM; 0003: таблиця sources; 0004: таблиця subscriptions)
-├── alembic.ini
-├── Dockerfile        ← урок 49: образ застосунку (основа — production_bot): залежності окремим шаром, користувач app,
-│                       SQLite на томі /data, HEALTHCHECK без curl, CMD у exec-формі
-├── .dockerignore     ← урок 49: що не потрапляє в образ — .env, .venv, tests, *.db, кеші
-├── requirements.txt  ← урок 49: лише залежності роботи (вони йдуть в образ)
-├── requirements-dev.txt ← урок 49: + pytest, mypy, fakeredis — для розробки й тестів
-├── docker-compose.yml ← урок 50: уся система — postgres, redis, migrate, api, nginx; профілі polling (бот) і twin
-├── docker-compose.dev.yml ← урок 50: розробка — порти бази й Redis лише на 127.0.0.1
-├── nginx/nginx.conf  ← урок 50: проксі до api, X-Forwarded-For перезаписується (реальний IP для rate limit)
-├── scripts/          ← урок 50: backup.sh / restore.sh — pg_dump з контейнера, set -euo pipefail
-├── .env.example      ← урок 50: усі змінні стеку; значення з `$` — в одинарних лапках
-├── postman/news_hub.postman_collection.json   ← 18 запитів з перевірками; пароль адміна — змінна adminPassword
-├── examples/         ← before_dict.py / after_typed.py — що бачить mypy
-├── CLAUDE.md         ← урок 43: інструкції для AI-асистента — команди, структура, правила проєкту
-├── .claude/          ← урок 43: settings.json (дозволи), hooks/unit_tests.py (pytest -m unit після правок),
-│                       skills/add-news-source/ (/add-news-source)
-├── pytest.ini        ← урок 42: маркери unit / integration, asyncio; урок 49: docker (лише pytest -m docker)
-├── .coveragerc       ← урок 42: покриття гілок, concurrency = thread,greenlet (async SQLAlchemy)
-└── tests/
-    ├── conftest.py   ← фікстура html("…"), маркер за папкою
-    ├── factories.py  ← make_raw(**зміни) — тестова новина
-    ├── fixtures/     ← збережені сторінки: справжній фрагмент rbc.ua, демо-розмітка, pravda_rss.xml (навчальний знімок RSS)
-    ├── unit/         ← парсер, модель, конвеєр, скрапер під моком; test_pravda.py — специфікація для AI,
-    │                   test_pravda_review.py — що знайшла рецензія його коду
-    ├── integration/  ← API (TestClient і httpx.AsyncClient), CRUD, Redis, справжній get_db,
-    │                   скрапер проти локального aiohttp-сервера; test_analyze_api.py — аналіз LLM через API;
-    │                   урок 47: test_admin_api.py (хто може писати), test_sources_ssrf.py, test_webhooks_api.py;
-    │                   урок 48: test_bot.py (команди), test_notify.py, test_telegram_webhook.py
-    ├── docker/       ← урок 49: test_image.py — збірка образу, що в ньому немає, користувач, healthcheck, docker stop
-    ├── telegram_twin.py ← урок 48: двійник Telegram Bot API (aiohttp): записує виклики, правила HTML, 403 / 429
-    └── live/         ← урок 44: справжні виклики моделі — лише pytest -m llm (потрібен ключ і мережа)
+│   ├── api.py            ← FastAPI; урок 50: register_bot() з повторами
+│   ├── security.py       ← урок 50: повна перевірка хешу bcrypt при старті
+│   ├── parser.py, rss.py, models.py, snapshot.py, scraper.py
+│   ├── db.py, tables.py, repository.py
+│   ├── cache.py, middleware.py, jobs.py
+│   ├── llm.py, analysis.py, safe_fetch.py, webhooks.py
+│   └── bot/, notify.py
+└── tests/   ← unit/, integration/, docker/ (pytest -m docker), live/ (pytest -m llm), telegram_twin.py
 ```
 
-Джерела коду: `bot/` — стартовий `ai_bot/app/` (`bot.py`, `handlers/commands.py`, `middlewares/`, `utils/`) і `echo_bot/`; `notify.py` — `production_bot/backend/workers/notifications.py`; webhook — `production_bot/backend/api/webhook.py` і `app.py`; `security.py` — `production_bot/backend/core/security.py`, `api/deps.py` і `api/admin/auth.py`; `webhooks.py` — `production_bot/backend/api/webhook.py`; `safe_fetch.py` — розділ A10 (SSRF) конспекту `OWASP_TOP_10.md`; `llm.py` — `ai_bot/app/services/ai_service.py` (пул моделей Gemini, circuit breaker), `analysis.py` замінює `news_dashboard/app/nlp.py`; Redis-клієнт — `production_bot/backend/core/redis.py`, rate limit — `ai_bot/app/middlewares/rate_limit.py` і `repositories/rate_limit_repo.py`, фоновий збір — `/api/scrape/archive` з `news_dashboard`; база й репозиторій — стартовий `production_bot/backend/core/database.py`, `repositories/base.py`, `migrations/`; API і скрапер — прототип `news_dashboard/app/main.py` і `scraper.py`; `parse_rbc_news` — ноутбук про веб-скрапінг `note_lesson_32_web_scraping.ipynb`; словник категорій — `news_dashboard/app/scraper.py`. Знімок — `rbc_news.json` поруч із тим самим ноутбуком.
+## Книга
 
-## Запуск
+Крок 11 книги News Hub:
+
+- [Крок 11. Docker Compose і деплой](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/) — огляд, архітектура «було → стало», запуск;
+- [Порядок запуску: healthy, а не «запущено»](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/startup_order/) — `depends_on` з умовами, `migrate`, хронологія старту;
+- [nginx і справжній IP клієнта](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/nginx_real_ip/) — `X-Forwarded-For`, `FORWARDED_ALLOW_IPS`;
+- [Секрети в `.env`: `$` і лапки](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/env_secrets/) — `${VAR:?…}`, хеш bcrypt у `.env`;
+- [Зовнішній сервіс не зупиняє старт](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/external_services/) — Telegram недоступний, а API працює; двійник у Compose;
+- [Деплой на сервер](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/deploy/) — firewall, HTTPS, оновлення, репліки;
+- [Бекап і відновлення](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/backup_restore/) — `pg_dump`, `pipefail`, перевірка відновленням;
+- [Контрольна точка: крок 11](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/checkpoint/) — чекліст, типові помилки, практика.
+
+Теорія:
+
+- [Docker Compose: сервіси, мережі, томи](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/compose/) (уся [Частина X](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/));
+- [Сервер у production: воркери, проксі, TLS](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/production_server/);
+- [Мікросервіси: коли варто](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/microservices/);
+- [Секрети, заголовки, проксі й ліміт входу](https://nikoriakviktor.github.io/news_hub/08_security/secrets_and_headers/);
+- чому `$` у `.env` поводиться по-різному — [`$` у `.env`](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/settings/#dollar);
+- довідка: [Змінні середовища](https://nikoriakviktor.github.io/news_hub/reference/env_vars/), [Типові помилки](https://nikoriakviktor.github.io/news_hub/reference/troubleshooting/).
+
+Сторінка уроку в книзі курсу — [Урок 50](../../../../docs/modules/m5/lesson_50.md).
+
+## Покроково
+
+Усі команди — з цієї папки (`module_5/lessons/lesson_50_compose_deploy/news_hub`). Потрібні Python 3.11+ і Docker
+з Compose v2 (`docker compose version`). Скрипти `scripts/*.sh` — bash: у Windows запускай їх з Git Bash або WSL.
+
+### 1. Віртуальне середовище, тести й типи
+
+Linux / macOS:
 
 ```bash
-pip install -r requirements-dev.txt   # застосунок + pytest, mypy, fakeredis
-pytest                      # 343 тести: SQLite у пам'яті + fakeredis + локальні aiohttp-сервери + двійник Telegram + FakeLLM
-pytest -m unit              # лише швидкі, без бази, Redis і мережі
-pytest --cov=news_hub       # покриття (налаштування — .coveragerc)
-mypy --strict news_hub      # перевірка типів
-pytest -m docker            # урок 49: 6 тестів образу (потрібен Docker)
+python3 -m venv .venv
+```
 
-# база: без DATABASE_URL — файл news_hub.db (SQLite); з PostgreSQL і Redis з Compose (cp .env.example .env спершу):
+```bash
+source .venv/bin/activate
+```
+
+Windows PowerShell:
+
+```powershell
+py -m venv .venv
+```
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Далі однаково:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+pytest -q
+```
+
+Очікувано: `364 passed, 8 deselected`.
+
+```bash
+mypy --strict news_hub
+```
+
+Очікувано: `Success: no issues found in 26 source files`.
+
+### 2. Файл `.env`
+
+Linux / macOS:
+
+```bash
+cp .env.example .env
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Заповни в `.env` три обов'язкові значення (без `POSTGRES_PASSWORD` Compose не стартує: `${POSTGRES_PASSWORD:?…}`).
+Пароль бази — без символів `@ : / ? #` (він стає частиною URL):
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+```
+
+Рядки адміна — команда спитає пароль і надрукує `ADMIN_PASSWORD_HASH='$2b$12$…'` і `JWT_SECRET='…'` уже з
+одинарними лапками (без них Compose підставить `$2b`, `$12` як змінні й зіпсує хеш):
+
+```bash
+python -m news_hub.security
+```
+
+Встав обидва рядки в `.env` замість порожніх `ADMIN_PASSWORD_HASH=` і `JWT_SECRET=`. Решта змінних необов'язкова:
+без `GEMINI_API_KEY` аналіз відповідає `503`, без `BOT_TOKEN` бота немає. `.env` у `.gitignore` і `.dockerignore` —
+у git і в образ він не потрапляє.
+
+Порт 80 на твоєму комп'ютері зайнятий (часто у Windows) — у `.env` `HTTP_PORT=8080`, і далі всюди
+`localhost:8080` замість `localhost`. Docker пише `Pool overlaps with other one on this address space` — у `.env`
+розкоментуй `EDGE_SUBNET` і `NGINX_IP` з іншою підмережею.
+
+### 3. Зібрати й запустити стек
+
+```bash
+docker compose up -d --build --wait
+```
+
+Порядок: `postgres` і `redis` стають `healthy` → `migrate` виконує `alembic upgrade head` і завершується →
+`api` стартує й стає `healthy` → `nginx`. `--wait` чекає, доки все це станеться.
+
+```bash
+docker compose ps -a
+```
+
+`migrate` — `Exited (0)`: це нормально, міграції — разова задача, а не сервіс.
+
+### 4. Перевірити й подивитись журнали
+
+Linux / macOS:
+
+```bash
+curl localhost/health/ready
+```
+
+Windows PowerShell:
+
+```powershell
+curl.exe localhost/health/ready
+```
+
+Очікувано: `{"status":"ok","checks":{"database":"ok","redis":"ok"}}` — запит пройшов через nginx до api.
+
+```bash
+docker compose logs -f api
+```
+
+```bash
+docker compose logs migrate
+```
+
+### 5. Swagger у Compose
+
+На сервері `/docs` вимкнено (`DOCS_ENABLED=false` у `.env.example`): `curl localhost/docs` → `404`. Для локальної
+перевірки постав у `.env` `DOCS_ENABLED=true` і перезапусти — Compose перестворить лише `api`:
+
+```bash
+docker compose up -d --wait
+```
+
+Тепер `/docs` доступний через nginx: http://localhost/docs (див. [Що відкрити](#що-відкрити)). Перед деплоєм
+поверни `DOCS_ENABLED=false`.
+
+### 6. Оновлення після змін у коді
+
+```bash
+docker compose up -d --build --wait
+```
+
+Перезбирається образ, `migrate` виконується знову (один раз), `api` перестворюється; база й Redis не чіпаються.
+
+### 7. Бот
+
+Polling — окремий сервіс з профілем `polling`. Потрібен `BOT_TOKEN` у `.env`: як отримати токен у @BotFather і
+поговорити з ботом — [README уроку 48, крок 9](../../../../module_4/lessons/lesson_48_telegram_bot/news_hub/README.md#а-справжній-бот-у-telegram-основний-спосіб).
+
+```bash
+docker compose --profile polling up -d
+```
+
+Без справжнього Telegram — двійник: у `.env` `BOT_TOKEN=123456:TEST-TOKEN`, `TELEGRAM_API_URL=http://twin:8081`,
+`TELEGRAM_WEBHOOK_URL=http://nginx/api/telegram/webhook` і `TELEGRAM_WEBHOOK_SECRET` (32+ символи `A-Z a-z 0-9 _ -`).
+Потім:
+
+```bash
+docker compose --profile twin up -d
+```
+
+Подробиці — у книзі: [двійник Telegram у Compose](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/external_services/#twin).
+
+### 8. Бекап і відновлення (bash)
+
+```bash
+./scripts/backup.sh
+```
+
+Файл — `backups/news_hub-<дата>.sql.gz`. Відновлення **замінює** поточні дані в базі:
+
+```bash
+./scripts/restore.sh backups/news_hub-20260928-101500.sql.gz
+```
+
+(ім'я файлу — твоє, з виводу `backup.sh`).
+
+### 9. Зупинити
+
+```bash
+docker compose down
+```
+
+Дані лишаються в томі `pgdata`. Видалити і їх:
+
+```bash
+docker compose down -v
+```
+
+### 10. Розробка: база й Redis з Compose, API через `uvicorn --reload`
+
+Потрібен `.env` з кроку 2 (Compose бере з нього `POSTGRES_PASSWORD`):
+
+```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
-export DATABASE_URL=postgresql+asyncpg://news:<POSTGRES_PASSWORD>@localhost:5432/news_hub   # Windows: set DATABASE_URL=...
-export REDIS_URL=redis://localhost:6379/0                                                   # без Redis: REDIS_URL=fakeredis://
+```
 
-alembic upgrade head        # створити / оновити таблиці
+Linux / macOS (`<POSTGRES_PASSWORD>` — значення з `.env`):
+
+```bash
+export DATABASE_URL=postgresql+asyncpg://news:<POSTGRES_PASSWORD>@localhost:5432/news_hub
+```
+
+```bash
+export REDIS_URL=redis://localhost:6379/0
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DATABASE_URL = "postgresql+asyncpg://news:<POSTGRES_PASSWORD>@localhost:5432/news_hub"
+```
+
+```powershell
+$env:REDIS_URL = "redis://localhost:6379/0"
+```
+
+Далі однаково:
+
+```bash
+alembic upgrade head
+```
+
+```bash
 uvicorn news_hub.api:app --reload
 ```
 
-### Уся система в Compose (урок 50)
+Без Docker узагалі — як в [уроці 49](../../lesson_49_docker/news_hub/README.md): `REDIS_URL=fakeredis://`, база —
+файл SQLite. Без `.env` і змінних адміна запис відповідає `503` — це безпечне значення за замовчуванням.
+
+### 11. Тести образу
 
 ```bash
-cp .env.example .env                  # заповнити: POSTGRES_PASSWORD, рядки з python -m news_hub.security
-docker compose up -d --build --wait   # postgres → migrate → api (healthy) → nginx
-curl localhost/health/ready           # {"status":"ok","checks":{"database":"ok","redis":"ok"}}
-docker compose logs -f api            # журнал
-docker compose up -d --build --wait   # оновлення після git pull: перезбирається й перезапускається лише змінене
-./scripts/backup.sh                   # backups/news_hub-….sql.gz
-./scripts/restore.sh backups/news_hub-….sql.gz
-docker compose down                   # зупинити (дані — у томі pgdata; down -v видалить і їх)
+pytest -m docker -q
 ```
 
-- api назовні не відкритий — лише через nginx. IP клієнта (rate limit входу, урок 47) — з `X-Forwarded-For`, який nginx
-  перезаписує, а uvicorn приймає лише від nginx (`FORWARDED_ALLOW_IPS=172.28.0.10`).
-- Міграції — окремий сервіс `migrate` (один раз, до api), а не при старті кожного api.
-- Бот у режимі polling: `docker compose --profile polling up -d`. З `TELEGRAM_WEBHOOK_URL` — усередині api;
-  реєстрація в Telegram — у фоні з повторами, недоступний Telegram не зупиняє API.
-- Двійник Telegram для заняття: `docker compose --profile twin up -d`, у `.env` — `BOT_TOKEN=123456:TEST-TOKEN`,
-  `TELEGRAM_API_URL=http://twin:8081`, `TELEGRAM_WEBHOOK_URL=http://nginx/api/telegram/webhook` і секрет.
+Очікувано: `6 passed` (потрібен Docker; у WSL з `/mnt/c/…` один тест падає через права `777` — див.
+[урок 49](../../lesson_49_docker/news_hub/README.md)).
 
-### Docker (урок 49)
+## Що відкрити
 
-```bash
-docker build -t news_hub:48 .
-docker network create news
-docker run -d --name redis --network news redis:7-alpine
-docker run --rm -v news_data:/data news_hub:48 alembic upgrade head        # схема бази на томі
-docker run -d --name api --network news -p 8000:8000 -v news_data:/data \
-    -e REDIS_URL=redis://redis:6379/0 --env-file .env news_hub:48
-curl localhost:8000/health/ready        # {"status":"ok","checks":{"database":"ok","redis":"ok"}}
-docker stop api                         # SIGTERM → uvicorn завершується сам, за 1–2 с
-```
+Через nginx — http://localhost (або `localhost:<HTTP_PORT>`); при `uvicorn --reload` (крок 10) — http://127.0.0.1:8000.
 
-- `REDIS_URL=redis://localhost:…` у контейнері — це сам контейнер, а не твій комп'ютер: інші контейнери — за
-  іменем у спільній мережі (`redis`).
-- `--env-file` бере значення **буквально**, разом з лапками: рядки для нього — `python -m news_hub.security --env-file`.
-- Без `DATABASE_URL` база — SQLite на томі `/data`; PostgreSQL — `-e DATABASE_URL=postgresql+asyncpg://…`.
-- `/health` — «процес живий» (HEALTHCHECK образу), `/health/ready` — база й Redis відповідають (інакше 503).
-- Кілька процесів uvicorn — `-e WEB_CONCURRENCY=2`; зазвичай краще більше контейнерів (урок 50).
+- **`/docs`** — Swagger UI (у Compose — лише з `DOCS_ENABLED=true`, крок 5). Спробуй по черзі:
+  1. `GET /health`, `GET /health/ready`;
+  2. `POST /api/admin/token` з тілом `{"username": "admin", "password": "<твій пароль>"}` → `access_token`;
+  3. **Authorize** (угорі праворуч) → встав `access_token`;
+  4. `POST /api/scrape` з `{"source": "snapshot"}` → новини в PostgreSQL;
+  5. `GET /api/news` (`lang=uk`, `limit=5`), `GET /api/news/count`, `GET /api/news/stats`;
+  6. `POST /api/news` з `{"title": "Гривня зміцнилася до долара на міжбанку", "url": "https://www.rbc.ua/ukr/news/hryvnia-777.html", "published_time": "09:05"}`,
+     `PATCH /api/news/{news_id}` з `{"category": "Економіка"}`, `DELETE /api/news/{news_id}`;
+  7. `POST /api/sources` з `{"url": "https://www.pravda.com.ua/rss/view_news/", "name": "Українська правда"}`
+     (потрібна мережа для `POST /api/sources/{source_id}/fetch`; адреси всередині мережі — `400`).
+- **`/redoc`** і **`/openapi.json`** — та сама специфікація (теж лише з `DOCS_ENABLED=true`).
+- **`/health`** — liveness; **`/health/ready`** — readiness (саме її питає healthcheck `api` у Compose).
+- **`/nginx-health`** — відповідає сам nginx, без api.
+- **Postman**: Import → `postman/news_hub.postman_collection.json` → змінні `baseUrl` (`http://localhost`) і
+  `adminPassword` → Run collection.
 
-### Telegram-бот (урок 48)
+Спроби входу обмежено: 5 за 300 с з однієї адреси і 20 невдач за 900 с на одне ім'я. Завдяки nginx і
+`FORWARDED_ALLOW_IPS` ліміт рахує твою адресу, а не адресу nginx.
 
-Без `BOT_TOKEN` бота немає — API працює як раніше. Токен дає @BotFather у Telegram (`/newbot`); це секрет,
-лише в змінних середовища.
+## Тести
 
-```bash
-# розробка: polling — бот сам питає Telegram про нові повідомлення
-BOT_TOKEN=… python -m news_hub.bot
+| Команда | Що перевіряє |
+|---|---|
+| `pytest -q` | 364 тести: SQLite у пам'яті, fakeredis, локальні aiohttp-сервери, двійник Telegram, FakeLLM |
+| `pytest -m unit -q` | лише швидкі |
+| `pytest -m docker -q` | 6 тестів образу |
+| `mypy --strict news_hub` | типи |
+| `docker compose config -q` | `docker-compose.yml` і `.env` складаються в правильну конфігурацію (без виводу — усе гаразд) |
 
-# сервер: webhook — Telegram надсилає update на POST /api/telegram/webhook (лише https)
-export BOT_TOKEN=… TELEGRAM_WEBHOOK_URL=https://news.example/api/telegram/webhook
-export TELEGRAM_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-uvicorn news_hub.api:app          # при старті — setWebhook із секретом; при зупинці webhook лишається
-```
+Ті самі тести на PostgreSQL і Redis зі стеку (крок 10): створи базу `news_hub_test`, задай `TEST_DATABASE_URL` і
+`TEST_REDIS_URL=redis://localhost:6379/15`, потім `pytest -q`.
 
-Без мережі й токена — двійник Telegram Bot API (`tests/telegram_twin.py`):
-
-```bash
-python -m tests.telegram_twin --port 8081                  # «Telegram» на 127.0.0.1:8081
-BOT_TOKEN=123456:TEST-TOKEN TELEGRAM_API_URL=http://127.0.0.1:8081 python -m news_hub.bot
-curl -X POST localhost:8081/_twin/say -d '{"text": "/news", "chat_id": 1001}'   # «користувач» пише боту
-curl localhost:8081/_twin/sent?chat_id=1001                                     # що відповів бот
-```
-
-| Змінна | За замовчуванням | Що робить |
-|---|---|---|
-| `BOT_TOKEN` | — | токен бота; без нього бот вимкнений |
-| `TELEGRAM_WEBHOOK_URL` / `TELEGRAM_WEBHOOK_SECRET` | — | webhook у FastAPI; секрет — 32–256 символів `A-Z a-z 0-9 _ -` |
-| `TELEGRAM_API_URL` | api.telegram.org | інший сервер Bot API (двійник, локальний Bot API server) |
-| `BOT_ADMIN_IDS` | — | `user_id` через кому: кому дозволено `/scrape` у боті |
-
-Команди: `/news [N]`, `/digest`, `/subscribe <слово>`, `/unsubscribe <слово>`, `/subscriptions`, `/help`;
-адміну — `/scrape [snapshot]`. Після кожного збору (API, фонова задача, RSS-джерело) нові новини, у заголовку
-яких є слово підписки, приходять у чат.
-
-### Адмін, RSS-джерела і webhook (урок 47)
-
-Читати новини може будь-хто; змінювати, збирати, аналізувати й додавати джерела — лише адмін з токеном.
-Без `JWT_SECRET` і `ADMIN_PASSWORD_HASH` ці ендпоінти відповідають `503`, а занадто короткий секрет не дасть
-застосунку стартувати. У середовищі — **хеш** пароля, не пароль:
-
-```bash
-python -m news_hub.security          # спитає пароль → рядки ADMIN_PASSWORD_HASH='$2b$12$…' і JWT_SECRET='…'
-export ADMIN_PASSWORD_HASH='$2b$12$…' JWT_SECRET='…'      # одинарні лапки: у хеші є $
-export WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"   # якщо потрібен webhook
-uvicorn news_hub.api:app --reload
-
-TOKEN=$(curl -s -X POST localhost:8000/api/admin/token -H 'Content-Type: application/json' \
-        -d '{"username": "admin", "password": "…"}' | python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
-curl -X POST localhost:8000/api/scrape -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{"source": "snapshot"}'
-```
-
-У Swagger — кнопка **Authorize** (вставити `access_token`). RSS-джерело: `POST /api/sources`
-з `{"url": "https://www.pravda.com.ua/rss/view_news/", "name": "Українська правда"}`, потім
-`POST /api/sources/1/fetch`. Адреси всередині мережі (localhost, 10.x, 192.168.x, 169.254.169.254, …) — `400`.
-
-| Змінна | За замовчуванням | Що робить |
-|---|---|---|
-| `JWT_SECRET` | — | ключ підпису токенів, ≥ 32 символи |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` | `admin` / — | вхід адміна; хеш — `python -m news_hub.security` |
-| `JWT_EXPIRE_MINUTES` | `30` | скільки живе токен |
-| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW` | `5` / `300` | спроб входу з однієї адреси за вікно, с |
-| `WEBHOOK_SECRET` | — | спільний секрет для підпису `POST /api/webhooks/scrape`; без нього — `503` |
-
-Webhook підписує відправник: `X-Webhook-Timestamp: <unix-час>` і
-`X-Webhook-Signature: sha256=<HMAC-SHA256(WEBHOOK_SECRET, "<час>." + тіло)>` (функція `news_hub.webhooks.sign`).
-
-### Аналіз LLM (урок 44)
-
-Ключ — лише змінна середовища, ніколи не в коді й не в git. Без ключа все, крім аналізу, працює;
-`POST /api/news/{id}/analyze` відповідає `503 LLM не налаштовано`.
-
-```bash
-export GEMINI_API_KEY=…          # безкоштовний ключ: aistudio.google.com → Get API key
-uvicorn news_hub.api:app --reload
-# або без ключа й мережі — фейкова модель: LLM_PROVIDER=fake uvicorn news_hub.api:app --reload
-# Anthropic замість Gemini: LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=… ANTHROPIC_MODEL=<назва моделі>
-
-pytest -m llm                    # справжні виклики (витрачають квоту); без ключа — пропускаються
-```
-
-| Змінна | За замовчуванням | Що робить |
-|---|---|---|
-| `LLM_PROVIDER` | `gemini` | `gemini`, `anthropic` або `fake` |
-| `GEMINI_MODELS` | `gemini-2.5-flash,…` | пул моделей через кому — перша, що відповіла |
-| `LLM_TIMEOUT` / `LLM_MAX_TOKENS` | `30` / `2048` | секунд на запит / стеля відповіді |
-| `ANALYZE_RATE_LIMIT` | `10` | запитів до LLM за хвилину з однієї адреси |
-
-Swagger (спершу Authorize — урок 47): `POST /api/scrape` (`{"source": "snapshot"}`) → `POST /api/news/1/analyze` → `POST /api/analyze/jobs`
-(`{"limit": 20}`) → `GET /api/news/stats` (поля `ai_category`, `sentiment`) → `GET /api/news?sentiment=негативна`.
-
-Ті самі тести на справжніх серверах: `TEST_DATABASE_URL=postgresql+asyncpg://news:news@localhost:5432/news_hub_test TEST_REDIS_URL=redis://localhost:6379/15 pytest` (базу `news_hub_test` створи заздалегідь; Redis-база 15 очищується перед кожним тестом). Лише так ловиться гонка в rate limit: fakeredis не віддає керування циклу подій, тож одночасних запитів на ньому не буває (`tests/integration/test_async_api.py`).
-
-- http://127.0.0.1:8000/docs — Swagger UI: Authorize, потім `POST /api/scrape` з `{"source": "snapshot"}`, потім `GET /api/news`;
-- Postman: Import → `postman/news_hub.postman_collection.json` → змінна `adminPassword` → Run collection;
-- без Postman: `npx newman run postman/news_hub.postman_collection.json --env-var adminPassword=…`.
-
-Свіжа стрічка (коли `www.rbc.ua` доступний з мережі) — `POST /api/scrape` з `{}` або
-`{"mode": "sequential"}`; у відповіді — час кожної сторінки й помилки, якщо сторінка не завантажилась.
-
-Урок 43: `rss.py` і зміни в `models.py` написав Claude Code (`claude -p`) за специфікацією `tests/unit/test_pravda.py`.
-Рецензія його коду — `tests/unit/test_pravda_review.py`.
-
-Розбір змін — [урок 44 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_43/).
+Далі — [урок 51: CI/CD](../../lesson_51_ci_cd/news_hub/README.md): усе, що тут перевіряли руками, робитиме
+GitHub Actions на кожен pull request.

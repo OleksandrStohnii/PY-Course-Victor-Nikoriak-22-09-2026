@@ -55,7 +55,7 @@ class NoteForm(forms.ModelForm):
     Використовується в: note_create, note_edit.
     FormHelper + Layout описує структуру форми у Python — шаблон містить лише {% crispy form %}.
 
-    BEFORE (notes_project): виглядало так:
+    BEFORE (django_bootstrap_project, Tier 2): виглядало так:
       class Meta:
           widgets = {
               'title': forms.TextInput(attrs={'class': 'form-control', ...}),
@@ -143,8 +143,9 @@ class NoteForm(forms.ModelForm):
             ),
             # HTML — вставляє довільний HTML (без escaping!)
             HTML('<hr class="my-4">'),
-            # Submit → <button type="submit" class="btn btn-primary me-2">
-            Submit('submit', 'Зберегти нотатку', css_class='btn btn-primary me-2'),
+            # Submit → <input type="submit" value="Зберегти нотатку" class="btn btn-primary btn btn-primary me-2">
+            # (це <input>, не <button>; css_class дописується до типових btn btn-primary)
+            Submit('submit', 'Зберегти нотатку', css_class='btn btn-primary me-4'),
             HTML('<a href="javascript:history.back()" class="btn btn-outline-secondary">Скасувати</a>'),
         )
 

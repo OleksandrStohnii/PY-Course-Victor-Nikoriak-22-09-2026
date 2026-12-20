@@ -1,3 +1,6 @@
+// Класи, що мають окрему сторінку в classes/ (генерує classes/build_pages.py)
+const PAGES = {object:'object', type:'type', int:'int', bool:'bool', str:'str', list:'list', tuple:'tuple', dict:'dict', set:'set', function:'function', method:'method', module:'module', ABCMeta:'ABC'};
+
 /*
  * classes_object_map.js — інтерактивна карта об'єктної моделі Python (Урок 20).
  *
@@ -49,6 +52,7 @@ function repr(x) {
     case 'NoneType': return 'None';
     case 'function': return `<function ${x.qual || x.name} at ${x.id}>`;
     case 'method': return `<bound method ${x.fq} of ${repr(x.self)}>`;
+    case 'module': return `<module '${x.name}' (built-in)>`;
     case 'raw': return x.text;
     default: return `<__main__.${x.c} object at ${x.id}>`;
   }
@@ -101,7 +105,7 @@ const keyErr = k => new PyError('KeyError', repr(k));
 let LEVEL = 'beginner';
 try { LEVEL = localStorage.getItem('cm-level') || 'beginner'; } catch (e) { /* file:// без localStorage */ }
 const ADV = () => LEVEL === 'advanced';
-const ADV_NODES = new Set(['method']);          // класи, які показуємо лише на Advanced
+const ADV_NODES = new Set(['method', 'ABCMeta']);          // класи, які показуємо лише на Advanced
 const ADV_INST = new Set(['bark']);             // об'єкти, які показуємо лише на Advanced
 const nodeVisible = k => ADV() || !ADV_NODES.has(k);
 const instVisible = k => (ADV() || !ADV_INST.has(k)) && nodeVisible(INST[k].c);
@@ -416,6 +420,33 @@ const CLASSES = {
         run: s => S(repr(s)) },
     ],
   },
+  ABCMeta: {
+    bases: ['type'], kind: 'metan',
+    code: "from abc import ABC, abstractmethod\n\nclass PaymentMethod(ABC):        # ABC = клас з metaclass=ABCMeta\n    @abstractmethod\n    def pay(self, amount): ...\n\nclass CardPayment(PaymentMethod):\n    def pay(self, amount):\n        return 'картка'\n\ntype(PaymentMethod)       # <class 'abc.ABCMeta'>\nPaymentMethod()           # TypeError: Can't instantiate abstract class ...\nCardPayment()             # ✔ усі абстрактні методи визначено",
+    about: "Метаклас абстрактних класів. Це підклас type: так само створює класи, але ще пам'ятає абстрактні методи (__abstractmethods__) і не дає створити об'єкт, поки нащадок їх не визначить. Клас ABC — просто зручний батько з metaclass=ABCMeta. Детальніше — на сторінці ABC.",
+    methods: [
+      { n: '__new__', sig: '(mcs, name, bases, ns)', kind: 'create', d: 'Створює клас, як type.__new__, і збирає імена методів з @abstractmethod у cls.__abstractmethods__.' },
+      { n: '__call__', sig: '(cls, *args)', kind: 'create', d: "Успадковано від type. Перед створенням об'єкта Python перевіряє __abstractmethods__: якщо список не порожній — TypeError." },
+      { n: 'register', sig: '(cls, subclass)', kind: 'mut', d: 'Робить клас «віртуальним нащадком»: isinstance відповідає True без успадкування. Так list зареєстровано як collections.abc.Sequence.' },
+      { n: '__instancecheck__', sig: '(cls, obj) → bool', kind: 'info', d: 'Те, що працює в isinstance(obj, PaymentMethod): враховує і справжніх, і зареєстрованих нащадків.' },
+    ],
+  },
+  module: {
+    bases: ['object'], kind: 'cls',
+    code: "import math                  # виконує модуль ОДИН раз і створює об'єкт\n\ntype(math)                   # <class 'module'>\nmath.pi                      # 3.141592653589793 — атрибут з math.__dict__\nmath.__name__                # 'math'\nimport math as m2\nm2 is math                   # True — другий import бере об'єкт з sys.modules\nmath.answer = 42             # модуль змінний: object.__setattr__ пише в __dict__",
+    about: "Модуль — теж об'єкт. import math виконує код модуля один раз, створює екземпляр класу module і прив'язує до нього ім'я math. Функції, класи й змінні з файлу стають атрибутами: вони лежать у math.__dict__, як атрибути екземпляра. Повторний import бере готовий об'єкт з кешу sys.modules.",
+    methods: [
+      { n: '__new__', sig: '(name)', kind: 'create', d: "Створює порожній модуль. Оператор import робить це сам: знаходить файл, створює module, виконує код у його __dict__ і кладе об'єкт у sys.modules." },
+      { n: '__name__', sig: ': str', kind: 'info', d: "Ім'я модуля. У файлі, який запустили напряму, __name__ == '__main__'.", op: '{s}.__name__', ex: [],
+        run: s => S(s.name) },
+      { n: '__dict__', sig: ': dict', kind: 'info', d: "Простір імен модуля: усе, що визначено у файлі. math.pi — це пошук у math.__dict__.", op: '{s}.__dict__', ex: [],
+        run: s => D(Object.entries(s.dict).map(([k, v]) => [S(k), v])) },
+      { n: '__dir__', sig: '() → list', kind: 'info', d: 'Імена в модулі (те, що показує dir(math)).', op: 'dir({s})', ex: [],
+        run: s => L(Object.keys(s.dict).sort().map(S)) },
+      { n: '__repr__', sig: '(self) → str', kind: 'info', d: "Текст <module 'math' (built-in)>; для модуля з файлу там шлях до .py.", op: 'repr({s})', ex: [],
+        run: s => S(repr(s)) },
+    ],
+  },
   Animal: {
     bases: ['object'], kind: 'user',
     code: "class Animal:\n    def __init__(self, name):\n        self.name = name\n\n    def speak(self):\n        return '...'\n\n    def describe(self):\n        return f'{self.name} каже {self.speak()}'",
@@ -483,6 +514,7 @@ function makeInstances() {
     tags:  { ...SE([S('кава'), S('гаряче')]), id: newId() },
     cat:   { c: 'Animal', dict: { name: S('Мурка') }, id: newId() },
     rex:   { c: 'Dog', dict: { name: S('Рекс') }, id: newId() },
+    math:  { c: 'module', name: 'math', dict: { pi: F(3.141592653589793), e: F(2.718281828459045), tau: F(6.283185307179586) }, id: newId(), label: 'import math' },
   };
 }
 function makeAll() {
@@ -506,12 +538,12 @@ function makeAll() {
   };
   const speak = CLASSES.Dog.methods.find(m => m.n === 'speak');
   const bark = { c: 'method', self: o.rex, fq: 'Dog.speak', fid: '0x7f3a0c', call: (args, ctx) => speak.run(o.rex, ctx), id: newId(), label: 'rex.speak' };
-  return { n: o.n, flag: o.flag, city: o.city, nums: o.nums, point: o.point, menu: o.menu, tags: o.tags, apply_discount: disc, next_id: counter, bark, cat: o.cat, rex: o.rex };
+  return { n: o.n, flag: o.flag, city: o.city, nums: o.nums, point: o.point, menu: o.menu, tags: o.tags, apply_discount: disc, next_id: counter, bark, cat: o.cat, rex: o.rex, math: o.math };
 }
 let INST = makeAll();
-const INST_SRC = { n: '540', flag: 'True', city: "'Київ Поділ'", nums: '[540, 320]', point: '(540, 320)', menu: "{'кава': 45, 'чай': 30}", tags: "{'кава', 'гаряче'}", cat: "Animal('Мурка')", rex: "Dog('Рекс')",
+const INST_SRC = { n: '540', flag: 'True', city: "'Київ Поділ'", nums: '[540, 320]', point: '(540, 320)', menu: "{'кава': 45, 'чай': 30}", tags: "{'кава', 'гаряче'}", cat: "Animal('Мурка')", rex: "Dog('Рекс')", math: 'import math',
   apply_discount: 'def apply_discount(bill, percent=10): ...', next_id: 'make_counter()', bark: 'rex.speak' };
-const INST_HDR = { apply_discount: 'apply_discount  ← створено оператором def' };
+const INST_HDR = { apply_discount: 'apply_discount  ← створено оператором def', math: 'math  ← створено оператором import' };
 // стан об'єкта: значення або __dict__ для власних класів
 function stateOf(o) {
   const parts = [];
@@ -536,10 +568,10 @@ const NODES = {
   object: { x: 640, y: 40 }, type: { x: 1300, y: 40 },
   int: { x: 90, y: 150 }, str: { x: 220, y: 150 }, list: { x: 340, y: 150 }, tuple: { x: 460, y: 150 },
   dict: { x: 590, y: 150 }, set: { x: 720, y: 150 },
-  function: { x: 860, y: 150 }, method: { x: 1010, y: 150 }, Animal: { x: 1160, y: 150 },
+  function: { x: 860, y: 150 }, method: { x: 1010, y: 150 }, Animal: { x: 1160, y: 150 }, module: { x: 1470, y: 150 }, ABCMeta: { x: 1460, y: 40 },
   bool: { x: 140, y: 262 }, Dog: { x: 1260, y: 262 },
 };
-const INST_POS = { n: 40, flag: 140, city: 250, nums: 365, point: 480, menu: 610, tags: 740, apply_discount: 870, next_id: 1010, bark: 1135, cat: 1245, rex: 1360 };
+const INST_POS = { n: 40, flag: 140, city: 250, nums: 365, point: 480, menu: 610, tags: 740, apply_discount: 870, next_id: 1010, bark: 1135, cat: 1245, rex: 1360, math: 1480 };
 const INST_Y = 385, H = 32;
 const svg = document.getElementById('map');
 const NS = 'http://www.w3.org/2000/svg';
@@ -818,7 +850,7 @@ function renderClass(k) {
   const groups = {}; inh.forEach(x => (groups[x.where] = groups[x.where] || []).push(x));
   const insts = Object.keys(INST).filter(i => mro(INST[i].c).includes(k));
   document.getElementById('details').innerHTML = `
-    <h2>Клас <code>${k}</code></h2>
+    <h2>Клас <code>${k}</code>${PAGES[k] ? ` <a class="more" href="classes/${PAGES[k]}.html" style="font-size:14px;font-weight:500;margin-left:10px">Детальніше: усі методи і приклади →</a>` : ''}</h2>
     <p>${esc(C.about)}</p>
     ${C.code ? `<pre class="console">${esc(C.code)}</pre>` : ''}
     ${C.kind === 'user' && ADV() ? `<p class="muted">Методи в <code>${k}.__dict__</code> — звичайні функції: <code>type(${k}.__dict__['${C.methods[C.methods.length - 1].n}'])</code> → <code>function</code>. Коли пишете <code>rex.${C.methods[C.methods.length - 1].n}</code>, Python викликає <code>function.__get__</code> і створює bound method — клікніть об'єкт <code>bark</code> на схемі.</p>` : ''}
@@ -1233,3 +1265,21 @@ function setLevel(l) {
 }
 document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => setLevel(b.dataset.level));
 setLevel(LEVEL);
+
+// Вкладки верхнього рівня: «Схема», «Групування», «Архітектура» (два останні генерує classes/build_pages.py)
+const VIEWS = ['map', 'groups', 'arch'];
+function viewFromHash() { const h = location.hash.slice(1); return h === 'groups' ? 'groups' : (h === 'arch' || h.startsWith('arch-')) ? 'arch' : 'map'; }
+function switchView(v) {
+  document.querySelectorAll('.viewtabs button').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  VIEWS.forEach(name => { const el = document.getElementById('view-' + name); if (el) el.hidden = name !== v; });
+  document.getElementById('levelBar').hidden = v !== 'map';
+  document.getElementById('mapIntro').hidden = v !== 'map';
+}
+document.querySelectorAll('.viewtabs button').forEach(b => b.onclick = () => {
+  switchView(b.dataset.view);
+  history.replaceState(null, '', b.dataset.view === 'map' ? location.pathname : '#' + b.dataset.view);
+});
+window.addEventListener('hashchange', () => switchView(viewFromHash()));
+switchView(viewFromHash());
+const anchor = location.hash.startsWith('#arch-') && document.getElementById(location.hash.slice(1));
+if (anchor) anchor.scrollIntoView();

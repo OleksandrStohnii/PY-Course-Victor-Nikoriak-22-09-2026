@@ -27,10 +27,10 @@ import streamlit as st
 
 # ── Конфігурація ────────────────────────────────────────────────────────────────
 # Всередині Docker: FASTAPI_HOST=http://fastapi-demo:8000
-# Локально:        FASTAPI_HOST=http://localhost:8001  (або не задано)
-DEFAULT_HOST = os.environ.get("FASTAPI_HOST", "http://localhost:8001")
+# Локально:        FASTAPI_HOST=http://localhost:8021  (або не задано)
+DEFAULT_HOST = os.environ.get("FASTAPI_HOST", "http://localhost:8021")
 # URL що відкривається у браузері (localhost навіть коли Streamlit в Docker)
-BROWSER_HOST = os.environ.get("BROWSER_HOST", "http://localhost:8001")
+BROWSER_HOST = os.environ.get("BROWSER_HOST", "http://localhost:8021")
 
 ENDPOINTS = {
     "✅ async-correct":     "/async-correct",

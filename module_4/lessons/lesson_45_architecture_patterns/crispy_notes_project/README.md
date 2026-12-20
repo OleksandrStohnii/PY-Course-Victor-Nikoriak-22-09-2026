@@ -1,3 +1,174 @@
+# crispy_notes_project — урок 45. Архітектура застосунку і патерни
+
+Той самий менеджер нотаток з уроку 41 (сторінки, DRF API, групи, JWT). Урок 45 змінює, **як** він влаштований,
+а не що він уміє: class-based views, правила доступу лише в `selectors`, жодного ORM у `views.py` і `api.py`
+(це перевіряє тест), і база з `DATABASE_URL` — SQLite або PostgreSQL.
+
+- [Що змінилось порівняно з уроком 41](#що-змінилось-порівняно-з-уроком-41)
+- [Карта коду](#карта-коду)
+- [Книга](#книга)
+- [Запуск крок за кроком](#запуск-крок-за-кроком)
+- [Що відкрити](#що-відкрити)
+- [Історія проєкту по уроках](#історія-проєкту-по-уроках) і далі — туторіал автентифікації з уроку 41
+
+## Що змінилось порівняно з уроком 41
+
+| Що | Урок 41 | Урок 45 | Навіщо |
+|---|---|---|---|
+| Views нотаток, записників, тегів | функції з `@login_required` | CBV: `NoteListView`, `NoteCreateView`, `NoteUpdateView` … з міксинами `LoginRequiredMixin`, `SelectorQuerySetMixin`, `OwnerRequiredMixin` | спільна поведінка (вхід, «чий об'єкт», «лише автор») — один раз у міксині |
+| Правила доступу | `filter(Q(user=…) \| Q(group__in=…))` у views, API і selectors | лише в `selectors.py`: `notes_visible_to` / `notes_owned_by`, `todo_lists_visible_to`, `shopping_lists_visible_to` … + `find_owned` | одне правило для списку, сторінки, редагування й API |
+| ORM у views і API | є | немає: `tests_architecture.py` розбирає `views.py` і `api.py` через `ast` і падає на `Model.objects` | межа шарів перевіряється тестом, а не домовленістю |
+| `api.py` | записник для фільтра — `Notebook.objects.filter(user=…)` | `selectors.notebooks_owned_by` / `find_owned` | API — ще один транспорт над тими самими selectors |
+| `?next=` у формі тегу | — | `TagCreateView.next_url` пропускає лише адреси цього сайту (`url_has_allowed_host_and_scheme`) | посилання не відправить людину на чужий сайт (відкритий редирект, OWASP) |
+| Списки з `shared_with` (M2M) | — | `todo_lists_visible_to` / `shopping_lists_visible_to` з `distinct()` | список, поділений з двома людьми, — один рядок результату |
+| Кількість запитів | — | тест `test_pages_do_not_grow_with_data`: однакова для 3 і 30 записів | кількість SQL-запитів — теж контракт (без N+1) |
+| База | SQLite у `settings.py` | `hello_project/database.py`: `DATABASE_URL` → PostgreSQL або SQLite; `docker-compose.yml` з PostgreSQL 16; `psycopg[binary]` | та сама база, що на сервері, без зміни коду |
+| Тести | 29 | 49: + `tests_architecture.py` (20) | |
+
+## Карта коду
+
+| Файл | Роль |
+|---|---|
+| `hello_app/selectors.py` | **усі** правила «хто що бачить» (`*_visible_to`) і «хто що змінює» (`*_owned_by`), `find_owned`, запити з `select_related` / `prefetch_related` |
+| `hello_app/services.py` | зміни даних (створити, оновити, поділитися, групи) |
+| `hello_app/views.py` | CBV нотаток, записників і тегів + міксини; тонкі функції для списків справ, покупок і груп |
+| `hello_app/api.py` | DRF `NoteViewSet` над selectors і services; опис операцій для Swagger |
+| `hello_app/auth_api.py` | JWT: `/api/token/` (5 спроб/хв), `/api/token/refresh/` |
+| `hello_app/tests_architecture.py` | архітектурні тести: немає ORM у views/api, правила доступу, кількість запитів, `DATABASE_URL` |
+| `hello_project/database.py` | `database_from_url()` — `DATABASE_URL` → `DATABASES["default"]` (стандартна бібліотека, без dj-database-url) |
+| `hello_project/settings.py` | `DATABASES` з `DATABASE_URL`; REST, JWT, безпека — з уроку 41 |
+| `docker-compose.yml` | PostgreSQL 16 для розробки (`notes_db` / `notes_user` / `notes_pass`, порт 5432) |
+| `hello_app/tests.py`, `tests_api.py`, `tests_auth.py` | сторінки / API / безпека |
+
+## Книга
+
+| Тема | Де читати |
+|---|---|
+| Урок цілком і каталог патернів (разом із FastAPI-проєктом `news_hub`) | [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/) |
+| Той самий шлях покроково | Django-книга, [крок 3 «CRUD і архітектура»](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/): [CBV](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/cbv/), [services і selectors](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/services_and_selectors/), [QuerySet глибше](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/queryset_deep/), [PostgreSQL](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/postgresql/) |
+| Теорія шарів | [Selectors](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_selectors_full/) · [Services](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_services_full/) · [Services і selectors](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/services_selectors_full/) |
+| Ті самі ідеї у FastAPI | книга FastAPI: [патерни](https://nikoriakviktor.github.io/news_hub/deep_dive/patterns/) · [Repository](https://nikoriakviktor.github.io/news_hub/05_databases/repository_pattern/) |
+
+## Запуск крок за кроком
+
+Усі команди — з кореня репозиторію курсу. Кожен блок — одна команда.
+
+**1. Перейди в папку проєкту.**
+
+Windows (PowerShell):
+
+```powershell
+cd module_4\lessons\lesson_45_architecture_patterns\crispy_notes_project
+```
+
+Linux / macOS:
+
+```bash
+cd module_4/lessons/lesson_45_architecture_patterns/crispy_notes_project
+```
+
+**2. Створи віртуальне середовище** (один раз):
+
+```bash
+python -m venv .venv
+```
+
+**3. Увімкни його** (у кожному новому терміналі).
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+**4. Встанови залежності:**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+**5. Створи таблиці в базі** (SQLite-файл `db.sqlite3` з'явиться поруч):
+
+```bash
+python manage.py migrate
+```
+
+**6. Створи адміністратора:**
+
+```bash
+python manage.py createsuperuser
+```
+
+**7. Запусти сервер** і відкрий http://127.0.0.1:8000/ (зупинка — `Ctrl + C`):
+
+```bash
+python manage.py runserver
+```
+
+**8. Запусти тести** (у другому терміналі з увімкненим `.venv` або після `Ctrl + C`):
+
+```bash
+python manage.py test
+```
+
+**9. (Необов'язково) PostgreSQL замість SQLite.** Потрібен Docker. Запусти базу з `docker-compose.yml`:
+
+```bash
+docker compose up -d db
+```
+
+Скажи застосунку, де база. Windows (PowerShell):
+
+```powershell
+$env:DATABASE_URL = "postgres://notes_user:notes_pass@localhost:5432/notes_db"
+```
+
+Linux / macOS:
+
+```bash
+export DATABASE_URL=postgres://notes_user:notes_pass@localhost:5432/notes_db
+```
+
+Створи таблиці вже в PostgreSQL і прожени тести на ньому:
+
+```bash
+python manage.py migrate
+```
+
+```bash
+python manage.py test
+```
+
+Повернутись до SQLite — прибрати змінну (`Remove-Item Env:DATABASE_URL` у PowerShell, `unset DATABASE_URL` у Linux).
+Зупинити базу — `docker compose down` (дані лишаються в томі `notes_pgdata`).
+
+## Що відкрити
+
+Зовні все як в уроці 41 — так і має бути: рефакторинг не змінює поведінку.
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| http://127.0.0.1:8000/notes/ | `NoteListView` | Праворуч Debug Toolbar → SQL: кількість запитів не росте, коли нотаток стає більше |
+| http://127.0.0.1:8000/notes/1/edit/ | `NoteUpdateView` з `OwnerRequiredMixin` | Увійди учасником групи, не автором: повернення на сторінку нотатки з повідомленням; чужа нотатка поза групою — 404 |
+| http://127.0.0.1:8000/tags/new/?next=https://example.com/ | `TagCreateView` | Після збереження тегу редиректу на чужий сайт не буде |
+| http://127.0.0.1:8000/shopping/ | списки покупок | Поділись списком із двома користувачами («Поділитись» на сторінці списку) — у кожного він один раз, і власник його відкриває |
+| http://127.0.0.1:8000/api/docs/ | **Swagger UI** | `POST /api/token/` → Authorize → `GET /api/notes/?notebook=<id>`: записник шукає `selectors.find_owned` |
+| http://127.0.0.1:8000/api/redoc/ | ReDoc | ті самі 8 операцій, що й в уроці 41 |
+| http://127.0.0.1:8000/admin/ | адмінка | Після кроку 9 — дані вже в PostgreSQL, а не в `db.sqlite3` |
+
+Ендпоінти API ті самі, що в уроці 41: `/api/token/`, `/api/token/refresh/`, `/api/notes/`, `/api/notes/<id>/`, `/api/notes/<id>/pin/`
+(таблиця кодів — у README уроку 41: [`../../lesson_41_auth_security/crispy_notes_project/README.md`](../../lesson_41_auth_security/crispy_notes_project/README.md#ендпоінти-api)).
+
+## Історія проєкту по уроках
+
+Записи попередніх уроків про цей проєкт — як вони були на момент уроку.
+
 > **Урок 45 курсу — рефакторинг 5: архітектура (крок 3 Django-книги).** Це `crispy_notes_project` з уроку 41
 > (сторінки + DRF API + групи й JWT). Урок 45 змінює, **як** він влаштований, а не що він уміє:
 >
@@ -8,7 +179,7 @@
 > - база — з `DATABASE_URL` (`hello_project/database.py`): PostgreSQL 16 у `docker-compose.yml`, без змінної — SQLite.
 >
 > Розбір змін і каталог патернів (разом з `news_hub` FastAPI-гілки):
-> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_44/).
+> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -23,6 +194,8 @@
 > ```
 >
 > Нижче — стартовий туторіал автентифікації без змін (урок 41).
+
+---
 
 # CrispyNotes — Django Автентифікація та Безпека
 
@@ -1512,16 +1685,16 @@ crispy_notes_project/
 
 ## Документація уроку
 
-| Файл | Тема |
+| Сторінка Django-книги | Тема |
 |------|------|
-| [`../AUTH_BASICS.md`](../AUTH_BASICS.md) | authenticate(), @login_required, middleware — детально |
-| [`../SESSIONS_FLOW.md`](../SESSIONS_FLOW.md) | cookies, sessions, login/logout, password reset |
-| [`../PERMISSIONS.md`](../PERMISSIONS.md) | IDOR, object-level permissions, Q-filter для груп |
-| [`../SECURITY_FOUNDATIONS.md`](../SECURITY_FOUNDATIONS.md) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
-| [`../SECURITY_MISCONCEPTIONS.md`](../SECURITY_MISCONCEPTIONS.md) | 6 типових помилок безпеки |
-| [`../DJANGO_ADMIN.md`](../DJANGO_ADMIN.md) | is_staff, is_superuser, ModelAdmin |
-| [`../DJANGO_SECURITY_ARCHITECTURE.md`](../DJANGO_SECURITY_ARCHITECTURE.md) | middleware pipeline, ORM, CSRF/XSS |
-| [`../OWASP_TOP_10.md`](../OWASP_TOP_10.md) | 10 вразливостей та Django захист |
-| [`../ZERO_TRUST.md`](../ZERO_TRUST.md) | Zero Trust архітектура з Django кодом |
-| [`../SIEM.md`](../SIEM.md) | логування, rsyslog, ELK Stack |
-| [`../INDEX.md`](../INDEX.md) | навігація по всіх файлах |
+| [Основи автентифікації](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/) | authenticate(), @login_required, middleware — детально |
+| [Сесії](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) | cookies, sessions, login/logout, password reset |
+| [Права доступу](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | IDOR, object-level permissions, Q-filter для груп |
+| [Основи безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_foundations_full/) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
+| [Міфи про безпеку](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/) | 6 типових помилок безпеки |
+| [Django admin](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_admin_full/) | is_staff, is_superuser, ModelAdmin |
+| [Архітектура безпеки Django](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/) | middleware pipeline, ORM, CSRF/XSS |
+| [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) | 10 вразливостей та Django захист |
+| [Zero Trust](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/zero_trust_full/) | Zero Trust архітектура з Django кодом |
+| [SIEM](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/siem_full/) | логування, rsyslog, ELK Stack |
+| [Розділ «Автентифікація і безпека»](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/) | навігація по всіх файлах |

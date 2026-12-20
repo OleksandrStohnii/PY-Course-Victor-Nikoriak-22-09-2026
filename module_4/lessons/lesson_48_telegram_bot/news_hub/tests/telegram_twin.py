@@ -1,11 +1,11 @@
-"""Локальний двійник Telegram Bot API — для тестів, ноутбука й запуску без мережі. Урок 47.
+"""Локальний двійник Telegram Bot API — для тестів і запуску без мережі. Крок 9.
 
 Справжній Telegram — https://api.telegram.org/bot<TOKEN>/<method>. aiogram уміє ходити на інший сервер
 (`TelegramAPIServer.from_base(...)`) — так працює й офіційний локальний Bot API server. Двійник відповідає
 в тому самому форматі (`{"ok": true, "result": ...}` або `{"ok": false, "error_code": ..., "description": ...}`)
 і записує кожен виклик: тест бачить, що саме бот «надіслав у Telegram».
 
-Це НЕ Telegram. Двійник відтворює лише задокументовані правила, які потрібні урокові:
+Це НЕ Telegram. Двійник відтворює лише задокументовані правила, які потрібні тестам:
 - неправильний токен → 401 Unauthorized;
 - чат, що заблокував бота → 403 «Forbidden: bot was blocked by the user»;
 - забагато запитів → 429 з `parameters.retry_after`;
@@ -186,8 +186,15 @@ class TelegramTwin:
         return response
 
     async def m_getMe(self, params: dict[str, Any]) -> web.Response:
+        # як справжній Telegram: getMe віддає й прапорці бота; aiogram 3.34+ вимагає їх (BotFullInfo)
         return self.ok({"id": int(self.token.split(":")[0]), "is_bot": True, "first_name": "news_hub",
-                        "username": self.bot_username})
+                        "username": self.bot_username, "can_join_groups": True,
+                        "can_read_all_group_messages": False, "supports_guest_queries": False,
+                        "supports_inline_queries": False, "needs_inline_query_location": False,
+                        "can_connect_to_business": False, "has_main_web_app": False,
+                        "has_topics_enabled": False, "allows_users_to_create_topics": False,
+                        "has_topic_sidebar": False, "can_manage_bots": False,
+                        "supports_join_request_queries": False})
 
     async def m_sendMessage(self, params: dict[str, Any]) -> web.Response:
         chat_id, text = int(params["chat_id"]), params.get("text", "")

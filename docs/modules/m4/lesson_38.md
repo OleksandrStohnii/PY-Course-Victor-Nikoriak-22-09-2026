@@ -6,18 +6,18 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36 | парсер з типами; `NewsItem` на Pydantic |
-| **37** | **FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman** |
-| 38 | SQLAlchemy: новини в базі |
-| 39 | middleware, кеш і rate limit на Redis |
-| 41 | тести API |
-| 43 | Gemini: підсумок, категорія, тональність |
-| 47 | Telegram-бот |
-| 48–50 | Docker, Compose, CI/CD |
+| 37 | парсер з типами; `NewsItem` на Pydantic |
+| **38** | **FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman** |
+| 39 | SQLAlchemy: новини в базі |
+| 40 | middleware, кеш і rate limit на Redis |
+| 42 | тести API |
+| 44 | Gemini: підсумок, категорія, тональність |
+| 48 | Telegram-бот |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/news_hub). Поруч — [`fastapi_demo`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/fastapi_demo) — стартовий код: шість ендпоінтів, на яких видно, що з сервером робить блокуючий код.
 
-**Що потрібно з попередніх уроків:** `async`/`await` і `asyncio.gather` (27, 31), REST — ресурси, методи, статус-коди, OpenAPI (32), FastAPI-версія API нотаток (35), `NewsItem` і `validate_news` (36).
+**Що потрібно з попередніх уроків:** `async`/`await` і `asyncio.gather` (28, 32), REST — ресурси, методи, статус-коди, OpenAPI (33), FastAPI-версія API нотаток (36), `NewsItem` і `validate_news` (37).
 
 **Після уроку ти зможеш:**
 
@@ -28,9 +28,48 @@
 - прочитати `/docs` і `/openapi.json`, зібрати колекцію Postman з перевірками й запустити її з консолі;
 - відрізнити ендпоінт, що блокує сервер, від того, що не блокує, — і довести це вимірами.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_38_fastapi_basics/note_lesson_38_fastapi_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_38_fastapi_basics/note_lesson_38_fastapi.ipynb){ .solutions-link } — API агрегатора через `TestClient`, без запуску сервера.
+**Проєкти заняття** (ноутбука в цьому уроці немає, працюємо в проєктах): [`fastapi_start`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/fastapi_start) — FastAPI з нуля за 12 кроків, від «Привіт, FastAPI» до CRUD нотаток; [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/news_hub) — перший FastAPI-застосунок новинного агрегатора.
 
 **Довідник:** [FastAPI: архітектура, async і production-патерни](fastapi/fastapi_documentation.md): розділи 1–5 — до цього уроку.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працює FastAPI.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 37 екранів, пара до «Як працює Django». На початку 7 екранів мосту з уроку 36 («пригадай» → «передбач» статуси п'яти запитів → один GET у DRF і FastAPI поруч → спільне і відмінне → методи ViewSet на функції), далі звідки FastAPI і навіщо, `news_hub`, карта архітектури і шлях запиту uvicorn → ASGI → маршрут → Depends → Pydantic → функція → JSON у чотирьох сценаріях (успіх, 422, scrape, SSRF-422), перший ендпоінт по кроках, `/docs`, Postman, `async def` чи `def`.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 2 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| FastAPI над `NewsItem` | [2 · FastAPI над NewsItem](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/fastapi_app/) | [Що таке FastAPI](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/what_is_fastapi/)<br>[Параметри шляху і запиту](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/path_and_query/)<br>[Тіло запиту і валідація](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/request_body/) | маршрути, path/query-параметри, тіло запиту, `response_model` |
+| `Depends` і `lifespan` | [2 · Depends і lifespan](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/depends_and_lifespan/) | [Залежності і lifespan](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/dependencies/) | впровадження залежностей, ресурси на старті й зупинці застосунку |
+| `POST /api/scrape` | [2 · POST /api/scrape](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/scrape_endpoint/) | — | ендпоінт, що запускає парсер, коди відповідей |
+| OpenAPI, `/docs`, Postman | [2 · OpenAPI і Postman](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/openapi_and_postman/) | [OpenAPI](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/openapi/) | звідки береться схема, Swagger UI, колекція з перевірками |
+| Async чи blocking | [2 · Async чи blocking](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/async_measurements/) | [Три типи ендпоінтів](https://nikoriakviktor.github.io/news_hub/04_async/endpoint_types/)<br>[Блокуючий код](https://nikoriakviktor.github.io/news_hub/04_async/blocking_code/)<br>[ASGI і WSGI](https://nikoriakviktor.github.io/news_hub/04_async/asgi_vs_wsgi/) | `def` vs `async def`, що блокує event loop, заміри |
+| FastAPI, Flask, Django, DRF | — | [FastAPI, Flask і Django](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_flask_django/)<br>[FastAPI і DRF](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_vs_drf/)<br>[Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/) | чим відрізняються фреймворки і коли що брати |
+
+**Оглядова презентація FastAPI-гілки:** [`module_4/FastAPI — від Pydantic до Redis.html`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/FastAPI%20%E2%80%94%20%D0%B2%D1%96%D0%B4%20Pydantic%20%D0%B4%D0%BE%20Redis.html) (завантаж і відкрий у браузері): як `news_hub` росте в уроках 37 → 40, один запит на кожному етапі, межі довіри і карта «урок → крок книги → розділ довідника».
+
+**Порядок читання після уроку:**
+
+1. [Крок 2. Перший API на FastAPI](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/checkpoint/)
+2. [Частина III. Ядро FastAPI](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/)
+3. [Шпаргалка FastAPI](https://nikoriakviktor.github.io/news_hub/reference/fastapi_cheatsheet/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Маршрут і обробник | `urls.py` + view-функція; тип параметра — конвертер `<int:pk>` | [URL Routing](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/url_routing_full/)<br>[Views](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/views_full/) |
+| `Depends` | прямого аналога немає: спільне — у middleware, декораторах (`@login_required`) або mixins CBV | [FBV → CBV](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/cbv/) |
+| `lifespan` | `AppConfig.ready()` — код при старті | [Структура проєкту](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/project_structure_full/) |
+| OpenAPI і `/docs` | з коробки немає: DRF Browsable API, схема — пакетом `drf-spectacular` | [DRF](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) |
+| `async def` чи `def` | Django підтримує async views, але ORM і більшість екосистеми — синхронні | [7A · Sync vs Async](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7a_sync_vs_async/)<br>[WSGI vs ASGI](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/wsgi_vs_asgi/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#urls-views) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -43,6 +82,62 @@
     1. Нічого — кине `ValidationError` (`title`: мінімум 10 символів). `validate_news` не губить такі новини, а складає в `rejected` з причинами.
     2. `await asyncio.sleep` віддає керування циклу подій — поки корутина спить, виконуються інші. `time.sleep` зупиняє весь потік разом із циклом подій. Сьогодні побачимо це на сервері в цифрах.
     3. `201 Created`; неправильні дані — `400` або `422`. FastAPI для помилок перевірки завжди повертає `422`.
+
+## Міст з уроку 36: ViewSet → функції FastAPI { #bridge }
+
+Як і в уроці 37, спершу міняємо **лише інструмент**: той самий API нотаток з уроку 36, але дивимось, як його розбирає DRF і як — FastAPI. Коротко: **FastAPI — це ViewSet, розкладений на функції**, і адресу, параметри й тіло розбирає фреймворк за анотаціями — ще до виклику твоєї функції.
+
+Файл [`bridge_drf_vs_fastapi.py`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_38_fastapi_basics/bridge_drf_vs_fastapi.py) у папці уроку: `NoteViewSet` (DRF) і функції з `fastapi_notes.py`, нотатки в словнику, запити йдуть через тестові клієнти — сервер не потрібен. Пакети: `django`, `djangorestframework`, `fastapi`, `httpx`. Спершу **передбач** статуси, потім запусти:
+
+```bash
+python bridge_drf_vs_fastapi.py
+```
+
+| Запит | DRF | FastAPI |
+|---|---|---|
+| `GET /api/notes/?search=молоко` | **200** — `request.query_params.get("search", "")` | **200** — аргумент `search: str = ""` |
+| `GET /api/notes/abc/` | **404** — `pk` приходить рядком, перевіряє твій код | **422** — `note_id: int`, `loc: ["path", "note_id"]`, функція не викликалась |
+| `GET /api/notes/99/` | **404** — `raise NotFound(...)` | **404** — `raise HTTPException(404, ...)` |
+| `POST /api/notes/` `{"title": "", "priority": 9}` | **400** — помилки по полях | **422** — `loc: ["body", "title"]`, `["body", "priority"]` |
+| `POST /api/notes/` `{"title": "Новий урок", "priority": "3"}` | **201**, `priority: 3` | **201**, `priority: 3` |
+
+!!! warning "У DRF тип параметра шляху — твоя відповідальність"
+    Роутер DRF типово пропускає в `pk` будь-який текст (`[^/.]+`). Без перевірки `GET /api/notes/abc/` дійде до ORM → `ValueError: Field 'id' expected a number but got 'abc'.` → **500**. Тому в `crispy_notes_project/hello_app/api.py` у `NoteViewSet` стоїть `lookup_value_regex = r"\d+"` — роутер не пропускає не-числа і повертає 404 (тест `test_non_numeric_id_is_404`). У FastAPI це робить анотація `note_id: int`.
+
+**Один GET — два шляхи даних:**
+
+| Фаза | DRF (урок 36) | FastAPI |
+|---|---|---|
+| Маршрут | `router.register("api/notes", NoteViewSet)` → метод `list` / `retrieve` | `@app.get("/api/notes/")`, `@app.get("/api/notes/{note_id}/")` |
+| Параметри | рядки: `request.query_params`, `pk` — дістаєш і перевіряєш сам | аргументи з типами: `search: str = ""`, `note_id: int` — перевіряє фреймворк |
+| Виклик | view отримує сирий `request` | функція отримує готові значення — або не викликається (422) |
+| Дані | `selectors` → ORM | словник `NOTES`; сьогодні — `NewsStore` через `Depends` |
+| Відповідь | `NoteOutputSerializer(..., many=True).data` | `response_model=list[NoteOut]` |
+
+**Де аналогія ламається:** спільні речі (сховище, сесія бази, користувач) у DRF живуть у `permission_classes` і `get_queryset`, у FastAPI — у `Depends`; старт і зупинка — `lifespan` замість `AppConfig.ready()`; документація `/docs` будується з тих самих анотацій, без `extend_schema`.
+
+**Перенеси сам.** Перепиши методи ViewSet на функції FastAPI: `retrieve` → `get_note` (розібрано в презентації), `destroy` → `delete_note` (204), дію `pin` → `POST /api/notes/{note_id}/pin/`. Перевір у `/docs`: `POST /api/notes/abc/pin/` → 422.
+
+??? success "Розв'язок"
+
+    ```python
+    @app.delete("/api/notes/{note_id}/", status_code=204)
+    def delete_note(note_id: int):
+        get_note(note_id)              # 404, якщо немає
+        del NOTES[note_id]
+        return Response(status_code=204)
+
+
+    @app.post("/api/notes/{note_id}/pin/", response_model=NoteOut)
+    def pin_note(note_id: int):
+        note = get_note(note_id)
+        note["is_pinned"] = not note["is_pinned"]
+        return note
+    ```
+
+    Так само — у `lesson_36_drf_fastapi/fastapi_notes.py`.
+
+Маршрути, параметри й 422 знайомі — тепер міняємо **дані**: замість `NOTES` — `NewsStore` зі 168 новинами, замість `NoteOut` — `NewsItem` з уроку 37.
 
 ## Старт: з якого коду починаємо
 
@@ -64,7 +159,7 @@
 FastAPI будує API з **анотацій типів**: параметр функції стає параметром запиту, його тип і `Query(...)` — правилами перевірки, `response_model` — формою відповіді. Той самий Pydantic, що в уроці 37, тільки тепер на вході й виході HTTP.
 
 ```python title="news_hub/api.py (фрагмент)"
-app = FastAPI(title="news_hub API", version="0.37.0", lifespan=lifespan, openapi_tags=[...])
+app = FastAPI(title="news_hub API", version="0.2.0", lifespan=lifespan, openapi_tags=[...])
 
 
 @app.get("/api/news", response_model=list[NewsItem], tags=["news"], summary="Список новин")
@@ -363,12 +458,12 @@ print(sorted(schema["components"]["schemas"]))
 ```
 
 ```text
-3.1.0 | news_hub API 0.37.0
-GET    /health            ['system'] Health
+3.1.0 | news_hub API 0.2.0
+GET    /health            ['system'] Сервер працює
 GET    /api/news          ['news'] Список новин
-DELETE /api/news          ['news'] Delete All News
-GET    /api/news/count    ['news'] News Count
-GET    /api/news/stats    ['news'] News Stats
+DELETE /api/news          ['news'] Видалити всі новини
+GET    /api/news/count    ['news'] Кількість новин
+GET    /api/news/stats    ['news'] Статистика новин
 POST   /api/scrape        ['scrape'] Зібрати новини
 ['HTTPValidationError', 'NewsItem', 'PageResult', 'ScrapeReport', 'ScrapeRequest', 'Stats', 'ValidationError']
 ```
@@ -408,7 +503,7 @@ pm.collectionVariables.set("total", report.news_total);   // запам'ятал
 $ npx newman run postman/news_hub.postman_collection.json
 newman
 
-news_hub — урок 38
+news_hub — крок 2
 
 → 1. health
   GET http://127.0.0.1:8000/health [200 OK, 140B, 24ms]
@@ -708,12 +803,13 @@ async def scrape_page(url: str, store: StoreDep) -> dict[str, int]:
 
 ### Що далі
 
-- Ноутбук заняття: [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_38_fastapi_basics/note_lesson_38_fastapi_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_38_fastapi_basics/note_lesson_38_fastapi.ipynb){ .solutions-link }.
+- Проєкти заняття: [`fastapi_start`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/fastapi_start) і [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/news_hub).
 - Урок 39 — `NewsStore` → SQLAlchemy: новини переживають перезапуск сервера, унікальний `url` — обмеження бази, `GET /api/news` — SQL-запит з фільтрами. Довідник: розділи 6–8 (пул з'єднань, Repository, Unit of Work).
 
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/news_hub) — API й скрапер з `news_dashboard/app/main.py` і `scraper.py` прототипу `news_dashboard`; [`fastapi_demo`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_38_fastapi_basics/fastapi_demo) — там само.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 2 Zero to Hero: [FastAPI над NewsItem](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/fastapi_app/), [Depends і lifespan](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/depends_and_lifespan/), [POST /api/scrape](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/scrape_endpoint/), [OpenAPI і Postman](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/openapi_and_postman/), [async чи blocking](https://nikoriakviktor.github.io/news_hub/tutorials/02_fastapi_basics/async_measurements/); частина III «Ядро FastAPI»: [Параметри шляху і запиту](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/path_and_query/), [Тіло запиту і валідація](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/request_body/), [залежності і lifespan](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/dependencies/), [OpenAPI](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/openapi/); частина IV «Async»: [три типи ендпоінтів](https://nikoriakviktor.github.io/news_hub/04_async/endpoint_types/), [блокуючий код](https://nikoriakviktor.github.io/news_hub/04_async/blocking_code/)
 - Довідник курсу: [FastAPI: архітектура, async і production-патерни](fastapi/fastapi_documentation.md).
 - FastAPI: [First Steps](https://fastapi.tiangolo.com/tutorial/first-steps/), [Query Parameters and String Validations](https://fastapi.tiangolo.com/tutorial/query-params-str-validations/), [Request Body](https://fastapi.tiangolo.com/tutorial/body/), [Response Model](https://fastapi.tiangolo.com/tutorial/response-model/), [Handling Errors](https://fastapi.tiangolo.com/tutorial/handling-errors/), [Dependencies](https://fastapi.tiangolo.com/tutorial/dependencies/), [Lifespan Events](https://fastapi.tiangolo.com/advanced/events/), [Testing](https://fastapi.tiangolo.com/tutorial/testing/), [Testing Dependencies with Overrides](https://fastapi.tiangolo.com/advanced/testing-dependencies/), [Concurrency and async / await](https://fastapi.tiangolo.com/async/)
 - [OpenAPI Specification](https://spec.openapis.org/oas/latest.html)

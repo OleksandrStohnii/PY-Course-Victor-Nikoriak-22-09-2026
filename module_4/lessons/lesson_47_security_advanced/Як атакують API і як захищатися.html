@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як атакують API і як захищатися</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як атакують API» (урок 47) --- */
+.split { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 28px; align-items: start; }
+.amap { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.acol { display: flex; flex-direction: column; gap: 6px; }
+.acol .fn { padding: 6px 8px; font-size: 13px; }
+.raw.tok { font-size: 13px; word-break: break-all; }
+.card > span { min-width: 0; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } .amap { grid-template-columns: 1fr 1fr; } }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як атакують API</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* ---------- спільні дані уроку 47 (news_hub) ---------- */
+const FB = 'https://nikoriakviktor.github.io/news_hub/';
+const fbook = (path, text) => `<a href="${FB}${path}" target="_blank" rel="noopener">${text}</a>`;
+/* Справжній токен, випущений create_access_token (HS256, демо-секрет лише для слайдів) */
+const TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5NjQ2MTIwMCwiZXhwIjoxNzk2NDYzMDAwfQ.0pZxp1XZfijofL8MWdIvYGYBGPiGeTg-qTOiZgH2NHA';
+const NEED = '{"detail":"потрібен токен: Authorization: Bearer <access_token>"}';
+
+/* Будівельник сцени «шлях даних» за зразком флову форми (урок 35) */
+const flowScene = (id, section, cfg) => add(id, section, (el, ctx) => {
+  const { N, SC, COL, ORDER } = cfg;
+  let sc = cfg.start || Object.keys(SC)[0], i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">${cfg.eyebrow}</p>
+    <h2>${cfg.h2}</h2>
+    <p class="lead">${cfg.lead}</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="split">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = (cfg.text && cfg.text[sc] && cfg.text[sc][k]) || n[3];
+    $('#nc', el).textContent = ((cfg.data && cfg.data[sc] && cfg.data[sc][k]) || n[4]).join('\n');
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* Будівельник сцени «які рядки виконаються» за зразком outcomes (урок 35) */
+const pathScene = (id, section, cfg) => add(id, section, (el) => {
+  const { CODE, O } = cfg;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">${cfg.eyebrow}</p>
+    <h2>${cfg.h2}</h2>
+    <p class="lead">${cfg.lead}</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">${cfg.tip}</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">${cfg.file}</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2] === '*' || CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show(Object.keys(O)[0]);
+});
+
+/* Будівельник «натисни картку — побачиш відповідь» */
+const revealCards = (list, cls) => `<div class="cards">${list.map((c, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${c[0]}</h3><span class="note">${c[1]}</span><span class="fix ${cls || ''}"></span></button>`).join('')}</div>`;
+const bindCards = (el, list) => $$('.card.pickable', el).forEach(c => c.onclick = () => {
+  c.classList.toggle('sel');
+  $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop" style="white-space:normal">✔ ${list[+c.dataset.i][2]}</span>` : '';
+});
+
+/* ================= 1. Погляд атакувальника ================= */
+
+add('start', 'Погляд атакувальника', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 47 · Security advanced</p>
+    <h1>Як атакують API і як захищатися</h1>
+    <p class="lead">Агрегатор <code>news_hub</code> з уроку 44 уміє збирати новини, аналізувати їх платною моделлю і повністю керувати базою. Біда в тому, що це може зробити <span class="key">будь-хто</span>.</p>
+    <p>Сьогодні дивимось на наш API очима атакувальника. Кожна тема складається з чотирьох кроків: <b>атака</b> (запит і відповідь), <b>чому вона спрацювала</b>, <b>виправлення в коді</b> і <b>той самий запит ще раз</b>, який тепер отримує відмову.</p>
+    <p class="tip">Атакуємо лише <b>свій</b> локальний сервер <code>127.0.0.1:8000</code>. Атакувати чужі системи без дозволу заборонено законом, а ще так не вчаться.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Три запити без жодного пароля</span>
+    <div class="tabs"><button class="btn" id="a44" type="button">Атакувати news_hub уроку 44</button><button class="btn ghost" id="a47" type="button">Те саме після уроку 47</button></div>
+    <pre class="log" id="out"><span class="dim">… натисни кнопку</span></pre>
+    <div class="caption" id="cap">Справжній запуск проєкту уроку 44 і проєкту уроку 47.</div>
+  </div>`;
+  const R44 = [
+    ['$ curl -X POST :8000/api/scrape -d \'{"source": "snapshot"}\'', '<span class="bad">200</span> news_saved: 168', 'Атакувальник наповнив базу.'],
+    ['$ curl -X DELETE :8000/api/news', '<span class="bad">200</span> {"deleted":168}', 'Один запит стер усі 168 новин.'],
+    ['$ curl -X POST :8000/api/analyze/jobs -d \'{"limit": 200}\'', '<span class="bad">202</span> аналіз 200 новин LLM — за наш рахунок', 'Платна модель працює на атакувальника, а рахунок приходить нам.'],
+  ];
+  const R47 = R44.map(r => [r[0], `<span class="ok">401</span> ${esc(NEED)}`, 'Без токена адміна жоден запис не проходить.']);
+  const play = async (R, final) => {
+    const my = ++ctx.run, out = $('#out', el); out.innerHTML = '';
+    for (const r of R) {
+      out.innerHTML += `<span class="warn">${esc(r[0])}</span>\n`; await sleep(700); if (my !== ctx.run) return;
+      out.innerHTML += `${r[1]}\n\n`; $('#cap', el).innerHTML = r[2]; await sleep(900); if (my !== ctx.run) return;
+    }
+    $('#cap', el).innerHTML = final;
+  };
+  $('#a44', el).onclick = () => play(R44, '<b>Жодного пароля.</b> Будь-хто в мережі керує нашим сервісом.');
+  $('#a47', el).onclick = () => play(R47, '<b>401 Unauthorized</b> з заголовком <code>WWW-Authenticate: Bearer</code>. Читати новини можна й далі, а писати може лише адмін.');
+});
+
+add('owasp', 'Погляд атакувальника', (el) => {
+  const C = [
+    ['🔓 Запис без токена', 'DELETE /api/news відповідає 200 будь-кому', 'OWASP API5:2023 — Broken Function Level Authorization: функція адміна відкрита всім.'],
+    ['🔑 Пароль і токени', 'дефолтний секрет «change-me», перебір пароля', 'API2:2023 — Broken Authentication. У загальному Top 10 (2021) — A07.'],
+    ['💸 Дорогі запити', 'аналіз 200 новин LLM за наш рахунок', 'API4:2023 — Unrestricted Resource Consumption. Ліки — ліміт запитів і доступ лише адміну.'],
+    ['🌐 Сервер ходить куди скажуть', 'URL джерела веде у внутрішню мережу', 'API7:2023 — Server Side Request Forgery. У Top 10 (2021) — A10.'],
+    ['📮 Чужий webhook', 'будь-хто «від імені cron» запускає збір', 'Запит не доводить, хто його надіслав. Це теж автентифікація: API2:2023.'],
+    ['💉 Ін’єкції', 'рядок від користувача стає частиною SQL', 'Top 10 (2021) — A03 Injection. У нашому ORM-коді закрито параметрами (Поглиблення).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки беруться атаки</p>
+    <h2>Атаки не вигадують щоразу: їх уже переписали</h2>
+    <p class="lead"><b>OWASP</b> (Open Worldwide Application Security Project) — некомерційна спільнота, яка збирає статистику реальних зламів і публікує списки найчастіших проблем.</p>
+    <p><b>OWASP Top 10</b> — для вебзастосунків загалом (остання повна редакція — 2021). <b>OWASP API Security Top 10</b> — окремо для API (редакція 2023). Урок 41 пройшов загальний список, а сьогодні беремо той, що для API.</p>
+    <p class="tip blue">Мислення атакувальника — це питання «а що, як я надішлю <b>не те</b>, чого чекає розробник?»: без токена, чужий токен, чужу адресу, той самий запит двічі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що відкрите в news_hub уроку 44 (натисни — категорія OWASP)</span>
+    ${revealCards(C)}
+  </div>`;
+  bindCards(el, C);
+});
+
+/* ================= 2. Наш проєкт ================= */
+
+add('project', 'Наш проєкт', (el) => {
+  const E = [
+    ['GET', '/health', 0], ['GET', '/api/news', 0], ['GET', '/api/news/search', 0], ['GET', '/api/news/count', 0], ['GET', '/api/news/stats', 0], ['GET', '/api/news/{news_id}', 0],
+    ['POST', '/api/admin/token', 2], ['POST', '/api/webhooks/scrape', 3],
+    ['POST', '/api/scrape', 1], ['POST', '/api/scrape/jobs', 1], ['GET', '/api/scrape/jobs/{job_id}', 1], ['DELETE', '/api/news', 1], ['POST', '/api/news', 1], ['PATCH', '/api/news/{news_id}', 1], ['DELETE', '/api/news/{news_id}', 1], ['POST', '/api/news/{news_id}/analyze', 1], ['POST', '/api/analyze/jobs', 1], ['GET', '/api/analyze/jobs/{job_id}', 1],
+    ['POST', '/api/sources', 4], ['GET', '/api/sources', 4], ['DELETE', '/api/sources/{source_id}', 4], ['POST', '/api/sources/{source_id}/fetch', 4],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>news_hub: хто що може</h2>
+    <p class="lead">Той самий агрегатор новин, що росте з уроку 37. Сьогодні він отримує три нові речі: <b>вхід адміна з JWT</b>, <b>RSS-джерела за URL</b> і <b>підписаний webhook</b> для cron.</p>
+    <table class="tbl"><tbody>
+      <tr><td class="mono">37–40</td><td>парсер і модель, FastAPI, база, Redis</td></tr>
+      <tr><td class="mono">42–44</td><td>тести; Claude Code і RSS; аналіз LLM</td></tr>
+      <tr><td class="mono"><b>47</b></td><td><b>безпека: JWT адміна, SSRF, підписані webhook</b></td></tr>
+      <tr><td class="mono">48</td><td>Telegram-бот, webhook Telegram</td></tr>
+      <tr><td class="mono">49–51</td><td>Docker, Compose, CI/CD</td></tr>
+    </tbody></table>
+    <p class="note">Стартовий код беремо з <code>production_bot</code> (JWT, webhook) і з розділу A10 <code>OWASP_TOP_10.md</code> (SSRF). Кожен шматок переносимо і перевіряємо тестом на атаку.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost v" data-k="44" type="button">Урок 44: усе відкрите</button><button class="btn ghost v" data-k="47" type="button">Урок 47</button></div>
+    <table class="tbl"><thead><tr><th>Метод</th><th>Шлях</th><th>Хто може</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="note" id="sum"></p>
+  </div>`;
+  const P = [['будь-хто', 'ok'], ['лише адмін (JWT)', 'hot'], ['пароль → токен', 'info'], ['підпис HMAC', 'info'], ['лише адмін · нове', 'hot']];
+  const show = k => {
+    $$('.v', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const rows = E.filter(e => k === '47' || (e[2] !== 4 && e[2] !== 2 && e[2] !== 3));
+    $('#tb', el).innerHTML = rows.map(e => { const p = k === '44' ? ['будь-хто', e[2] === 1 ? 'bad' : 'ok'] : P[e[2]]; return `<tr><td><span class="m ${e[0] === 'GET' ? 'GET' : e[0] === 'POST' ? 'POST' : 'PATCH'}">${e[0]}</span></td><td class="mono" style="font-size:13px">${esc(e[1])}</td><td><span class="pill ${p[1]}">${p[0]}</span></td></tr>`; }).join('');
+    $('#sum', el).innerHTML = k === '44' ? '10 ендпоінтів запису, збору й аналізу відкриті <b>всім</b> (червоні).' : '14 закритих ендпоінтів (10 старих + 4 нові <code>/api/sources</code>), 6 публічних на читання, вхід за паролем і webhook за підписом.';
+  };
+  $$('.v', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('44');
+});
+
+add('threats', 'Наш проєкт', (el) => {
+  const T = [
+    ['✍️ Хто може писати', 'Адмін отримує JWT за паролем. Кожен ендпоінт запису без токена відповідає 401. Окремий тест стежить, щоб новий ендпоінт не «забув» захист.', 'security.py · require_admin · AdminDep'],
+    ['🧭 Куди ходить сервер (SSRF)', 'Адмін додає RSS за URL, і сервер його завантажує. Але сервер стоїть усередині мережі й бачить localhost, Redis і 169.254.169.254.', 'safe_fetch.py · check_url · PolicyResolver'],
+    ['📮 Хто нам пише (webhook)', 'Зовнішній cron запускає збір запитом до нас. Адреса публічна, тож справжній запит від підробленого відрізняє лише підпис.', 'webhooks.py · verify_signature · SET NX'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">План уроку</p>
+    <h2>Три загрози API, яке живе серед інших систем</h2>
+    <p class="lead">В уроці 41 ми закрили вхід у Django-застосунок: сесії, CSRF, JWT, групи. Тепер API спілкується з людьми, з чужими сайтами і з іншими серверами, тож з'являються нові двері.</p>
+    <span class="wlabel">Як ми проходимо кожну загрозу</span>
+    <div class="flow">
+      <div class="node"><span class="ic">🗡️</span><span><span class="nt">Атака</span><br><span class="nd">справжній запит і справжня відповідь</span></span></div>
+      <div class="node"><span class="ic">🔍</span><span><span class="nt">Чому спрацювала</span><br><span class="nd">яке припущення розробника хибне</span></span></div>
+      <div class="node"><span class="ic">🛠️</span><span><span class="nt">Виправлення</span><br><span class="nd">код news_hub уроку 47</span></span></div>
+      <div class="node"><span class="ic">🧪</span><span><span class="nt">Атака ще раз</span><br><span class="nd">тепер 401 / 400 / 409, і тест це фіксує</span></span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Три загрози (натисни — де живе захист)</span>
+    ${revealCards(T)}
+  </div>`;
+  bindCards(el, T);
+});
+
+/* ================= 3. Архітектура і потік даних ================= */
+
+add('arch', 'Архітектура і потік даних', (el) => {
+  const A = {
+    anyone: ['🌍', 'Будь-хто', 'клієнти', 'Браузер, curl, скрипт атакувальника. Знає лише публічну адресу API.', '—', 'будь-які HTTP-запити, зокрема підроблені', 'читає новини (GET), на запис отримує 401'],
+    admin: ['🧑‍💼', 'Адмін', 'клієнти', 'Людина з паролем. Обмінює пароль на JWT і далі ходить з токеном.', 'Swagger /docs, Postman, curl', '<code>POST /api/admin/token</code> {username, password}', '<code>access_token</code> на 30 хв'],
+    cron: ['⏰', 'Cron / GitHub Actions', 'клієнти', 'Інший сервер, що за розкладом запускає збір. Знає спільний секрет, але не надсилає його.', 'на іншому сервері', 'тіло + <code>X-Webhook-Timestamp</code> + <code>X-Webhook-Signature</code>', '202 <code>job_id</code>'],
+    mw: ['🧅', 'Middleware', 'news_hub', 'Обгортає кожен запит: X-Request-ID, rate limit (login, scrape, analyze), інвалідація кешу після запису.', '<code>news_hub/middleware.py</code>', 'кожен запит', '429 замість виклику ендпоінта, якщо ліміт вичерпано'],
+    api: ['🧭', 'Маршрути FastAPI', 'news_hub', 'Лише підключає захист: <code>dependencies=[AdminDep]</code>, <code>Depends(get_fetch_policy)</code>, <code>Depends(get_webhook_secret)</code>.', '<code>news_hub/api.py</code>', 'розібраний запит', 'JSON-відповідь'],
+    security: ['🔐', 'security.py', 'news_hub', 'bcrypt-пароль, випуск і перевірка JWT, <code>require_admin</code>, налаштування з env у трьох станах.', '<code>news_hub/security.py</code>', 'заголовок <code>Authorization: Bearer …</code>', 'ім’я адміна або 401 / 403 / 503'],
+    webhooks: ['✍️', 'webhooks.py', 'news_hub', 'HMAC-підпис від часу й сирих байтів тіла, вікно 5 хв, захист від повтору.', '<code>news_hub/webhooks.py</code>', 'заголовки й сирі байти тіла', 'підпис або <code>WebhookRejected</code> (401 / 409)'],
+    safe: ['🛂', 'safe_fetch.py', 'news_hub', 'Єдиний вихід у мережу для URL ззовні: схема, порт, IP після DNS, кожне перенаправлення, розмір, тип.', '<code>news_hub/safe_fetch.py</code>', 'URL з таблиці <code>sources</code>', '<code>FetchResult</code> або <code>UnsafeURL</code> (400) / <code>FetchError</code> (502)'],
+    db: ['🗄️', 'База: news, sources', 'сховища', 'SQLite у розробці, PostgreSQL у продакшні. Таблиця <code>sources</code> з’явилась у міграції 0003.', '<code>tables.py</code>, <code>migrations/</code>', 'SQL з параметрами', 'рядки новин і джерел'],
+    redis: ['🧰', 'Redis', 'сховища', 'Лічильники ліміту, підписи webhook, статуси задач, версія кешу.', 'ключі <code>rate:login:&lt;IP&gt;</code>, <code>webhook:seen:&lt;підпис&gt;</code>, <code>job:&lt;id&gt;</code>', 'INCR, SET NX EX', 'чи вперше / скільки разів'],
+    net: ['📰', 'RSS в інтернеті', 'зовні', 'Публічні стрічки новин. Сюди сервер ходити може.', 'наприклад, pravda.com.ua/rss', 'GET від safe_fetch', 'XML-стрічка ≤ 2 МБ'],
+    internal: ['🚫', 'Внутрішня мережа', 'зовні', 'localhost, Redis без пароля, 10.x / 192.168.x, метадані хмари 169.254.169.254. Сюди сервер не ходить ніколи.', '—', 'нічого: з’єднання не відкривається', '400 «заборонена адреса»'],
+  };
+  const G = [['клієнти', ['anyone', 'admin', 'cron']], ['news_hub', ['mw', 'api', 'security', 'webhooks', 'safe']], ['сховища', ['db', 'redis']], ['зовні', ['net', 'internal']]];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>Карта: хто приходить, хто перевіряє, куди ходить сервер</h2>
+    <p class="lead">Кожна перевірка безпеки живе <b>у своєму модулі</b> як звичайна функція без HTTP. <code>api.py</code> лише підключає її до потрібного ендпоінта.</p>
+    <p>Тому unit-тести перевіряють функцію (16 + 35 + 11 тестів), а тести API перевіряють, що кожен ендпоінт її справді викликає.</p>
+    <p class="tip">Натисни вузол праворуч: що це, де лежить, що отримує і що повертає.</p>
+  </div>
+  <div class="widget">
+    <div class="amap">${G.map(g => `<div class="acol"><span class="wlabel">${g[0]}</span>${g[1].map(k => `<button type="button" class="fn ${k === 'internal' ? 'c-e' : g[0] === 'news_hub' ? 'c-m' : g[0] === 'сховища' ? 'c-s' : 'c-g'}" data-k="${k}"><span class="ic">${A[k][0]}</span><span><b>${A[k][1]}</b></span></button>`).join('')}</div>`).join('')}</div>
+    <table class="tbl" id="info"><tbody>
+      <tr><td style="width:110px"><span class="pill info">Що це</span></td><td id="i1"></td></tr>
+      <tr><td><span class="pill wait">Де</span></td><td id="i2"></td></tr>
+      <tr><td><span class="pill hot">Отримує</span></td><td id="i3"></td></tr>
+      <tr><td><span class="pill ok">Повертає</span></td><td id="i4"></td></tr>
+    </tbody></table>
+  </div>`;
+  const show = k => { $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k)); $('#i1', el).innerHTML = A[k][3]; $('#i2', el).innerHTML = A[k][4]; $('#i3', el).innerHTML = A[k][5]; $('#i4', el).innerHTML = A[k][6]; };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('security');
+});
+
+add('trust', 'Архітектура і потік даних', (el) => {
+  const R = [
+    ['Authorization: Bearer eyJhbGci…', 'decode_token: HS256, підпис, exp, sub, role', '{"sub": "admin", "role": "admin"}', 'Payload читає будь-хто, але вірити йому можна лише після перевірки підпису.'],
+    ['{"username": "admin", "password": "…"}', 'rate limit 5 / 5 хв → authenticate (bcrypt)', 'новий JWT', 'Пароль ніде не зберігаємо: порівнюємо з bcrypt-хешем з env.'],
+    ['"http://localhost/admin" (рядок URL)', 'check_url → PolicyResolver: IP після DNS', 'з’єднання з публічною IP', 'Рядок URL нічого не каже про те, куди піде з’єднання. Вирішує IP.'],
+    ['b\'{"source": "snapshot"}\' + заголовки', 'verify_signature (час, HMAC) → SET NX', 'ScrapeRequest(source="snapshot")', 'JSON розбираємо лише після перевірки підпису сирих байтів.'],
+    ['XML зі стрічки RSS', 'тип, ≤ 2 МБ → parse_pravda_rss → NewsItem', 'рядки в таблиці news', 'У відповідь іде лише підсумок, а не вміст: «сліпий» SSRF нічого не покаже.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кордон довіри</p>
+    <h2>Що приходить ззовні і що може пройти всередину</h2>
+    <p class="lead">Як на митниці: ліворуч усе, що прийшло з мережі й що міг написати будь-хто. Праворуч дані, яким код уже може вірити. Між ними є лише одні двері, і в кожних дверей своя перевірка.</p>
+    <p class="tip">Правило уроку: <b>жодна дія</b> (запис у базу, запит у мережу, запуск збору) не виконується на даних, які ще не пройшли свої двері.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни рядок — навіщо ці двері</span>
+    <table class="tbl"><thead><tr><th>🌐 Чуже</th><th>🛂 Двері</th><th>✅ Перевірене</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono" style="font-size:13px">${esc(r[0])}</td><td style="font-size:14px">${esc(r[1])}</td><td class="mono" style="font-size:13px">${esc(r[2])}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">…</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); $('#cap', el).innerHTML = R[+tr.dataset.i][3]; });
+});
+
+flowScene('flow', 'Архітектура і потік даних', {
+  eyebrow: 'Серце уроку · шлях запиту',
+  h2: 'DELETE /api/news: п’ять запитів, п’ять доль',
+  lead: 'Одна адреса і одна залежність <code>require_admin</code>. Обери, хто надсилає запит, і пройди кроками: що бачить сервер на кожному кроці і де запит зупиняється.',
+  N: {
+    client: ['💻', 'curl', 'хтось надсилає DELETE', 'Клієнт надсилає HTTP-запит. Що в заголовку <code>Authorization</code>, вирішує він, а не ми.', ['DELETE /api/news HTTP/1.1', 'Host: 127.0.0.1:8000'], 'Сервер не знає, хто це. Все, що в запиті, поки що <b>чуже</b>.'],
+    mw: ['🧅', 'middleware', 'request_context · rate_limit', '<code>request_context</code> дає запиту ID. <code>rate_limit</code> дивиться на дію: DELETE не входить у login / scrape / analyze, тож ліміту немає.', ['X-Request-ID: 3f9c1a2b', 'limited_action(request) → None   # не POST'], 'Middleware ще не перевіряє токен: це робить залежність конкретного ендпоінта.'],
+    route: ['🧭', 'маршрут', 'dependencies=[AdminDep]', 'FastAPI знаходить маршрут і <b>до</b> виклику функції виконує її залежності.', ['@app.delete("/api/news", tags=["news"],', '            dependencies=[AdminDep])'], 'Функція <code>delete_all_news</code> навіть не почне працювати, поки залежність не пропустить.'],
+    settings: ['⚙️', 'get_admin_settings', 'адмінку налаштовано?', 'Перший крок <code>require_admin</code>: беремо <code>app.state.admin</code>, який заповнив <code>load_admin_settings()</code> при старті.', ['app.state.admin = AdminSettings(', '    jwt_secret="•••• (≥ 32 символи)", username="admin",', '    password_hash="$2b$12$…", expire_minutes=30)'], 'Якщо <code>None</code> (нічого не задано в env), то <b>503</b>, а не «працюємо з дефолтним секретом».'],
+    bearer: ['🎫', 'HTTPBearer', 'є Authorization?', '<code>HTTPBearer(auto_error=False)</code> дістає токен із заголовка <code>Authorization: Bearer …</code>. Немає заголовка → <code>None</code>.', ['credentials = HTTPAuthorizationCredentials(', '    scheme="Bearer", credentials="eyJhbGci…")'], '<code>auto_error=False</code>: замість стандартної відповіді FastAPI віддаємо свою, з причиною.'],
+    decode: ['🔏', 'decode_token', 'HS256 · підпис · exp · поля', 'PyJWT перевіряє алгоритм (лише HS256), підпис секретом, строк <code>exp</code> і наявність <code>exp</code>, <code>sub</code>, <code>role</code>.', ['jwt.decode(token, secret, algorithms=["HS256"],', '           options={"require": ["exp", "sub", "role"]})'], 'Будь-яка підробка = <code>jwt.InvalidTokenError</code>. Прострочений = <code>ExpiredSignatureError</code>.'],
+    role: ['🏷️', 'role == "admin"?', 'автентифікація ≠ авторизація', 'Токен справжній, тож ми знаємо, <b>хто</b> це. Лишилось питання, <b>чи можна</b> йому.', ['payload["role"]   # "admin" або інше'], '401 означає «не знаю, хто ти», а 403 означає «знаю, але не можна».'],
+    endpoint: ['🗑️', 'delete_all_news', 'repo.clear()', 'Лише тепер виконується сама функція ендпоінта.', ['return {"deleted": await repo.clear()}'], 'Захист живе <b>не</b> в тілі функції, тому його неможливо «забути» в одній із гілок if.'],
+    db: ['🗄️', 'SQL', 'DELETE … RETURNING', 'ORM видаляє всі рядки і повертає їхні id, щоб порахувати.', ['DELETE FROM news RETURNING news.id', '→ 168 рядків'], 'Потім <code>get_db</code> робить COMMIT.'],
+    cache: ['🧰', 'invalidate_cache', 'Redis INCR news:version', 'Запис успішний → middleware піднімає версію кешу, і старі списки новин більше не читаються.', ['INCR news:version   → нова версія кешу'], 'Middleware бачить відповідь уже після COMMIT (урок 40).'],
+    r503: ['⛔', '503', 'адмінку не налаштовано', 'У середовищі немає ні <code>JWT_SECRET</code>, ні <code>ADMIN_PASSWORD_HASH</code>.', ['HTTP/1.1 503 Service Unavailable', '{"detail":"адмін-доступ не налаштовано: задай JWT_SECRET і ADMIN_PASSWORD_HASH"}'], 'Читати новини можна й далі, а писати не може ніхто.'],
+    r401: ['🚫', '401', 'хто ти?', 'Запит зупинено. Функція ендпоінта не викликалась, база не змінилась.', [], 'Заголовок <code>WWW-Authenticate: Bearer</code> підказує клієнту, як автентифікуватись.'],
+    r403: ['✋', '403', 'знаю, але не можна', 'Токен справжній, але роль не адміна.', ['HTTP/1.1 403 Forbidden', '{"detail":"потрібні права адміністратора"}'], 'Клієнту з 403 не допоможе ввійти знову, бо проблема в правах.'],
+    r200: ['✅', '200', '{"deleted":168}', 'Адмін зробив те, що хотів.', ['HTTP/1.1 200 OK', 'X-Request-ID: 3f9c1a2b', '{"deleted":168}'], 'Той самий запит, той самий код. Різниця тільки в токені.'],
+  },
+  SC: {
+    anon: ['① без токена', ['client', 'mw', 'route', 'settings', 'bearer', 'r401']],
+    none: ['② alg: none', ['client', 'mw', 'route', 'settings', 'bearer', 'decode', 'r401']],
+    reader: ['③ токен читача', ['client', 'mw', 'route', 'settings', 'bearer', 'decode', 'role', 'r403']],
+    admin: ['④ адмін', ['client', 'mw', 'route', 'settings', 'bearer', 'decode', 'role', 'endpoint', 'db', 'cache', 'r200']],
+    off: ['⑤ не налаштовано', ['client', 'mw', 'route', 'settings', 'r503']],
+  },
+  start: 'anon',
+  data: {
+    anon: { client: ['DELETE /api/news HTTP/1.1', 'Host: 127.0.0.1:8000', '(Authorization немає)'], bearer: ['credentials = None'], r401: ['HTTP/1.1 401 Unauthorized', 'www-authenticate: Bearer', NEED] },
+    none: { client: ['DELETE /api/news HTTP/1.1', 'Authorization: Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJhZG1pbiIs….', '# header: {"alg":"none","typ":"JWT"}, підпису немає'], decode: ['jwt.InvalidAlgorithmError:', '  The specified alg value is not allowed'], r401: ['HTTP/1.1 401 Unauthorized', 'www-authenticate: Bearer', '{"detail":"недійсний токен"}'] },
+    reader: { client: ['DELETE /api/news HTTP/1.1', 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyZWFkZXIi…'], decode: ['{"sub": "reader", "role": "user", "exp": 1796461500}', '# підпис справжній, строк не минув'], role: ['payload["role"] == "user"  → не admin'] },
+    admin: { client: ['DELETE /api/news HTTP/1.1', 'Authorization: Bearer ' + TOKEN.slice(0, 48) + '…'], decode: ['{"sub": "admin", "role": "admin",', ' "iat": 1796461200, "exp": 1796463000}'], role: ['payload["role"] == "admin"  → ок, повертаємо "admin"'] },
+    off: { settings: ['app.state.admin = None', '# load_admin_settings({}) → None: нічого не задано'] },
+  },
+  COL: { client: 'c-g', mw: 'c-m', route: 'c-m', settings: 'c-m', bearer: 'c-m', decode: 'c-m', role: 'c-m', endpoint: 'c-s', db: 'c-s', cache: 'c-s', r200: 'c-s', r401: 'c-e', r403: 'c-e', r503: 'c-e' },
+  ORDER: ['client', 'mw', 'route', 'settings', 'bearer', 'r503', 'decode', 'r401', 'role', 'r403', 'endpoint', 'db', 'cache', 'r200'],
+});
+
+pathScene('codepath', 'Архітектура і потік даних', {
+  eyebrow: 'Код шляху',
+  h2: 'require_admin: які рядки виконаються',
+  lead: 'Це вся залежність, що стоїть перед 14 ендпоінтами. Обери запит, і підсвітяться рядки, які справді виконаються.',
+  tip: 'Порядок важливий: спершу «хто ти?» (401), потім «чи можна?» (403). Інакше атакувальник дізнався б щось про права, ще не довівши, хто він.',
+  file: 'news_hub/security.py',
+  CODE: [
+    ['def require_admin(settings: AdminSettingsDep,', '', '*'],
+    ['                  credentials: … = Depends(bearer_scheme)) -> str:', '', '*'],
+    ['    if credentials is None:', '', '*'],
+    ['        raise _unauthorized("потрібен токен: Authorization: Bearer <access_token>")', 'bad', 'anon'],
+    ['    try:', '', 'none exp reader admin'],
+    ['        payload = decode_token(settings, credentials.credentials)', '', 'none exp reader admin'],
+    ['    except jwt.ExpiredSignatureError as error:', '', 'none exp'],
+    ['        raise _unauthorized("токен прострочений") from error', 'bad', 'exp'],
+    ['    except jwt.InvalidTokenError as error:', '', 'none'],
+    ['        raise _unauthorized("недійсний токен") from error', 'bad', 'none'],
+    ['    if payload["role"] != "admin":', '', 'reader admin'],
+    ['        raise HTTPException(403, detail="потрібні права адміністратора")', 'bad', 'reader'],
+    ['    subject: str = payload["sub"]', 'ok', 'admin'],
+    ['    return subject', 'ok', 'admin'],
+  ],
+  O: {
+    anon: ['без токена', '<span class="pill bad">401</span> потрібен токен', 'Заголовка немає → <code>credentials is None</code>. До PyJWT справа не доходить.'],
+    none: ['підроблений', '<span class="pill bad">401</span> недійсний токен', '<code>alg: none</code>, HS512, інший секрет, змінений payload, без <code>exp</code> чи <code>role</code>, «не JWT»: 7 підробок з тесту, і всі дають <code>InvalidTokenError</code>.'],
+    exp: ['прострочений', '<span class="pill bad">401</span> токен прострочений', '<code>ExpiredSignatureError</code> є підкласом <code>InvalidTokenError</code>, тому його ловимо <b>першим</b>, щоб причина була точна.'],
+    reader: ['роль user', '<span class="pill warn">403</span> потрібні права адміністратора', 'Підпис справжній, отже ми знаємо, хто це. Але роль не та.'],
+    admin: ['адмін', '<span class="pill ok">200</span> повертає "admin" → ендпоінт працює', 'Усі перевірки пройдено. Функція ендпоінта отримує керування.'],
+  },
+});
+
+/* ================= 4. Адмін і JWT ================= */
+
+add('jwtlab', 'Адмін і JWT', (el) => {
+  const [h, p, s] = TOKEN.split('.');
+  const F = [
+    ['змінити sub на hacker', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJoYWNrZXIi….0pZxp1XZ…', 'InvalidSignatureError: Signature verification failed', '401 недійсний токен', 'Payload змінено, а підпис старий. HMAC від нового payload інший, а без секрету правильний не порахуєш.'],
+    ['alg: none, без підпису', 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJhZG1pbiIs….', 'InvalidAlgorithmError: The specified alg value is not allowed', '401 недійсний токен', 'Стара атака: «підпис не потрібен». <code>algorithms=["HS256"]</code> приймає лише один алгоритм.'],
+    ['HS512 тим самим секретом', 'eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIs…', 'InvalidAlgorithmError: The specified alg value is not allowed', '401 недійсний токен', 'Навіть зі справжнім секретом. Алгоритм — не налаштування: <code>JWT_ALGORITHM = "HS256"</code> у коді.'],
+    ['підписати «change-me-in-production»', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIs…', 'InvalidSignatureError: Signature verification failed', '401 недійсний токен', 'Дефолтний секрет зі стартового конфігу. У news_hub уроку 47 такий секрет навіть не дасть застосунку стартувати (наступний екран).'],
+    ['без exp — «вічний» токен', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiJ9…', 'MissingRequiredClaimError: Token is missing the "exp" claim', '401 недійсний токен', 'Без <code>options={"require": [...]}</code> PyJWT прийняв би токен без строку дії, і вкрадений токен жив би вічно.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака на токен</p>
+    <h2>JWT читає будь-хто. Підробити не може ніхто</h2>
+    <p class="lead"><code>POST /api/admin/token</code> повертає токен з трьох частин base64url: <b>header.payload.signature</b>. Перші дві частини — просто закодований JSON, не шифр.</p>
+    <p>Підпис — <code>HMAC-SHA256(header.payload, JWT_SECRET)</code>. Сервер нічого не зберігає: він перераховує підпис і порівнює.</p>
+    <p class="tip">🔮 <b>Передбач:</b> якщо payload читає кожен, що заважає змінити <code>"sub"</code>? Натисни атаки праворуч.</p>
+    <p class="note">Справжній токен з <code>create_access_token</code> (демо-секрет). Помилки — справжній вивід PyJWT 2.7.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">access_token</span>
+    <pre class="raw tok"><span class="warn">${h}</span>.<span class="ok">${p}</span>.<span class="bad">${s}</span></pre>
+    <div class="controls"><button class="btn ghost" id="dec" type="button">Прочитати без секрету</button></div>
+    <pre class="raw" id="dout"><span class="dim">header і payload з’являться тут</span></pre>
+    <span class="wlabel">Спробуй підробити</span>
+    <div class="tabs">${F.map((f, i) => `<button class="btn ghost fg" data-i="${i}" type="button">${f[0]}</button>`).join('')}</div>
+    <pre class="log" id="fout"><span class="dim">… обери атаку</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $('#dec', el).onclick = () => { $('#dout', el).innerHTML = `<span class="warn">{"alg":"HS256","typ":"JWT"}</span>\n<span class="ok">{"sub":"admin","role":"admin","iat":1796461200,"exp":1796463000}</span>\n<span class="dim"># exp − iat = 1800 с = 30 хв</span>`; };
+  $$('.fg', el).forEach(b => b.onclick = () => {
+    const f = F[+b.dataset.i];
+    $$('.fg', el).forEach(x => x.classList.toggle('sel', x === b));
+    $('#fout', el).innerHTML = `<span class="warn">DELETE /api/news</span>\n<span class="dim">Authorization: Bearer</span> ${esc(f[1])}\n\n<span class="dim">decode_token →</span> <span class="bad">${esc(f[2])}</span>\n<span class="bad">${esc(f[3])}</span>`;
+    $('#cap', el).innerHTML = f[4];
+  });
+});
+
+add('secret', 'Адмін і JWT', (el) => {
+  const E = {
+    none: ['нічого не задано', '', 'load_admin_settings({}) → None', '<span class="pill warn">503</span> на кожен запис: «адмін-доступ не налаштовано»; читання працює', 'Безпечний стан за замовчуванням: <b>закрито</b>, а не «відкрито з дефолтним паролем».'],
+    weak: ['JWT_SECRET=change-me-in-production', '', 'RuntimeError: JWT_SECRET має бути не коротшим за 32 символи; згенеруй: python -m news_hub.security\nERROR:    Application startup failed. Exiting.', '<span class="pill bad">не стартує</span>', 'Помилку видно одразу при деплої, а не через місяць після злому.'],
+    plain: ['ADMIN_PASSWORD_HASH=mypassword', 'JWT_SECRET=<48 випадкових символів>', 'RuntimeError: ADMIN_PASSWORD_HASH — bcrypt-хеш ($2b$…), а не пароль; згенеруй: python -m news_hub.security', '<span class="pill bad">не стартує</span>', 'У середовищі лежить <b>хеш</b>, а не пароль: витік .env не віддає пароль.'],
+    good: ['JWT_SECRET=<secrets.token_urlsafe(48)>', 'ADMIN_PASSWORD_HASH=$2b$12$…', 'AdminSettings(username="admin", expire_minutes=30)', '<span class="pill ok">працює</span>', 'Обидва рядки друкує <code>python -m news_hub.security</code>: питає пароль і генерує секрет.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака: секрет із публічного коду</p>
+    <h2>«change-me» — пароль, який знають усі</h2>
+    <p class="lead">Стартовий <code>production_bot</code> мав такий конфіг:</p>
+    ${codeLines([['JWT_SECRET: str = os.getenv("JWT_SECRET", "change-me-in-production")', 'bad'], ['ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "change-me")', 'bad']])}
+    <p>Забули задати змінну на сервері — працює дефолт. Код публічний, тож атакувальник підписує токен сам. Справжній вивід: <code>validate() пропускає: True</code>, <code>підроблений токен приймається: {'sub': 'admin', 'role': 'admin', …}</code>.</p>
+    <p class="note">PyJWT і сам попереджає: <code>InsecureKeyLengthWarning: The HMAC key is 23 bytes long, which is below the minimum recommended length of 32 bytes</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Виправлення: три стани і жодного «працює з дефолтом»</span>
+    <div class="tabs">${Object.entries(E).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${k === 'none' ? 'порожньо' : k === 'weak' ? 'дефолтний секрет' : k === 'plain' ? 'пароль замість хешу' : 'правильно'}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div id="res"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { const e = E[k]; $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#out', el).innerHTML = `<span class="dim">$ ${esc(e[0])} ${esc(e[1])} uvicorn news_hub.api:app</span>\n${k === 'good' || k === 'none' ? '<span class="ok">' : '<span class="bad">'}${esc(e[2])}</span>`; $('#res', el).innerHTML = `<p>Результат: ${e[3]}</p>`; $('#cap', el).innerHTML = e[4]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('weak');
+});
+
+add('routetest', 'Адмін і JWT', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака: забутий ендпоінт</p>
+    <h2>Захист, який неможливо забути</h2>
+    <p class="lead"><code>dependencies=[AdminDep]</code> треба дописати до кожного нового ендпоінта. Сьогодні їх 14, а через рік буде 40, і хтось забуде.</p>
+    <p>Тому тест не перебирає ендпоінти вручну. Він обходить <b>усі маршрути</b> застосунку і шукає <code>require_admin</code> у дереві залежностей кожного.</p>
+    ${codeLines([['PUBLIC = {', ''], ['    ("GET", "/health"), ("GET", "/api/news"), ("GET", "/api/news/search"),', ''], ['    ("GET", "/api/news/count"), ("GET", "/api/news/stats"), ("GET", "/api/news/{news_id}"),', ''], ['    ("POST", "/api/admin/token"),       # вхід — пароль', 'dim'], ['    ("POST", "/api/webhooks/scrape"),   # свій захист — HMAC', 'dim'], ['}', ''], ['', ''], ['def test_every_other_endpoint_requires_admin() -> None:', 'warn'], ['    unprotected = {(m, p) for m, p, route in endpoints() if not admin_protected(route)}', ''], ['    assert unprotected == PUBLIC', 'ok']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">Практика уроку: новий ендпоінт GET /api/admin/me</span>
+    <div class="tabs"><button class="btn ghost t" data-k="bad" type="button">Забули AdminDep</button><button class="btn ghost t" data-k="good" type="button">З AdminDep</button></div>
+    <pre class="code" id="c"></pre>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const V = {
+    bad: [`@app.get("/api/admin/me", response_model=AdminMe)\nasync def admin_me(credentials = Depends(bearer_scheme)) -> AdminMe:\n    ...`, `<span class="warn">$ pytest tests/integration/test_admin_api.py</span>\n<span class="bad">FAILED test_every_other_endpoint_requires_admin</span>\n<span class="dim">  у різниці множин:</span> <span class="bad">('GET', '/api/admin/me')</span>`, 'Червоний тест <b>сам</b> називає відкритий ендпоінт. Варіантів два: додати <code>AdminDep</code> або свідомо дописати маршрут у <code>PUBLIC</code> (і це побачить рецензент).'],
+    good: [`@app.get("/api/admin/me", response_model=AdminMe, tags=["admin"])\nasync def admin_me(settings: AdminSettingsDep, credentials: …,\n                   username: Annotated[str, AdminDep]) -> AdminMe:\n    ...`, `<span class="warn">$ pytest tests/integration/test_admin_api.py</span>\n<span class="ok">29 passed</span>   <span class="dim"># було 27</span>`, 'Тестів стало на два більше, хоча ми їх не писали: <code>test_anonymous_gets_401</code> параметризований маршрутами і сам додав випадок для нового ендпоінта.'],
+  };
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).textContent = V[k][0]; $('#out', el).innerHTML = V[k][1]; $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('bad');
+});
+
+/* ================= 5. Пароль і вхід ================= */
+
+add('bcrypt', 'Пароль і вхід', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Пароль: bcrypt</p>
+    <h2>Хеш, сіль і межа у 72 байти</h2>
+    <p class="lead">bcrypt <b>навмисно повільний</b>: при <code>rounds=12</code> одна перевірка займає близько 0,2 с. Для входу людини це непомітно, а для перебору мільйонів паролів дуже дорого.</p>
+    <p><b>Сіль</b> — випадкові байти, які живуть у самому хеші. Той самий пароль двічі дає різні хеші, тож готові таблиці хешів не допоможуть.</p>
+    <p class="tip">Стартовий код хешував через <code>passlib</code> <b>при імпорті модуля</b>. З <code>passlib 1.7.4</code> і <code>bcrypt 5.0.0</code> імпорт падає з <code>ValueError: password cannot be longer than 72 bytes…</code>, і застосунок не стартує. Тепер <code>bcrypt</code> використовується напряму.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Той самий пароль, два виклики hash_password (справжній вивід)</span>
+    <pre class="raw"><span class="dim">$2b$</span><span class="warn">12</span><span class="dim">$</span><span class="ok">M6lJHqsRUdmvAVzQYT26d.</span>qyiNxMDIM3xIkwAx/U0y4o5Z1p01.AG
+<span class="dim">$2b$</span><span class="warn">12</span><span class="dim">$</span><span class="ok">Cpof5IM2EiMBv9GEBU.VZ.</span>kFU4NdEuB440w3SdCStGGbdgLZeynvW
+<span class="dim">     ↑ вартість 2^12   ↑ сіль (22 символи)   ↑ хеш</span></pre>
+    <span class="wlabel">Перевір довжину: bcrypt рахує байти, а не літери</span>
+    <div class="field"><input class="wide" id="pw" value="correct horse" aria-label="пароль"></div>
+    <div class="controls"><button class="btn ghost" id="ya" type="button">100 літер «я»</button><button class="btn ghost" id="lat" type="button">72 латинські літери</button></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const upd = () => {
+    const v = $('#pw', el).value, n = new TextEncoder().encode(v).length;
+    $('#out', el).innerHTML = `<span class="dim">символів:</span> ${v.length}   <span class="dim">байтів UTF-8:</span> ${n}\n` + (n > 72
+      ? `<span class="dim">verify_password →</span> <span class="warn">False</span>  <span class="dim"># bcrypt ≥ 5 кинув би ValueError</span>\n<span class="ok">POST /api/admin/token → 401 неправильне ім'я або пароль</span>  <span class="dim">(а не 500)</span>`
+      : `<span class="dim">verify_password →</span> bcrypt.checkpw(...)  <span class="dim"># ≤ 72 байти, звичайна перевірка</span>`);
+  };
+  $('#pw', el).oninput = upd;
+  $('#ya', el).onclick = () => { $('#pw', el).value = 'я'.repeat(100); upd(); };
+  $('#lat', el).onclick = () => { $('#pw', el).value = 'a'.repeat(72); upd(); };
+  upd();
+});
+
+add('timing', 'Пароль і вхід', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака: час відповіді</p>
+    <h2>Сервер мовчить, але секундомір усе каже</h2>
+    <p class="lead">Стартовий <code>admin/auth.py</code> перевіряв ім'я першим: <code>if body.username != settings.ADMIN_USERNAME: raise 401</code>. Пароль для чужого імені вже не перевірявся.</p>
+    <p>Відповідь однакова («неправильне ім'я або пароль»), а <b>час</b> різний: чуже ім'я відповідає миттєво, а своє — після bcrypt. Атакувальник міряє час і дізнається, що ім'я вгадав.</p>
+    ${codeLines([['def authenticate(settings, username, password) -> bool:', ''], ['    name_ok = hmac.compare_digest(username.encode(), settings.username.encode())', 'ok'], ['    password_ok = verify_password(password, settings.password_hash)  # завжди', 'ok'], ['    return name_ok and password_ok', '']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">Спроби входу з паролем «guess» (приблизний час)</span>
+    <div class="tabs"><button class="btn ghost v" data-k="old" type="button">Стартовий код</button><button class="btn ghost v" data-k="new" type="button">news_hub уроку 47</button></div>
+    <div id="bars" class="tl" style="gap:10px"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Виміряти 4 імені</button></div>
+    <div class="caption" id="cap">Обери версію і натисни «Виміряти».</div>
+  </div>`;
+  let k = 'old';
+  const NAMES = ['root', 'administrator', 'admin', 'victor'];
+  $$('.v', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; $$('.v', el).forEach(x => x.classList.toggle('sel', x === b)); $('#bars', el).innerHTML = ''; $('#cap', el).textContent = 'Натисни «Виміряти».'; });
+  $$('.v', el)[0].classList.add('sel');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, box = $('#bars', el); box.innerHTML = '';
+    for (const n of NAMES) {
+      const ms = k === 'new' || n === 'admin' ? 200 : 1;
+      box.insertAdjacentHTML('beforeend', `<div class="tl-row" style="grid-template-columns:120px 1fr 70px;font-size:14px"><span>${n}</span><div class="tl-track"><div class="tl-bar ${ms > 100 ? 'hs' : ''}" style="left:0;width:0%"></div></div><span>~${ms} мс</span></div>`);
+      await sleep(60); if (my !== ctx.run) return;
+      box.lastElementChild.querySelector('.tl-bar').style.width = (ms / 2) + '%';
+      await sleep(500); if (my !== ctx.run) return;
+    }
+    $('#cap', el).innerHTML = k === 'old' ? 'Лише <b>admin</b> «думає» довго, отже ім’я вгадано. Тепер перебирати треба тільки паролі.' : 'Усі імена відповідають однаково довго: bcrypt виконується <b>завжди</b>. Секундомір нічого не дає.';
+  };
+});
+
+add('brute', 'Пароль і вхід', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака: перебір пароля</p>
+    <h2>bcrypt сповільнює кожну спробу, ліміт обмежує їхню кількість</h2>
+    <p class="lead">Без ліміту бот пробує паролі безупинно. Middleware <code>rate_limit</code> з уроку 39 отримав нову дію <code>login</code>: <b>5 спроб за 300 с</b> з однієї адреси.</p>
+    <p>Лічильник рахує <b>всі</b> спроби, а не лише невдалі. Інакше атакувальник «скидав» би його, вставляючи між здогадками вхід зі своїм паролем.</p>
+    <p class="tip">🔮 <b>Передбач:</b> шоста спроба буде з <b>правильним</b> паролем. Чи впустить сервер?</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">POST /api/admin/token з адреси 127.0.0.1</span>
+    <div class="controls"><button class="btn" id="bad" type="button">Спроба з «guess-N»</button><button class="btn ghost" id="good" type="button">Спроба з правильним паролем</button><button class="btn ghost" id="reset" type="button">Минуло 5 хв</button></div>
+    <div class="stats"><div class="stat"><span class="sl">rate:login:127.0.0.1</span><span class="big" id="cnt">0</span></div><div class="stat"><span class="sl">ліміт</span><span class="big">5</span></div></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  let n = 0, ttl = 300;
+  const hit = ok => {
+    ctx.run++; n++; $('#cnt', el).textContent = n;
+    const out = $('#out', el), left = Math.max(5 - n, 0);
+    const line = n > 5
+      ? `<span class="bad">429</span> Retry-After: ${ttl - n * 7}  X-RateLimit-Remaining: 0\n    {"detail":"забагато запитів: 5 за 300 с; спробуй через ${ttl - n * 7} с"}`
+      : ok ? `<span class="ok">200</span> X-RateLimit-Remaining: ${left}  {"access_token":"eyJhbGci…","token_type":"bearer","expires_in":1800}`
+        : `<span class="warn">401</span> X-RateLimit-Remaining: ${left}  {"detail":"неправильне ім'я або пароль"}`;
+    out.innerHTML = `<span class="dim">#${n}</span> ${ok ? 'правильний пароль' : 'guess-' + n} → ${line}\n` + out.innerHTML;
+  };
+  $('#bad', el).onclick = () => hit(false);
+  $('#good', el).onclick = () => hit(true);
+  $('#reset', el).onclick = () => { n = 0; $('#cnt', el).textContent = 0; $('#out', el).innerHTML = '<span class="dim">ключ прострочився (EXPIRE 300) — нове вікно</span>'; };
+  $('#out', el).innerHTML = '<span class="dim">… зроби кілька спроб</span>';
+});
+
+/* ================= 6. SSRF ================= */
+
+add('ssrf', 'SSRF', (el) => {
+  const R = [
+    ['127.0.0.1, localhost, [::1]', 'сам сервер: Redis без пароля, адмінки, debug-панелі'],
+    ['10.x, 172.16–31.x, 192.168.x', 'інші сервіси компанії: бази, черги, внутрішні API'],
+    ['169.254.169.254', '<b>метадані хмари</b> (AWS, GCP, Azure): там бувають тимчасові ключі доступу до акаунта'],
+    ['0.0.0.0, 100.64.x', '«цей хост», мережа провайдера'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Нова можливість — нова діра</p>
+    <h2>SSRF: попросити сервер сходити туди, куди тобі не можна</h2>
+    <p class="lead">Адмін додає RSS-джерело за адресою (<code>POST /api/sources</code>), сервер його завантажує (<code>POST /api/sources/{id}/fetch</code>) і пропускає через <code>parse_pravda_rss</code> → <code>NewsItem</code>.</p>
+    <p><b>Server-Side Request Forgery</b>: атакувальник не дістане внутрішню мережу сам, але сервер стоїть <b>усередині</b> неї. URL у запиті — це прохання до сервера сходити туди від свого імені.</p>
+    <p class="tip blue">Навіть якщо джерела додає лише адмін: його токен можуть украсти, а сам адмін може помилитись. Перевірка адрес — друга лінія оборони.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Куди бачить сервер, але не бачиш ти (натисни)</span>
+    <pre class="log" style="min-height:0">  ти ──✗──▶ [ брандмауер ] ──▶ <span class="warn">news_hub</span> ──▶ Redis :6379
+                                        └──▶ 169.254.169.254
+                                        └──▶ 10.0.0.12 (база)</pre>
+    <table class="tbl"><tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono" style="width:45%">${r[0]}</td><td class="x"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $('.x', tr).innerHTML = R[+tr.dataset.i][1]; });
+});
+
+add('oldssrf', 'SSRF', (el, ctx) => {
+  const ST = [
+    ['is_safe_url("https://i.imgur.com/…")', 'hostname у ALLOWED_HOSTS_FOR_FETCH → <b>True</b>. Перевірка рядка пройдена.', 'is_safe_url: True'],
+    ['requests.get(url)', 'Сервер іде на дозволений хост. Але той відповідає <b>302</b> з <code>Location</code> на внутрішню адресу (власник сайту чи «відкрите перенаправлення» <code>/redirect?to=…</code>).', 'HTTP/1.1 302 Found\nLocation: http://localhost:39855/latest/meta-data/'],
+    ['requests сам іде за 302', 'За замовчуванням <code>requests.get</code> виконує перенаправлення <b>сам</b>, без нової перевірки.', 'фінальна адреса: http://localhost:39855/latest/meta-data/'],
+    ['відповідь внутрішнього сервісу', 'Перевірено рядок, а з’єднання пішло туди, куди сказала мережа.', 'відповідь: INTERNAL: aws_secret_access_key=...'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Старий захист з OWASP_TOP_10.md</p>
+    <h2>Перевірили рядок, а пішли за перенаправленням</h2>
+    ${codeLines([['ALLOWED_HOSTS_FOR_FETCH = [\'i.imgur.com\', \'avatars.githubusercontent.com\']', ''], ['def is_safe_url(url):', ''], ['    return urlparse(url).hostname in ALLOWED_HOSTS_FOR_FETCH', 'warn'], ['def upload_avatar(request):', ''], ['    if not is_safe_url(url): raise PermissionDenied', ''], ['    response = requests.get(url)', 'bad']])}
+    <p>Тест до цієї функції був <b>зелений</b>: він перевіряв рядки, а не шлях запиту.</p>
+    <p class="note">До того ж allowlist нам не підходить: адмін має додавати будь-яке RSS, а не три відомі сайти.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+    <p class="note">Справжній вивід атаки на двох локальних серверах («дозволений» і «внутрішній»).</p>
+  </div>`;
+  let i = 0;
+  const show = () => { $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i)); $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}: ${ST[i][0]}`; $('#out', el).innerHTML = `<span class="${i === 3 ? 'bad' : 'warn'}">${esc(ST[i][2])}</span>`; $('#cap', el).innerHTML = ST[i][1]; $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1; };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+add('checkurl', 'SSRF', (el) => {
+  const DNS = { 'localhost': '127.0.0.1', 'www.pravda.com.ua': 'публічна IP' };
+  const v4 = s => /^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split('.').every(x => +x <= 255);
+  const classify = ip => {
+    if (ip === '::1') return 'loopback';
+    const m = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i); if (m) ip = m[1];
+    if (!v4(ip)) return null;
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 127) return 'loopback';
+    if (a === 169 && b === 254) return 'link-local';
+    if (ip === '0.0.0.0') return '0.0.0.0 — «цей хост»';
+    if (a >= 224 && a <= 239) return 'multicast';
+    if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a === 0) return 'приватна мережа';
+    if (a === 100 && b >= 64 && b <= 127) return 'не публічна';
+    if (a >= 240) return 'зарезервована';
+    return '';
+  };
+  const norm = ip => { const m = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i); return m ? m[1] : ip; };
+  const check = url => {
+    const m = url.trim().match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:([^@/]*)@)?(\[[^\]]*\]|[^:/?#]*)(?::(\d+))?/);
+    const sch = (url.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/) || [])[1];
+    if (!sch || (sch !== 'http' && sch !== 'https')) return [400, `схема ${sch || '(немає)'}: дозволено лише http і https`];
+    if (!m || !m[3]) return [400, 'в адресі немає хоста'];
+    if (m[2]) return [400, 'логін і пароль в адресі не дозволено'];
+    const port = m[4] ? +m[4] : (sch === 'https' ? 443 : 80);
+    if (port !== 80 && port !== 443) return [400, `порт ${port}: дозволено [80, 443]`];
+    const host = m[3].replace(/^\[|\]$/g, '').toLowerCase();
+    const c = classify(host);
+    if (c) return [400, `адреса ${norm(host)} — ${c}: сервер туди не звертається`];
+    if (c === '') return [201, 'IP-літерал публічний'];
+    return [201, null, host];
+  };
+  const P = ['https://www.pravda.com.ua/rss/view_news/', 'http://169.254.169.254/latest/meta-data/', 'http://localhost:6379/', 'file:///etc/passwd', 'http://localhost/admin', 'http://admin:secret@www.pravda.com.ua/rss', 'http://[::ffff:127.0.0.1]/', 'http://10.0.0.12/'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Виправлення: перевіряти адресу з’єднання</p>
+    <h2>check_url і resolver: дві перевірки в два моменти</h2>
+    <p class="lead"><b>При додаванні</b> (<code>check_url</code>) перевіряємо те, для чого не потрібна мережа: схему, порт, логін в URL і IP, якщо його записано прямо в адресі.</p>
+    <p><b>При кожному завантаженні</b> ім'я хоста перетворюється на IP через DNS, і <code>PolicyResolver</code> перевіряє саме ту IP, до якої піде з'єднання.</p>
+    <p class="tip">🔮 Спробуй <code>http://localhost/admin</code>: при додаванні він пройде. Чому так задумано?</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Введи URL джерела (логіка check_url, повідомлення як у news_hub)</span>
+    <div class="field"><input class="wide" id="u" value="${P[1]}" aria-label="URL"><button class="btn" id="go" type="button">Перевірити</button></div>
+    <div class="tabs">${P.map((p, i) => `<button class="btn ghost pr" data-i="${i}" type="button" style="font-size:13px;padding:5px 9px">${esc(p.replace(/^\w+:\/\//, ''))}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const run = () => {
+    const url = $('#u', el).value, r = check(url);
+    let s = `<span class="warn">POST /api/sources</span> {"url": "${esc(url)}"}\n`, cap;
+    if (r[0] === 400) { s += `<span class="bad">400</span> {"detail":"заборонена адреса: ${esc(r[1])}"}`; cap = 'Зупинено ще до мережі: в базу нічого не записано.'; }
+    else {
+      s += `<span class="ok">201</span> {"id":1,"url":"${esc(url)}",…}\n\n<span class="warn">POST /api/sources/1/fetch</span>\n`;
+      if (r[1]) { s += '<span class="dim">IP-літерал: aiohttp не викликає resolver, перевірено вже в check_url</span>\n<span class="ok">GET → стрічка</span>'; cap = 'Публічна адреса.'; }
+      else if (DNS[r[2]] === '127.0.0.1') { s += `<span class="dim">PolicyResolver: ${esc(r[2])} → 127.0.0.1</span>\n<span class="bad">400</span> {"detail":"заборонена адреса: адреса 127.0.0.1 — loopback: сервер туди не звертається"}`; cap = 'Ім’я без DNS не перевірити, тому при додаванні воно пройшло. Зупинив <b>resolver</b> у момент з’єднання. Так і задумано: DNS міг змінитися між «додали» і «завантажили».'; }
+      else if (DNS[r[2]]) { s += `<span class="dim">PolicyResolver: ${esc(r[2])} → публічна IP ✓</span>\n<span class="ok">200</span> {"source_id":1,"news_found":…,"news_saved":…}`; cap = 'Публічна адреса: завантажуємо, але у відповідь віддаємо лише <b>підсумок</b>, а не вміст.'; }
+      else { s += `<span class="dim">PolicyResolver: ${esc(r[2])} → IP з DNS → перевірка is_public_ip</span>`; cap = 'Результат залежить від того, що поверне DNS у момент з’єднання.'; }
+    }
+    $('#out', el).innerHTML = s; $('#cap', el).innerHTML = cap || '';
+  };
+  $('#go', el).onclick = run;
+  $('#u', el).onkeydown = e => { if (e.key === 'Enter') run(); };
+  $$('.pr', el).forEach(b => b.onclick = () => { $('#u', el).value = P[+b.dataset.i]; run(); });
+  run();
+});
+
+flowScene('ssrfflow', 'SSRF', {
+  eyebrow: 'Шлях даних · SSRF',
+  h2: 'POST /api/sources/{id}/fetch: куди насправді йде з’єднання',
+  lead: 'Три джерела з тестів <code>test_sources_ssrf.py</code>. Там два локальні сервери: <code>feed</code> («зовнішній» сайт) і <code>internal</code> («внутрішній» сервіс, до якого не має дійти жоден запит).',
+  N: {
+    admin: ['🧑‍💼', 'адмін з токеном', 'POST …/fetch', 'Адмін просить зібрати новини з джерела. <code>require_admin</code> уже пропустив.', ['POST /api/sources/1/fetch', 'Authorization: Bearer eyJhbGci…'], 'Перевірка URL не залежить від того, хто його додав: токен адміна можуть украсти.'],
+    row: ['🗄️', 'get_source_or_404', 'SELECT … FROM sources', 'URL беремо з бази, куди він потрапив через <code>POST /api/sources</code>.', [], 'Те, що адресу колись перевірили при додаванні, нічого не гарантує тепер.'],
+    check: ['🛂', 'check_url', 'схема · порт · IP-літерал', 'Перевірки без мережі.', ['scheme in ("http", "https")   ✓', 'port in {80, 443}             ✓', 'host — ім’я, не IP → далі вирішить resolver'], 'У тестах політика <code>local_policy</code> дозволяє loopback і порт <code>feed</code>. Це явний параметр, а не змінна середовища.'],
+    resolve: ['📖', 'PolicyResolver', 'DNS → IP → is_public_ip', 'aiohttp просить resolver дати IP для імені. Resolver питає DNS і <b>перевіряє кожну</b> адресу, перш ніж віддати.', [], 'aiohttp з’єднується лише з тими IP, які повернув resolver, тож перевірене і використане збігаються.'],
+    get: ['📡', 'aiohttp GET', 'allow_redirects=False', 'Запит іде з <code>trust_env=False</code> (без проксі з env) і без автоматичних перенаправлень.', [], 'Кожне перенаправлення ми обробляємо самі, максимум 3.'],
+    redirect: ['↪️', '30x Location', 'знову check_url і resolver', 'Сервер відповів перенаправленням. Нова адреса проходить <b>усі</b> перевірки заново.', [], 'Саме це обходило старий захист з OWASP_TOP_10.md.'],
+    body: ['📦', 'тип і розмір', 'rss+xml · ≤ 2 МБ', 'Статус 200, тип вмісту XML. Читаємо частинами по 64 КБ і рахуємо байти, бо <code>Content-Length</code> може й не бути.', ['content_type = "application/rss+xml"  ✓', 'len(body) ≤ max_bytes                 ✓'], 'HTML-сторінка → 502, 2,6 МБ → 502, петля перенаправлень → 502.'],
+    parse: ['🧾', 'parse_pravda_rss → NewsItem', 'XML → новини → база', 'Стрічка проходить той самий шлях, що й у уроці 43: розбір, валідація, запис.', ['parse_pravda_rss(result.text())   # 5 <item>, один url двічі → 4', 'valid, rejected = validate_news(raw)', 'saved = await repo.add_many(valid)'], 'Allowlist доменів новин (<code>NewsItem</code>) — правило вмісту. <code>safe_fetch</code> — правило мережі. Одне не замінює іншого.'],
+    r200: ['✅', '200 підсумок', 'SourceFetchReport', 'У відповідь іде лише <b>підсумок</b>, а не тіло стрічки.', [], 'Навіть якщо щось пройде, атакувальник не побачить вмісту: це «сліпий» SSRF.'],
+    r400: ['🚫', '400 заборонена адреса', 'UnsafeURL', 'З’єднання з внутрішньою адресою не відкривалось.', [], 'Лічильник запитів «внутрішнього» сервісу в тесті: <code>HITS == []</code>.'],
+  },
+  SC: {
+    ok: ['① стрічка через /moved', ['admin', 'row', 'check', 'resolve', 'get', 'redirect', 'resolve', 'get', 'body', 'parse', 'r200']],
+    local: ['② localhost/admin', ['admin', 'row', 'check', 'resolve', 'r400']],
+    meta: ['③ 302 на метадані', ['admin', 'row', 'check', 'resolve', 'get', 'redirect', 'r400']],
+  },
+  data: {
+    ok: { row: ['SELECT sources.id, sources.url … WHERE sources.id = 1', '→ url = "http://127.0.0.1:<port feed>/moved"'], resolve: ['127.0.0.1 → local_policy: loopback дозволено', '(порт feed дозволено явно)'], get: ['GET /moved  →  302 Location: /rss', '# далі: GET /rss → 200'], redirect: ['current.join(URL("/rss"))', '→ http://127.0.0.1:<port>/rss', 'check_url ✓   redirects = 1'], r200: ['HTTP/1.1 200 OK', '{"source_id": 1, "final_url": "http://127.0.0.1:<port>/rss",', ' "redirects": 1, "news_found": 4, "news_valid": …,', ' "news_saved": …, "rejected": […]}'] },
+    local: { row: ['→ url = "http://localhost/admin"', '# при додаванні пройшло: ім’я, порт 80'], resolve: ['getaddrinfo("localhost") → 127.0.0.1', 'is_public_ip(127.0.0.1) → False   # DEFAULT_POLICY'], r400: ['HTTP/1.1 400 Bad Request', '{"detail":"заборонена адреса: адреса 127.0.0.1 — loopback:', '  сервер туди не звертається"}'] },
+    meta: { row: ['→ url = "http://127.0.0.1:<port feed>/to-metadata"'], resolve: ['127.0.0.1 → local_policy ✓'], get: ['GET /to-metadata', '← 302 Location: http://169.254.169.254:<port>/latest/meta-data/'], redirect: ['check_url("http://169.254.169.254:<port>/latest/meta-data/")', 'IP-літерал → check_ip → link-local ✗', '# resolver не потрібен: aiohttp IP-літерал не резолвить'], r400: ['HTTP/1.1 400 Bad Request', '{"detail":"заборонена адреса: адреса 169.254.169.254 — link-local:', '  сервер туди не звертається"}', 'internal HITS == []'] },
+  },
+  COL: { admin: 'c-g', row: 'c-m', check: 'c-m', resolve: 'c-m', get: 'c-m', redirect: 'c-m', body: 'c-s', parse: 'c-s', r200: 'c-s', r400: 'c-e' },
+  ORDER: ['admin', 'row', 'check', 'resolve', 'get', 'redirect', 'body', 'parse', 'r200', 'r400'],
+});
+
+add('rebind', 'SSRF', (el, ctx) => {
+  const V = {
+    naive: [['🧑‍💻', 'код: «спершу перевірю»', 'socket.gethostbyname("evil.example") → 93.184.216.34 ✓ публічна'], ['⏱️', 'TTL = 0', 'DNS атакувальника не дозволяє кешувати відповідь'], ['📡', 'requests.get(url)', 'бібліотека резолвить ім’я <b>вдруге</b>'], ['😈', 'DNS відповідає інакше', 'evil.example → 127.0.0.1'], ['💥', 'з’єднання', 'з 127.0.0.1, хоча «перевірили» публічну IP']],
+    safe: [['📡', 'aiohttp: потрібна IP', 'питає наш PolicyResolver'], ['📖', 'resolver → DNS', 'evil.example → 127.0.0.1 (або публічна)'], ['🛂', 'check_ip у resolver', 'кожну адресу перевірено тут'], ['🔗', 'з’єднання', 'лише з IP, яку повернув і перевірив resolver'], ['✅', 'результат', 'між перевіркою і з’єднанням немає другого DNS-запиту']],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення атаки · DNS rebinding</p>
+    <h2>Чому перевірка живе в resolver, а не перед запитом</h2>
+    <p class="lead">Найпростіша ідея: спершу запитати DNS «яка IP?», перевірити, а потім викликати <code>get(url)</code>. Але DNS-сервером для свого домену керує атакувальник, і він може відповісти двічі <b>по-різному</b>.</p>
+    <p>Тому <code>PolicyResolver</code> — це сам resolver з’єднання. aiohttp з’єднується саме з тими адресами, які він перевірив. Плюс <code>use_dns_cache=False</code>, а <code>trust_env=False</code> не дає піти через проксі з <code>HTTP_PROXY</code> повз resolver.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost v" data-k="naive" type="button">Перевірка перед запитом</button><button class="btn ghost v" data-k="safe" type="button">Перевірка в resolver</button></div>
+    <div class="flow" id="fl"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+  </div>`;
+  let k = 'naive';
+  const draw = () => { $$('.v', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#fl', el).innerHTML = V[k].map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join(''); };
+  $$('.v', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(900); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+  draw();
+});
+
+/* ================= 7. Webhook ================= */
+
+add('whpath', 'Підписані webhook', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Хто нам пише</p>
+    <h2>Секрет в URL опиняється в журналах</h2>
+    <p class="lead"><code>POST /api/webhooks/scrape</code> — cron на іншому сервері (чи GitHub Actions за розкладом) запускає збір. JWT йому не видаємо: токен живе 30 хвилин, а cron працює роками.</p>
+    <p>Стартовий webhook Telegram ховав секрет <b>у шляху</b> і в заголовку, а порівнював через <code>!=</code>:</p>
+    ${codeLines([['@router.post(settings.WEBHOOK_PATH)        # "/webhook/{WEBHOOK_SECRET}"', 'bad'], ['async def handle_webhook(request: Request) -> dict:', ''], ['    secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")', ''], ['    if secret_header != settings.WEBHOOK_SECRET:', 'bad'], ['        raise HTTPException(status_code=403, detail="Invalid webhook secret")', '']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">Де опиняється шлях запиту</span>
+    <pre class="log"><span class="dim"># справжній рядок журналу uvicorn</span>
+INFO:     127.0.0.1:40018 - "POST /webhook/<span class="bad">s3cr3t-from-env</span> HTTP/1.1" 200 OK</pre>
+    <div class="cards">
+      <div class="card"><h3>📜 Журнали</h3><span class="note">uvicorn, nginx, балансувальник, проксі — усі пишуть шлях. Журнали читає більше людей, ніж .env.</span></div>
+      <div class="card"><h3>📨 Заголовок із секретом</h3><span class="note">Кращий за шлях, але ходить у <b>кожному</b> запиті. Хто перехопив один запит, той знає секрет назавжди і може надіслати що завгодно.</span></div>
+    </div>
+    <p class="tip green">Ідея виправлення: секрет <b>не передається взагалі</b>. Передається підпис, який доводить знання секрету для цього конкретного тіла і моменту часу.</p>
+  </div>`;
+});
+
+add('hmac', 'Підписані webhook', (el) => {
+  const P = [
+    ['підпис від тіла', 'перехоплений запит можна переслати зі зміненим тілом («live» замість «snapshot»)'],
+    ['від сирих байтів, до розбору JSON', '{"a":1} і {"a": 1} — той самий JSON, але інші байти; розбирати чужий JSON до перевірки — зайвий ризик'],
+    ['час у підписі + вікно 5 хв', 'перехоплений запит можна повторити завтра'],
+    ['SET NX на підпис', 'усередині 5 хвилин той самий запит можна повторити багато разів'],
+    ['hmac.compare_digest', '== зупиняється на першій розбіжності, і за часом можна підбирати підпис по символу'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Виправлення: HMAC, як у GitHub і Stripe</p>
+    <h2>Відправник підписує час і тіло</h2>
+    <p class="lead">Обидві сторони знають спільний <code>WEBHOOK_SECRET</code> (≥ 32 символи). Відправник рахує HMAC-SHA256 від рядка <code>"&lt;час&gt;." + тіло</code> і надсилає лише результат.</p>
+    ${codeLines([['def sign(secret: bytes, timestamp: int, body: bytes) -> str:', ''], ['    digest = hmac.new(secret, str(timestamp).encode() + b"." + body,', 'ok'], ['                      hashlib.sha256).hexdigest()', 'ok'], ['    return f"sha256={digest}"', '']])}
+    <p class="note">Значення праворуч — справжній вивід <code>sign()</code> з демо-секретом.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що надсилає cron</span>
+    <pre class="raw"><span class="warn">POST /api/webhooks/scrape</span>
+<span class="dim">X-Webhook-Timestamp:</span> 1790574152
+<span class="dim">X-Webhook-Signature:</span> sha256=46d7f8d6cd17990360d1044068cbeb40398c840a8659d0ec2bd124cfaa9617b1
+
+{"source": "snapshot"}</pre>
+    <div class="controls"><button class="btn ghost" id="tw" type="button">Атакувальник змінив тіло на «live»</button></div>
+    <pre class="raw" id="out"><span class="dim">…</span></pre>
+    <span class="wlabel">Навіщо кожна частина (натисни)</span>
+    <table class="tbl"><tbody>${P.map((p, i) => `<tr class="click" data-i="${i}"><td style="width:42%"><b>${esc(p[0])}</b></td><td class="x note">без неї…</td></tr>`).join('')}</tbody></table>
+  </div>`;
+  $('#tw', el).onclick = () => { $('#out', el).innerHTML = `<span class="dim">тіло:</span> {"source": "live"}\n<span class="dim">сервер рахує:</span> sha256=1698adb1272447700689844035b6106aade386aeee6303f05e55807d1fc69fc1\n<span class="dim">прийшло:</span>     sha256=46d7f8d6cd17990360d1044068cbeb40398c840a8659d0ec2bd124cfaa9617b1\n<span class="bad">401 {"detail":"підпис не збігається"}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $('.x', tr).textContent = P[+tr.dataset.i][1]; tr.classList.add('sel'); });
+});
+
+flowScene('whflow', 'Підписані webhook', {
+  eyebrow: 'Шлях даних · webhook',
+  h2: 'POST /api/webhooks/scrape: справжній, повтор, підробка',
+  lead: 'Справжній запуск: відправник підписує запит <code>news_hub.webhooks.sign</code>, як це зробив би cron. Обери, що прийшло на сервер.',
+  N: {
+    sender: ['📮', 'відправник', 'cron або атакувальник', 'Запит на публічну адресу. Без JWT: у webhook свій захист.', [], 'Адреса публічна, тож надіслати сюди може будь-хто.'],
+    secret: ['⚙️', 'get_webhook_secret', 'WEBHOOK_SECRET задано?', 'Залежність бере секрет з <code>app.state.webhook_secret</code>. Немає → 503 «webhook вимкнено».', ['secret = b"•••• (≥ 32 символи)"'], 'Ті самі три стани, що й для адміна: не задано → 503, короткий → не стартує.'],
+    raw: ['📥', 'await request.body()', 'сирі байти', 'Беремо тіло <b>як байти</b>. JSON ще не розбираємо.', ['body = b\'{"source": "snapshot"}\''], 'Непідписане сміття дає 401, а не 422: до розбору JSON справа не доходить.'],
+    hdr: ['🏷️', 'заголовки є?', 'Signature + Timestamp', 'Обидва заголовки на місці, час складається з цифр.', ['X-Webhook-Signature: sha256=46d7f8d6…', 'X-Webhook-Timestamp: 1790574152'], 'Немає хоча б одного заголовка → 401 одразу, без жодних обчислень.'],
+    time: ['⏱️', 'вікно часу', '|now − ts| ≤ 300 с', 'Запит, старший за 5 хвилин, відкидаємо: перехоплене вчора сьогодні не спрацює.', ['abs(now - 1790574152) ≤ 300   ✓'], 'Майбутній час теж відкидаємо: «або годинник відправника не той».'],
+    sig: ['🔏', 'HMAC збігається?', 'compare_digest', 'Рахуємо підпис самі і порівнюємо за сталий час.', [], 'Секрет знаємо лише ми і відправник. Без нього правильний HMAC для іншого тіла не порахувати.'],
+    nx: ['🧰', 'Redis SET NX', 'webhook:seen:<підпис>', 'Чи бачили цей підпис? <code>SET … NX EX 600</code> — атомарно: записати, лише якщо ключа ще немає.', [], 'Ключ живе 10 хв — удвічі довше за вікно часу, тож повтор не прослизне на межі.'],
+    job: ['⚙️', 'ScrapeRequest → job', 'лише тепер розбір JSON', 'Тіло перевірене, тепер його можна розібрати й запустити збір у фоні.', ['ScrapeRequest.model_validate_json(body)', '→ source="snapshot", mode="async"', 'HSET job:<id> status=queued …'], 'Тіло те саме, що в POST /api/scrape/jobs, тож і модель та сама: ScrapeRequest.'],
+    r202: ['✅', '202 queued', 'job_id', 'Збір іде у фоні.', ['HTTP/1.1 202 Accepted', '{"job_id": "…", "kind": "scrape", "status": "queued",', ' "source": "snapshot", "mode": "async", …}'], 'JWT не знадобився: доказом був підпис.'],
+    r409: ['🔁', '409 повтор', 'вже отримано', 'Той самий запит, той самий підпис.', ['HTTP/1.1 409 Conflict', '{"detail":"цей запит уже отримано (повтор)"}'], '409, а не 401: запит справжній, просто вже оброблений.'],
+    r401: ['🚫', '401', 'не той, за кого себе видає', 'Збір не запускається, Redis не чіпаємо.', [], '401 означає «не доведено, що це cron». Від сміття в Redis не з’являється жодного ключа.'],
+  },
+  SC: {
+    ok: ['① підписаний', ['sender', 'secret', 'raw', 'hdr', 'time', 'sig', 'nx', 'job', 'r202']],
+    replay: ['② той самий ще раз', ['sender', 'secret', 'raw', 'hdr', 'time', 'sig', 'nx', 'r409']],
+    tamper: ['③ змінене тіло', ['sender', 'secret', 'raw', 'hdr', 'time', 'sig', 'r401']],
+    nosig: ['④ без підпису', ['sender', 'secret', 'raw', 'hdr', 'r401']],
+  },
+  data: {
+    ok: { sender: ['POST /api/webhooks/scrape', 'X-Webhook-Timestamp: 1790574152', 'X-Webhook-Signature: sha256=46d7f8d6cd17…9617b1', '', '{"source": "snapshot"}'], sig: ['sign(secret, 1790574152, body)', '= sha256=46d7f8d6cd17…9617b1', 'compare_digest(прийшов, порахований) → True'], nx: ['SET webhook:seen:sha256=46d7f8d6… 1 NX EX 600', '→ OK   # вперше'] },
+    replay: { sender: ['той самий запит, перехоплений хвилину тому', 'X-Webhook-Signature: sha256=46d7f8d6cd17…9617b1'], sig: ['compare_digest(…) → True   # підпис справжній'], nx: ['SET webhook:seen:sha256=46d7f8d6… 1 NX EX 600', '→ nil   # ключ уже є'] },
+    tamper: { sender: ['X-Webhook-Signature: sha256=46d7f8d6cd17…9617b1   # старий', '', '{"source": "live"}   # змінено'], raw: ['body = b\'{"source": "live"}\''], sig: ['sign(secret, 1790574152, b\'{"source": "live"}\')', '= sha256=1698adb12724…d1fc69fc1', 'compare_digest(…) → False'], r401: ['HTTP/1.1 401 Unauthorized', '{"detail":"підпис не збігається"}'] },
+    nosig: { sender: ['POST /api/webhooks/scrape', '', '{"source": "snapshot"}'], hdr: ['X-Webhook-Signature: (немає)', 'X-Webhook-Timestamp: (немає)'], r401: ['HTTP/1.1 401 Unauthorized', '{"detail":"потрібні заголовки X-Webhook-Signature і X-Webhook-Timestamp"}'] },
+  },
+  COL: { sender: 'c-g', secret: 'c-m', raw: 'c-m', hdr: 'c-m', time: 'c-m', sig: 'c-m', nx: 'c-m', job: 'c-s', r202: 'c-s', r409: 'c-e', r401: 'c-e' },
+  ORDER: ['sender', 'secret', 'raw', 'hdr', 'time', 'sig', 'nx', 'r401', 'job', 'r409', 'r202'],
+});
+
+pathScene('whcode', 'Підписані webhook', {
+  eyebrow: 'Код шляху',
+  h2: 'verify_signature + remember_delivery',
+  lead: 'Дві функції без HTTP: їх перевіряють 11 unit-тестів. Ендпоінт лише викликає їх і перетворює <code>WebhookRejected</code> на статус.',
+  tip: 'Порядок: дешеві перевірки (заголовки, час) — першими, HMAC — потім, Redis — лише для справжніх підписів. Сміття не створює ключів у Redis.',
+  file: 'news_hub/webhooks.py',
+  CODE: [
+    ['def verify_signature(secret, headers, body, now=None) -> str:', '', '*'],
+    ['    signature, timestamp = headers.get(SIGNATURE_HEADER, ""), headers.get(TIMESTAMP_HEADER, "")', '', '*'],
+    ['    if not signature or not timestamp.isdigit():', '', '*'],
+    ['        raise WebhookRejected(f"потрібні заголовки …")', 'bad', 'nosig'],
+    ['    now = time.time() if now is None else now', '', 'ok replay tamper old'],
+    ['    if abs(now - int(timestamp)) > TOLERANCE_SECONDS:', '', 'ok replay tamper old'],
+    ['        raise WebhookRejected(f"запит старший за {TOLERANCE_SECONDS} с …")', 'bad', 'old'],
+    ['    if not hmac.compare_digest(signature.encode(), sign(secret, int(timestamp), body).encode()):', '', 'ok replay tamper'],
+    ['        raise WebhookRejected("підпис не збігається")', 'bad', 'tamper'],
+    ['    return signature', 'ok', 'ok replay'],
+    ['', '', ''],
+    ['async def remember_delivery(redis, signature) -> None:', '', 'ok replay'],
+    ['    fresh = await redis.set(f"webhook:seen:{signature}", "1", nx=True, ex=2 * TOLERANCE_SECONDS)', '', 'ok replay'],
+    ['    if not fresh:', '', 'ok replay'],
+    ['        raise WebhookRejected("цей запит уже отримано (повтор)", status_code=409)', 'bad', 'replay'],
+  ],
+  O: {
+    ok: ['підписаний', '<span class="pill ok">202</span> queued', 'Усі перевірки пройдено, ключ у Redis записано вперше.'],
+    replay: ['повтор', '<span class="pill warn">409</span> цей запит уже отримано (повтор)', 'Підпис справжній — <code>verify_signature</code> його пропускає. Зупиняє <code>SET NX</code>.'],
+    tamper: ['змінене тіло', '<span class="pill bad">401</span> підпис не збігається', 'HMAC від інших байтів інший. До Redis справа не доходить.'],
+    old: ['вчорашній', '<span class="pill bad">401</span> запит старший за 300 с (або годинник відправника не той)', 'Без часу <code>SET NX</code> мусив би пам’ятати підписи вічно.'],
+    nosig: ['без підпису', '<span class="pill bad">401</span> потрібні заголовки X-Webhook-Signature і X-Webhook-Timestamp', 'Перша ж перевірка.'],
+  },
+});
+
+add('constant', 'Підписані webhook', (el, ctx) => {
+  const REAL = '46d7f8d6';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака, яку не бачать тести</p>
+    <h2>== проти compare_digest</h2>
+    <p class="lead">Звичайне порівняння рядків зупиняється на <b>першому</b> символі, що не збігся. Чим більше перших символів вгадано, тим довше воно працює.</p>
+    <p>Через мережу різниця крихітна, але статистика тисяч запитів її витягує. <code>hmac.compare_digest</code> завжди порівнює все, тож час не залежить від вмісту.</p>
+    <p class="tip">Заміни <code>compare_digest</code> на <code>!=</code> у <code>verify_signature</code>, і результат буде <b>279 passed</b>. Функціонально порівняння однакові, різниця лише в часі. Тому це правило записане в <code>CLAUDE.md</code> проєкту і перевіряється на рецензії.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Справжній підпис починається з «${REAL}». Атакувальник підбирає по символу</span>
+    <div class="tabs"><button class="btn ghost v" data-k="eq" type="button">signature != expected</button><button class="btn ghost v" data-k="cd" type="button">hmac.compare_digest</button></div>
+    <div id="rows" class="tl" style="gap:8px"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Надіслати 5 здогадок</button></div>
+    <div class="caption" id="cap">Вигадана шкала часу — щоб показати принцип.</div>
+  </div>`;
+  let k = 'eq';
+  const G = ['00000000', '40000000', '46000000', '46d00000', '46d70000'];
+  $$('.v', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; $$('.v', el).forEach(x => x.classList.toggle('sel', x === b)); $('#rows', el).innerHTML = ''; });
+  $$('.v', el)[0].classList.add('sel');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, box = $('#rows', el); box.innerHTML = '';
+    for (const g of G) {
+      let same = 0; while (same < 8 && g[same] === REAL[same]) same++;
+      const w = k === 'eq' ? 8 + same * 18 : 90;
+      box.insertAdjacentHTML('beforeend', `<div class="tl-row" style="grid-template-columns:110px 1fr;font-size:14px"><span>${g}…</span><div class="tl-track"><div class="tl-bar ${k === 'eq' && same ? 'hs' : ''}" style="left:0;width:${w}%"></div></div></div>`);
+      await sleep(450); if (my !== ctx.run) return;
+    }
+    $('#cap', el).innerHTML = k === 'eq' ? 'Кожен вгаданий символ подовжує відповідь, тож символи можна вгадувати по одному.' : 'Усі відповіді однакові за часом: витоку немає.';
+  };
+});
+
+/* ================= 8. Тести і помилки ================= */
+
+add('tests', 'Тести і помилки', (el) => {
+  const T = [
+    ['tests/unit/test_security.py', 16, 'хеш і сіль, 72 байти, вхід, строк дії; 7 підроблених токенів; налаштування з env'],
+    ['tests/unit/test_safe_fetch.py', 35, '16 адрес is_public_ip; 14 заборонених URL; IPv4 всередині IPv6'],
+    ['tests/unit/test_webhooks.py', 11, 'підпис; 8 способів підробити; повтор; секрет Telegram'],
+    ['tests/integration/test_admin_api.py', 27, 'PUBLIC = усі незахищені; кожен закритий → 401; brute-force → 429; alg none; 403; 503'],
+    ['tests/integration/test_sources_ssrf.py', 14, 'справжній aiohttp проти двох локальних серверів; HITS == []'],
+    ['tests/integration/test_webhooks_api.py', 8, '202 без JWT; 4 × 401; 409; сміття — 401, а не 422; 503'],
+  ];
+  const M = [
+    ['прибрати require з decode', 1], ['прийняти HS512', 1], ['пропустити перевірку ролі', 1], ['перевіряти IP лише до DNS', 1], ['не перевіряти перенаправлення', 1], ['прибрати nx=True', 1], ['розбирати JSON до підпису', 1], ['compare_digest → !=', 0],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Атака ще раз — автоматично</p>
+    <h2>Кожна атака уроку стала тестом</h2>
+    <p class="lead">Тест безпеки — це атака, записана кодом: «надіслати підроблене і чекати відмову». Новий тест <code>pytest</code> проганяє щоразу, а людина забуде.</p>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Тестів</th></tr></thead><tbody>${T.map(t => `<tr title="${esc(t[2])}"><td class="mono" style="font-size:13px">${t[0]}</td><td class="mono">${t[1]}</td></tr>`).join('')}</tbody></table>
+    <p class="note"><code>pytest</code> → 279 passed. Ті самі тести проходять на Python 3.10 з <code>PyJWT 2.4.0</code> і <code>bcrypt 4.0.0</code>, на Python 3.13 з найновішими версіями і на PostgreSQL 16 + Redis 7.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">19 навмисних поломок захисту. 🔮 Чи впаде хоч один тест?</span>
+    <table class="tbl"><tbody>${M.map((m, i) => `<tr class="click" data-i="${i}"><td>${esc(m[0])}</td><td class="x" style="width:150px"><span class="pill wait">натисни</span></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">Тут вісім із дев'ятнадцяти. Натисни рядок.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    const m = M[+tr.dataset.i];
+    $('.x', tr).innerHTML = m[1] ? '<span class="pill ok pop">червоний тест</span>' : '<span class="pill bad pop">279 passed</span>';
+    $('#cap', el).innerHTML = m[1] ? 'Цю поломку ловить хоча б один тест.' : '<b>Жоден тест не падає.</b> Результат порівняння той самий, різниця лише в часі. Такі речі ловить рецензія.';
+  });
+});
+
+add('findbug', 'Тести і помилки', (el) => {
+  const C = [
+    ['1. max_redirects=0 у local_policy', 'Який тест test_sources_ssrf.py впаде? Чому тести перенаправлень на внутрішній сервіс досі зелені?', 'Червоний лише <code>test_fetch_rss_source</code>: <code>{\'detail\': \'джерело недоступне: більше 0 перенаправлень\'}</code>, бо стрічка доступна тільки через <code>/moved → /rss</code>. Решта 13 зелені: <code>check_url</code> зупиняє <code>Location</code> ще до ліміту.'],
+    ['2. compare_digest → !=', 'Скільки тестів упаде?', 'Жоден: <code>279 passed</code>. Захист від витоку часу перевіряє рецензія, а не функціональний тест.'],
+    ['3. Знайди помилку: is_safe_url', 'Тест test_internal_url_rejected зелений. Як отримати відповідь внутрішнього сервісу через upload_avatar?', '<code>is_safe_url</code> перевіряє <b>першу</b> адресу, а <code>requests.get</code> сам іде за <code>302</code>. Одне «відкрите перенаправлення» на дозволеному сайті — і захист обійдено. Виправлення: <code>allow_redirects=False</code> і кожен <code>Location</code> знову через <code>check_url</code> і resolver.'],
+    ['4. Спробуй самостійно: scraper.py', 'scraper.py (урок 38) ходить лише на rbc.ua, але aiohttp сам іде за перенаправленнями. Що зробити?', 'Передати <code>policy: FetchPolicy = DEFAULT_POLICY</code> у <code>scrape_all_async</code> і <code>scrape_sequential</code>, з’єднуватися через <code>PolicyResolver</code> і перевіряти перенаправлення, як <code>safe_fetch</code>. Новий тест: <code>302 → http://169.254.169.254/</code> дає <code>PageResult.error</code>, а запитів до внутрішнього сервера — 0.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Практика уроку</p>
+    <h2>Зміни приклад і знайди помилку</h2>
+    <p class="lead">Ці завдання — з уроку і з ноутбука заняття. Спершу дай відповідь сам, потім відкрий пояснення.</p>
+    <p class="tip">Ноутбук <code>note_lesson_47_security_student.ipynb</code>: підробка токенів, SSRF на локальних серверах, підпис webhook. Мережа не потрібна.</p>
+  </div>
+  <div class="widget">
+    ${C.map(c => `<div class="card"><h3>${esc(c[0])}</h3><span>${esc(c[1])}</span><details class="reveal"><summary>Що покаже запуск</summary>${c[2]}</details></div>`).join('')}
+  </div>`;
+});
+
+/* ================= 9. Поглиблення ================= */
+
+add('injection', 'Поглиблення', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · ін’єкції</p>
+    <h2>Пошук новин і SQL-ін’єкція</h2>
+    <p class="lead"><code>GET /api/news/search?q=…</code> — публічний ендпоінт, і рядок <code>q</code> пише будь-хто. Атакувальник надсилає SQL замість слова.</p>
+    <p>Наївна версія склеює рядок: <code>f"… WHERE title LIKE '%{q}%'"</code>. Тоді лапка в <code>q</code> закриває рядок, а решта стає <b>частиною SQL</b>.</p>
+    <p>У <code>repository.py</code> <code>q</code> іде <b>параметром</b> (урок 29), а <code>autoescape=True</code> робить <code>%</code> і <code>_</code> звичайними символами.</p>
+    ${codeLines([['stmt = select(NewsRow).where(', ''], ['    NewsRow.title.icontains(q, autoescape=True)', 'ok'], [').order_by(NewsRow.id).limit(limit)', '']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">q = ' OR 1=1 --</span>
+    <div class="tabs"><button class="btn ghost v" data-k="bad" type="button">Склеювання рядків</button><button class="btn ghost v" data-k="ok" type="button">news_hub: параметр</button></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const V = {
+    bad: [`<span class="dim">SQL, який отримає база:</span>\nSELECT * FROM news WHERE title LIKE '%<span class="bad">' OR 1=1 --</span>%'\n<span class="dim">                                    └─ умова завжди істинна, решта — коментар</span>`, 'Атакувальник змінив <b>зміст</b> запиту. Те саме з <code>; DROP TABLE</code>, витягуванням інших таблиць тощо.'],
+    ok: [`<span class="dim">SQL (структура фіксована):</span>\nSELECT … FROM news WHERE lower(news.title) LIKE lower(:title_1) ESCAPE '/'\n<span class="dim">параметр:</span> '%'' OR 1=1 --%'   <span class="dim"># лише текст для пошуку</span>\n\n<span class="ok">200 []</span>   <span class="dim"># заголовків з таким текстом немає</span>`, 'База отримує SQL і значення <b>окремо</b>. Будь-які лапки в <code>q</code> — просто символи заголовка.'],
+  };
+  const show = k => { $$('.v', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#out', el).innerHTML = V[k][0]; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.v', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('bad');
+});
+
+add('headers', 'Поглиблення', (el) => {
+  const H = [
+    ['Strict-Transport-Security', 'браузер ходить на сайт лише через HTTPS', 'Ставить зазвичай nginx (уроки 49–50), бо саме він тримає HTTPS. Django: SECURE_HSTS_SECONDS.'],
+    ['X-Content-Type-Options: nosniff', 'браузер не «вгадує» тип вмісту', 'Django вмикає з коробки (SecurityMiddleware). У FastAPI — свій middleware або nginx.'],
+    ['X-Frame-Options / CSP frame-ancestors', 'сайт не можна вбудувати в чужий iframe (clickjacking)', 'Важливо для HTML-сторінок. Наш API віддає JSON, а Swagger /docs — HTML.'],
+    ['Content-Security-Policy', 'звідки браузеру можна завантажувати скрипти', 'Головний захист від XSS на сторінках. Для чистого JSON-API менш важливий.'],
+    ['CORS: Access-Control-Allow-Origin', 'з яких чужих сайтів JavaScript у браузері може читати відповіді', 'CORS не захищає API від curl чи скрипта: це правило <b>браузера</b>. У FastAPI — CORSMiddleware; news_hub його не вмикає, бо фронтенду ще немає.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · заголовки</p>
+    <h2>Заголовки безпеки і CORS</h2>
+    <p class="lead">Частина захисту живе не в коді ендпоінтів, а в <b>заголовках відповіді</b>: вони кажуть браузеру, що йому заборонено.</p>
+    <p>Ці заголовки захищають <b>користувача в браузері</b>. Від атакувальника з curl вони не рятують. Для нього — токени, підписи і перевірки з цього уроку.</p>
+    <p class="tip blue">Типова помилка з CORS: <code>allow_origins=["*"]</code> разом з <code>allow_credentials=True</code>. Список дозволених сайтів має бути явним.</p>
+    <p class="note">У коді <code>news_hub</code> уроку 47 цих заголовків ще немає. Докладно — ${fbook('08_security/secrets_and_headers/', 'Секрети, заголовки, проксі')} у книзі FastAPI.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни заголовок — де і хто його ставить</span>
+    <table class="tbl"><thead><tr><th>Заголовок</th><th>Що каже браузеру</th></tr></thead><tbody>${H.map((h, i) => `<tr class="click" data-i="${i}"><td class="mono" style="font-size:13px">${esc(h[0])}</td><td>${h[1]}</td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">…</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); $('#cap', el).innerHTML = H[+tr.dataset.i][2]; });
+});
+
+add('prod', 'Поглиблення', (el) => {
+  const C = [
+    ['🔐 Секрети', 'JWT_SECRET, ADMIN_PASSWORD_HASH, WEBHOOK_SECRET', 'Лише в змінних середовища контейнера і секретах CI (уроки 49–51), не в образі й не в git. Генерувати через <code>secrets</code>, а не вигадувати.'],
+    ['🔁 Refresh-токени', 'у news_hub лише access-токен на 30 хв', 'Короткий access-токен обмежує шкоду від крадіжки. Refresh-токен дає новий access без пароля, але його треба зберігати й уміти відкликати. Для одного адміна достатньо увійти ще раз.'],
+    ['🧭 Проксі і rate limit', 'ліміт рахує request.client.host', 'За nginx усі запити приходять з IP nginx, і ліміт стане спільним для всіх. Справжню адресу передає X-Forwarded-For, але довіряти йому можна лише від свого проксі (uvicorn <code>--proxy-headers</code>, <code>--forwarded-allow-ips</code>).'],
+    ['🔒 HTTPS', 'токен у заголовку = пароль на 30 хв', 'Без HTTPS його бачить кожен на шляху. У продакшні HTTPS обов’язковий: nginx і сертифікат (уроки 49–50).'],
+    ['📦 Версії залежностей', 'PyJWT>=2.4, bcrypt>=4.0', 'PyJWT 2.4 виправив підміну алгоритму (CVE-2022-29217). passlib 1.7.4 не працює з bcrypt 5, тому passlib прибрано.'],
+    ['🤖 Telegram (урок 48)', 'не підписує запити HMAC', 'Надсилає лише X-Telegram-Bot-Api-Secret-Token. Для нього є verify_secret_token: теж compare_digest і теж без секрету в URL.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · продакшн</p>
+    <h2>Що змінюється, коли API виходить у світ</h2>
+    <p class="lead">Код уроку закриває двері. Оточення вирішує, чи ці двері справді зачинені: де лежать секрети, хто стоїть перед сервером, чи шифрується трафік.</p>
+    <p class="note">Детальніше — ${fbook('08_security/', 'Частина VIII. Безпека API')} і ${fbook('08_security/owasp_api_top10/', 'OWASP API Top 10')} у книзі FastAPI.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни картку</span>
+    ${revealCards(C)}
+  </div>`;
+  bindCards(el, C);
+});
+
+/* ================= 10. Що далі ================= */
+
+add('next', 'Що далі', (el) => {
+  const T = FB + 'tutorials/08_security/';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Де читати і куди далі</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях з кодом — крок 8 книги <a href="${FB}tutorials/" target="_blank" rel="noopener"><b>News Hub: FastAPI Zero to Hero</b></a>.</p>
+    <table class="tbl"><thead><tr><th>Тема</th><th>Практика</th><th>Як працює</th></tr></thead><tbody>
+      <tr><td>Адмін і JWT</td><td><a href="${T}admin_jwt/" target="_blank" rel="noopener">8 · Адмін і JWT</a></td><td>${fbook('08_security/passwords/', 'Паролі')}, ${fbook('08_security/authentication/', 'Автентифікація')}, ${fbook('08_security/authorization/', 'Авторизація')}</td></tr>
+      <tr><td>SSRF</td><td><a href="${T}ssrf/" target="_blank" rel="noopener">8 · SSRF</a></td><td>${fbook('08_security/ssrf_and_outbound/', 'SSRF і вихідні запити')}</td></tr>
+      <tr><td>Webhook</td><td><a href="${T}webhooks/" target="_blank" rel="noopener">8 · Підписані webhook</a></td><td>${fbook('08_security/webhooks_and_signatures/', 'Webhook і підписи')}</td></tr>
+      <tr><td>Тести, секрети</td><td><a href="${T}security_tests/" target="_blank" rel="noopener">8 · Тести безпеки</a></td><td>${fbook('08_security/secrets_and_headers/', 'Секрети, заголовки')}, ${fbook('08_security/owasp_api_top10/', 'OWASP API Top 10')}</td></tr>
+    </tbody></table>
+    <p class="note">Після уроку: <a href="${T}" target="_blank" rel="noopener">Крок 8. Безпека</a> → <a href="${T}checkpoint/" target="_blank" rel="noopener">контрольна точка</a> → ${fbook('08_security/', 'Частина VIII')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">А як це в Django</span>
+    <table class="tbl"><tbody>
+      <tr><td>Паролі</td><td><code>django.contrib.auth</code>: PBKDF2-хеші з коробки — ${book('tutorials/05_auth_and_security/password_security/', 'Password Security')}</td></tr>
+      <tr><td>JWT</td><td>з коробки — сесії; для API — пакет <code>djangorestframework-simplejwt</code> — ${book('07_auth_and_security/sessions_flow_full/', 'Сесії')}</td></tr>
+      <tr><td>Ролі й права</td><td><code>permissions</code>, <code>Group</code> — ${book('07_auth_and_security/permissions_full/', 'Дозволи та групи')}</td></tr>
+      <tr><td>SSRF, HMAC</td><td>фреймворк не захищає: пишеться так само вручну</td></tr>
+      <tr><td>Заголовки</td><td><code>SECURE_*</code>, <code>check --deploy</code> — ${book('tutorials/05_auth_and_security/security_settings/', 'Security Settings')}</td></tr>
+    </tbody></table>
+    <span class="wlabel">Далі в курсі</span>
+    <div class="route">
+      <span class="ls">48</span><span>Telegram-бот: <code>/news</code>, <code>/digest</code>; webhook Telegram перевіряє <code>verify_secret_token</code></span>
+      <span class="ls">49–51</span><span>Docker, Compose, CI/CD: секрети — у змінних середовища і секретах CI</span>
+    </div>
+    <p class="note">Повна таблиця відповідностей — <a href="${FB}reference/django_to_fastapi/#auth" target="_blank" rel="noopener">Від Django до FastAPI</a>.</p>
+  </div>`;
+});
+
+/* ================= 11. Перевір себе ================= */
+
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['DELETE /api/news зі справжнім токеном, у якому role = "user". Яка відповідь?', ['401', '403', '200', '503'], 1, 'Підпис справжній, тож ми знаємо, хто це. Але прав немає: <b>403</b>. 401 означало б «не знаю, хто ти».'],
+    ['Навіщо перевіряти пароль bcrypt, якщо ім’я вже неправильне?', ['Щоб оновити хеш', 'Щоб час відповіді не видав, що ім’я вгадано', 'Цього робити не треба', 'Для логування'], 1, 'Інакше чуже ім’я відповідає миттєво, а своє — через ~0,2 с. Різниця підказує атакувальнику ім’я.'],
+    ['http://localhost/admin пройшов POST /api/sources. Що буде на /fetch?', ['200 зі вмістом', '400: адреса 127.0.0.1 — loopback', '502', '201'], 1, 'Ім’я перевіряє <code>PolicyResolver</code> у момент з’єднання: <code>localhost</code> → 127.0.0.1 → відмова.'],
+    ['Старий захист перевіряв hostname в allowlist. Як його обійшли?', ['Довгим URL', '302 з дозволеного сайту на внутрішню адресу', 'Через HTTPS', 'Ніяк'], 1, '<code>requests.get</code> сам іде за перенаправленням, а перевірено лише перший рядок.'],
+    ['Навіщо в підписі webhook час, якщо є SET NX?', ['Для красивих логів', 'Щоб не пам’ятати підписи вічно', 'Щоб шифрувати тіло', 'Не потрібен'], 1, 'Старе відкидає вікно 5 хв, свіжий повтор — Redis. Ключі живуть лише 10 хв.'],
+    ['Чому підпис рахують від сирих байтів, а не від json.loads(body)?', ['Так швидше', 'Інший JSON-запис дає інші байти й інший підпис; і чуже не розбираємо до перевірки', 'json.loads небезпечний завжди', 'Байтів менше'], 1, 'Відправник підписує байти, які надсилає. Повторна серіалізація змінює пробіли й порядок.'],
+    ['Який захист уроку не ловить жоден тест?', ['alg: none', 'SET NX', 'compare_digest замість ==', 'перевірка ролі'], 2, 'Результат порівняння однаковий, різниця лише в часі. Це перевіряє рецензія.'],
+    ['JWT_SECRET не задано, ADMIN_PASSWORD_HASH не задано. Що з DELETE /api/news?', ['Працює з дефолтним секретом', '503 адмін-доступ не налаштовано', 'Застосунок не стартує', '200'], 1, 'Не задано нічого → адмінка вимкнена, запис → 503. Задано погано → застосунок не стартує.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань від атакувальника</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Запис — лише з JWT адміна: <b>401</b> — не знаю, хто ти; <b>403</b> — знаю, але не можна. Тест стежить, щоб жоден ендпоінт не лишився відкритим.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Пароль зберігається як bcrypt-<b>хеш</b>, вхід дає одну відповідь за однаковий час, а спроб — не більше 5 за 5 хв.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Без дефолтних секретів: не задано → 503, задано погано → застосунок не стартує.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>SSRF: перевіряй <b>IP з’єднання</b> в resolver і кожне перенаправлення, а не рядок URL.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Webhook: HMAC від часу й сирих байтів, вікно 5 хв, <code>SET NX</code> і <code>compare_digest</code>; секрет ніколи не їде в запиті.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['атака: DELETE /api/news без пароля → 200', 'require_admin + AdminDep → 401 / 403', 'bcrypt, однаковий час, 5 спроб → 429', 'секрети без дефолтів: 503 або не стартує', 'safe_fetch: IP після DNS, кожне перенаправлення → 400', 'webhook: HMAC + час + SET NX → 401 / 409', '279 тестів: атаки записані кодом'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -6,18 +6,18 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36 | парсер з типами; `NewsItem` на Pydantic |
-| 37 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
-| **38** | **SQLAlchemy: новини в базі, унікальний `url`, повний CRUD, Alembic** |
-| 39 | middleware, кеш і rate limit на Redis |
-| 41 | тести API |
-| 43 | Gemini: підсумок, категорія, тональність |
-| 47 | Telegram-бот |
-| 48–50 | Docker, Compose, CI/CD |
+| 37 | парсер з типами; `NewsItem` на Pydantic |
+| 38 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
+| **39** | **SQLAlchemy: новини в базі, унікальний `url`, повний CRUD, Alembic** |
+| 40 | middleware, кеш і rate limit на Redis |
+| 42 | тести API |
+| 44 | Gemini: підсумок, категорія, тональність |
+| 48 | Telegram-бот |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_39_fastapi_sqlalchemy/news_hub).
 
-**Що потрібно з попередніх уроків:** SQL — таблиці, `UNIQUE`, `GROUP BY`, транзакції, параметри замість f-рядків (урок 30); `async`/`await` (27); FastAPI, `Depends`, `lifespan`, `TestClient` (37); `NewsItem` (36).
+**Що потрібно з попередніх уроків:** SQL — таблиці, `UNIQUE`, `GROUP BY`, транзакції, параметри замість f-рядків (урок 30); `async`/`await` (28); FastAPI, `Depends`, `lifespan`, `TestClient` (38); `NewsItem` (37).
 
 **Після уроку ти зможеш:**
 
@@ -31,6 +31,43 @@
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_39_fastapi_sqlalchemy/note_lesson_39_sqlalchemy_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_39_fastapi_sqlalchemy/note_lesson_39_sqlalchemy.ipynb){ .solutions-link } — база й CRUD на SQLite, без встановлення PostgreSQL.
 
 **Довідник:** [FastAPI: архітектура, async і production-патерни](fastapi/fastapi_documentation.md) — розділи 6–8: пул з'єднань, Repository, Unit of Work.
+
+!!! tip "Презентація уроку"
+    Файл **`Як FastAPI працює з базою.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_39_fastapi_sqlalchemy). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: чому дані не можна тримати в списку, engine, модель і сесія, карта архітектури і шлях запиту до бази крок за кроком (201, дубль 409, 404, PATCH) з реальним SQL на кожному кроці, CRUD ендпоінт за ендпоінтом, Alembic.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 3 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Engine, сесії й таблиця | [3 · Engine, сесії й таблиця](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/engine_and_table/) | [SQL для API](https://nikoriakviktor.github.io/news_hub/05_databases/sql_for_api/)<br>[SQLAlchemy async](https://nikoriakviktor.github.io/news_hub/05_databases/sqlalchemy_async/) | async engine, модель таблиці, сесія |
+| Репозиторій замість `NewsStore` | [3 · Репозиторій замість NewsStore](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/repository/) | [Патерн Repository](https://nikoriakviktor.github.io/news_hub/05_databases/repository_pattern/) | доступ до даних за одним інтерфейсом, чому так легше тестувати |
+| Сесія на запит і COMMIT | [3 · Сесія на запит і COMMIT](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/session_per_request/) | [Транзакції й Unit of Work](https://nikoriakviktor.github.io/news_hub/05_databases/transactions_and_uow/)<br>[Пул з'єднань](https://nikoriakviktor.github.io/news_hub/05_databases/connection_pool/) | транзакція на запит, коли робити COMMIT, пул з'єднань |
+| Повний CRUD | [3 · Повний CRUD](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/crud/) | [Колекції і пагінація](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/collections/) | створення, читання, оновлення, видалення, пагінація |
+| Міграції Alembic | [3 · Міграції Alembic](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/alembic/) | [Міграції Alembic](https://nikoriakviktor.github.io/news_hub/05_databases/migrations/) | autogenerate, upgrade/downgrade, міграції в команді |
+
+**Оглядова презентація FastAPI-гілки:** [`module_4/FastAPI — від Pydantic до Redis.html`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/FastAPI%20%E2%80%94%20%D0%B2%D1%96%D0%B4%20Pydantic%20%D0%B4%D0%BE%20Redis.html) (завантаж і відкрий у браузері): як `news_hub` росте в уроках 37 → 40, один запит на кожному етапі, межі довіри і карта «урок → крок книги → розділ довідника».
+
+**Порядок читання після уроку:**
+
+1. [Крок 3. SQLAlchemy і Alembic](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/checkpoint/)
+2. [Частина V. Бази даних](https://nikoriakviktor.github.io/news_hub/05_databases/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Таблиця з класу | `models.Model` замість `DeclarativeBase` + `mapped_column` | [2 · Моделі і міграції](https://nikoriakviktor.github.io/notes_chat_app/tutorials/02_first_model/models_and_migrations/) |
+| Репозиторій | окремого шару зазвичай немає: роль виконують `Model.objects` і selectors | [Selectors](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_selectors_full/) |
+| Сесія на запит, COMMIT | autocommit за замовчуванням; `transaction.atomic()` або `ATOMIC_REQUESTS` | [Транзакції](https://nikoriakviktor.github.io/notes_chat_app/03_database_and_orm/transactions_concurrency_full/) |
+| CRUD | ORM: `create`, `filter`, `get`, `update`, `delete`; в API — DRF `ModelViewSet` | [Django ORM](https://nikoriakviktor.github.io/notes_chat_app/03_database_and_orm/django_orm_full/) |
+| Alembic | вбудовані `makemigrations` / `migrate` | [Міграції](https://nikoriakviktor.github.io/notes_chat_app/03_database_and_orm/django_migrations_full/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#orm) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -149,7 +186,7 @@ CREATE INDEX ix_news_source ON news (source)
 
 `NewsRepository` має **ті самі методи**, що `NewsStore` з уроку 38: `add_many`, `find`, `count`, `stats`, `clear`. Тому ендпоінти майже не змінилися:
 
-```diff title="news_hub/api.py: було (37) → стало (38)"
+```diff title="news_hub/api.py: було (38) → стало (39)"
 -StoreDep = Annotated[NewsStore, Depends(get_store)]
 +SessionDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 +
@@ -663,6 +700,7 @@ IntegrityError duplicate key value violates unique constraint "news_url_key"
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_39_fastapi_sqlalchemy/news_hub) — шар бази зі стартового `production_bot` (`backend/core/database.py`, `backend/repositories/base.py`, `migrations/`, `docker-compose.yml`), API — з уроку 38.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 3 Zero to Hero: [engine, сесії й таблиця](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/engine_and_table/), [репозиторій замість NewsStore](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/repository/), [сесія на запит і COMMIT](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/session_per_request/), [повний CRUD](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/crud/), [міграції Alembic](https://nikoriakviktor.github.io/news_hub/tutorials/03_sqlalchemy_alembic/alembic/); частина V «Бази даних»: [SQLAlchemy async](https://nikoriakviktor.github.io/news_hub/05_databases/sqlalchemy_async/), [транзакції й Unit of Work](https://nikoriakviktor.github.io/news_hub/05_databases/transactions_and_uow/), [патерн Repository](https://nikoriakviktor.github.io/news_hub/05_databases/repository_pattern/), [пул з'єднань](https://nikoriakviktor.github.io/news_hub/05_databases/connection_pool/), [міграції Alembic](https://nikoriakviktor.github.io/news_hub/05_databases/migrations/)
 - Довідник курсу: [FastAPI: архітектура, async і production-патерни](fastapi/fastapi_documentation.md), розділи 6–8.
 - SQLAlchemy 2.0: [ORM Quick Start](https://docs.sqlalchemy.org/en/20/orm/quickstart.html), [Declarative Mapping](https://docs.sqlalchemy.org/en/20/orm/declarative_tables.html), [Asynchronous I/O](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html), [Session Basics](https://docs.sqlalchemy.org/en/20/orm/session_basics.html), [INSERT…ON CONFLICT (PostgreSQL)](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#insert-on-conflict-upsert)
 - FastAPI: [SQL (Relational) Databases](https://fastapi.tiangolo.com/tutorial/sql-databases/), [Dependencies with yield](https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/)

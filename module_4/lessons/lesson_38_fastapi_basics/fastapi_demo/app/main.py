@@ -16,8 +16,17 @@ from pydantic import BaseModel
 
 app = FastAPI(
     title="Asyncio vs Blocking Demo",
-    description="Навчальний приклад: порівняння синхронних та асинхронних ендпоінтів",
+    description="Навчальний приклад: порівняння синхронних та асинхронних ендпоінтів.\n\n"
+                "Кожен ендпоінт чекає 2 с (або 1.5 с «бази») чи рахує — але написаний по-різному. "
+                "Один запит усі виконують однаково; різниця видно, коли запитів багато одночасно: "
+                "запусти `load_test.py` або Streamlit-панель і стеж за `/health`.",
     version="1.0.0",
+    openapi_tags=[
+        {"name": "System", "description": "перевірка, чи event loop живий"},
+        {"name": "❌ Blocking", "description": "блокують event loop — запити до всього сервера йдуть по одному"},
+        {"name": "⚠️ Safe but Limited", "description": "`def` у пулі потоків: працює, але до ~40 запитів одночасно"},
+        {"name": "✅ Correct Async", "description": "очікування звільняє event loop; обчислення — в іншому процесі"},
+    ],
 )
 
 # ProcessPool для CPU-bound задач (ініціалізуємо один раз)
@@ -50,7 +59,7 @@ def _sync_db_query(user_id: int) -> dict:
 
 # ── Endpoint 1: Health Check ───────────────────────────────────────────────────
 
-@app.get("/health", tags=["System"])
+@app.get("/health", tags=["System"], summary="Чи живий event loop")
 async def health():
     """Завжди відповідає миттєво. Використовуй щоб перевірити чи Event Loop живий."""
     return {"status": "ok", "pid": os.getpid()}
@@ -58,7 +67,7 @@ async def health():
 
 # ── Endpoint 2: BROKEN — async def + time.sleep ───────────────────────────────
 
-@app.get("/sync-broken", response_model=ResponseModel, tags=["❌ Blocking"])
+@app.get("/sync-broken", response_model=ResponseModel, tags=["❌ Blocking"], summary="async def + time.sleep(2) — блокує")
 async def sync_broken(request: Request):
     """
     НАЙНЕБЕЗПЕЧНІШИЙ ендпоінт.
@@ -84,7 +93,7 @@ async def sync_broken(request: Request):
 
 # ── Endpoint 3: SAFE SYNC — def (threadpool) ──────────────────────────────────
 
-@app.get("/sync-safe", response_model=ResponseModel, tags=["⚠️ Safe but Limited"])
+@app.get("/sync-safe", response_model=ResponseModel, tags=["⚠️ Safe but Limited"], summary="def + time.sleep(2) — пул потоків")
 def sync_safe(request: Request):
     """
     FastAPI детектує def (не async def) → автоматично виконує в threadpool.
@@ -106,7 +115,7 @@ def sync_safe(request: Request):
 
 # ── Endpoint 4: CORRECT — async def + await asyncio.sleep ─────────────────────
 
-@app.get("/async-correct", response_model=ResponseModel, tags=["✅ Correct Async"])
+@app.get("/async-correct", response_model=ResponseModel, tags=["✅ Correct Async"], summary="async def + await asyncio.sleep(2)")
 async def async_correct(request: Request):
     """
     ПРАВИЛЬНИЙ асинхронний ендпоінт.
@@ -131,7 +140,7 @@ async def async_correct(request: Request):
 
 # ── Endpoint 5: CPU BROKEN — async def + CPU loop ─────────────────────────────
 
-@app.get("/cpu-broken", response_model=ResponseModel, tags=["❌ Blocking"])
+@app.get("/cpu-broken", response_model=ResponseModel, tags=["❌ Blocking"], summary="Обчислення в event loop — блокує")
 async def cpu_broken(request: Request):
     """
     CPU-bound задача безпосередньо в Event Loop.
@@ -154,7 +163,7 @@ async def cpu_broken(request: Request):
 
 # ── Endpoint 6: CPU FIXED — run_in_executor ───────────────────────────────────
 
-@app.get("/cpu-fixed", response_model=ResponseModel, tags=["✅ Correct Async"])
+@app.get("/cpu-fixed", response_model=ResponseModel, tags=["✅ Correct Async"], summary="Обчислення в ProcessPoolExecutor")
 async def cpu_fixed(request: Request):
     """
     CPU-bound задача делегована в ProcessPoolExecutor.
@@ -178,7 +187,7 @@ async def cpu_fixed(request: Request):
 
 # ── Endpoint 7: DB Simulation ─────────────────────────────────────────────────
 
-@app.get("/db-sync-broken/{user_id}", response_model=ResponseModel, tags=["❌ Blocking"])
+@app.get("/db-sync-broken/{user_id}", response_model=ResponseModel, tags=["❌ Blocking"], summary="Синхронний драйвер БД в async def — блокує")
 async def db_sync_broken(user_id: int):
     """
     Симуляція async def + psycopg2 (синхронний DB driver).
@@ -199,7 +208,7 @@ async def db_sync_broken(user_id: int):
     )
 
 
-@app.get("/db-async-correct/{user_id}", response_model=ResponseModel, tags=["✅ Correct Async"])
+@app.get("/db-async-correct/{user_id}", response_model=ResponseModel, tags=["✅ Correct Async"], summary="Синхронний драйвер БД через run_in_executor")
 async def db_async_correct(user_id: int):
     """
     Симуляція async def + asyncpg (асинхронний DB driver).

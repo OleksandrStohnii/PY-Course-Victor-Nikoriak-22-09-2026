@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як тече запит</title>
+<style>
+/* Той самий «машинний зал», що й у «Як течуть дані»: пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як тече запит</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const enc = new TextEncoder();
+const bytesOf = s => enc.encode(s).length;
+const J = o => JSON.stringify(o);                    // як FastAPI: компактний JSON
+const JP = o => JSON.stringify(o, null, 2);          // як TaskFlow-заглушка: з відступами
+
+const RESTAURANTS = [
+  {id: 1, name: 'Борщ і Ко', district: 'Поділ'},
+  {id: 2, name: 'Піца Поділ', district: 'Поділ'},
+  {id: 3, name: 'Суші Оболонь', district: 'Оболонь'},
+  {id: 4, name: 'Вареники 24/7', district: 'Центр'},
+  {id: 5, name: 'Шаурма Центр', district: 'Центр'},
+];
+
+/* сирий HTTP-обмін як текст */
+function rawRequest(method, path, host, headers = [], body = '') {
+  const lines = [`${method} ${path} HTTP/1.1`, `Host: ${host}`, ...headers];
+  if (body) lines.push('Content-Type: application/json', `Content-Length: ${bytesOf(body)}`);
+  return lines.join('\n') + '\n\n' + body;
+}
+function rawResponse(status, reason, body, ctype = 'application/json; charset=utf-8', extra = []) {
+  const head = [`HTTP/1.1 ${status} ${reason}`, 'server: uvicorn', ...extra, `content-length: ${bytesOf(body)}`, `content-type: ${ctype}`];
+  return head.join('\n') + '\n\n' + body;
+}
+function colorRaw(text) {
+  const [head, ...rest] = text.split('\n\n');
+  const body = rest.join('\n\n');
+  const lines = head.split('\n').map((l, i) => {
+    if (i === 0) {
+      const m = l.match(/^HTTP\/1\.1 (\d)/);
+      const cls = m ? (m[1] === '2' ? 'ok' : m[1] === '3' ? 'warn' : 'bad') : 'warn';
+      return `<span class="${cls}">${esc(l)}</span>`;
+    }
+    const k = l.indexOf(':');
+    return `<span class="dim">${esc(l.slice(0, k + 1))}</span>${esc(l.slice(k + 1))}`;
+  });
+  return lines.join('\n') + '\n<span class="dim">⏎ порожній рядок — кінець заголовків</span>\n' + esc(body);
+}
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Ми — клієнт', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 32 · HTTP: requests, httpx, aiohttp</p>
+    <h1>Як тече запит</h1>
+    <p class="lead">Диспетчерська «Смачно + Таксі» питає ресторан через API: хто відкритий, що в меню, прийми замовлення. Сьогодні ми пишемо <span class="key">клієнта</span> — код, який робить запит і правильно читає відповідь.</p>
+    <p>Один рядок Python — і байти йдуть через бібліотеку, операційну систему, мережу до сервера й назад. Подивимося на кожен крок і на те, що може зламатися.</p>
+    <p class="tip">Головне речення уроку: <span class="key">два налаштування HTTP-клієнтів «за замовчуванням» не написані для продакшну</span> — тайм-аут, якого немає, і з’єднання, яке викидається після кожного запиту.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і запит полетить</span>
+    <pre class="log" id="code">import requests
+
+response = requests.get("http://127.0.0.1:8031/restaurants/1", timeout=5)
+print(response.status_code, response.json())</pre>
+    <div class="wire" id="wire">
+      <div class="box"><span class="ic">🐍</span>Python<br><span class="note">клієнт</span></div>
+      <div class="lane-line"></div>
+      <div class="box"><span class="ic">🍲</span>Smachno API<br><span class="note">сервер :8031</span></div>
+      <span class="packet" id="p1">GET /restaurants/1</span>
+      <span class="packet back" id="p2">200 OK · JSON</span>
+    </div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt; тут з’явиться вивід</span></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Надіслати запит</button><button class="btn ghost" id="go404" type="button">А якщо /restaurants/42?</button></div>
+  </div>`;
+  const fly = async (path, ok) => {
+    const my = ++ctx.run, w = $('#wire', el), p1 = $('#p1', el), p2 = $('#p2', el);
+    const right = w.clientWidth - 260;
+    p1.textContent = 'GET ' + path; p2.textContent = ok ? '200 OK · JSON' : '404 Not Found · JSON';
+    p2.classList.toggle('err', !ok);
+    [p1, p2].forEach(p => { p.style.transition = 'none'; p.style.opacity = 0; });
+    p1.style.left = '130px'; p2.style.left = right + 'px';
+    $('#out', el).innerHTML = '<span class="dim">… чекаємо відповідь</span>';
+    await sleep(30); p1.style.transition = ''; p1.style.opacity = 1; p1.style.left = right + 'px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p1.style.opacity = 0; p2.style.transition = ''; p2.style.opacity = 1; p2.style.left = '130px';
+    await sleep(1200); if (my !== ctx.run) return;
+    p2.style.opacity = 0;
+    $('#out', el).innerHTML = ok
+      ? `<span class="ok">200</span> {'id': 1, 'name': 'Борщ і Ко', 'district': 'Поділ'}`
+      : `<span class="bad">404</span> {'error': 'ресторан 42 не знайдено'}\n<span class="dim"># сервер не «зламався» — він ВІДПОВІВ. 404 — нормальна відповідь, її треба вміти прочитати.</span>`;
+  };
+  $('#go', el).onclick = () => fly('/restaurants/1', true);
+  $('#go404', el).onclick = () => fly('/restaurants/42', false);
+});
+
+/* 2. Як запустити сервер */
+add('run', 'Ми — клієнт', (el) => {
+  const WAYS = {
+    term: ['Термінал або PyCharm', `<pre class="log"><span class="dim"># Smachno API — для ноутбука уроку</span>
+python smachno_api.py
+<span class="ok">Smachno API:  http://127.0.0.1:8031
+Документація: http://127.0.0.1:8031/docs</span>
+
+<span class="dim"># TaskFlow-заглушка — для скриптів taskflow_examples/</span>
+python taskflow_stub.py
+<span class="ok">TaskFlow stub on http://127.0.0.1:8029
+docs: http://127.0.0.1:8029/docs</span></pre>
+      <p>Відкрий <b>два термінали</b>: у першому працює сервер, у другому — твої скрипти. Сервер зупиняє <code>Ctrl+C</code>.</p>`],
+    nb: ['У ноутбуці', `<pre class="log">from smachno_api import start_server
+BASE = start_server()      <span class="dim"># сервер у фоновому потоці того самого ядра</span>
+<span class="ok">http://127.0.0.1:8031</span></pre>
+      <p>Ноутбук запускає сервер сам (клітинка 0.1). Якщо порт 8031 зайнятий — <code>pick_port</code> візьме вільний, тому приклади беруть адресу зі змінної <code>BASE</code>.</p>`],
+    colab: ['Colab', `<pre class="log"><span class="dim"># перша клітинка ноутбука:</span>
+if not os.path.exists("smachno_api.py"):
+    urllib.request.urlretrieve(url, "smachno_api.py")   <span class="dim"># з GitHub</span></pre>
+      <p>У Colab файлів репозиторію немає — клітинка завантажить <code>smachno_api.py</code> сама. <code>requests</code>, <code>httpx</code>, <code>fastapi</code>, <code>uvicorn</code> там уже є, <code>aiohttp</code> доставиться.</p>`],
+    token: ['Токен', `<pre class="log"><span class="dim"># токен — НЕ в коді, а у змінній середовища</span>
+export TASKFLOW_TOKEN=dev-token-change-me              <span class="dim"># macOS, Linux</span>
+$env:TASKFLOW_TOKEN = "dev-token-change-me"            <span class="dim"># Windows PowerShell</span>
+
+<span class="dim"># у PowerShell curl — це інша команда, пиши curl.exe</span>
+curl.exe -i http://127.0.0.1:8029/projects</pre>
+      <p>Smachno: <code>smachno-token</code>. TaskFlow: <code>dev-token-change-me</code>. 401 замість 200 — найчастіше змінну не задали <b>саме в тому терміналі</b>, де запускаєш скрипт.</p>`],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перед стартом</p>
+    <h2>Як запустити сервер і де його документація</h2>
+    <p class="lead">Сервер — це «той бік». Сьогодні ми його не читаємо, а лише запускаємо. Пишемо те, що його викликає.</p>
+    <p>Обидва сервери написані на <b>FastAPI</b>, тому в браузері є жива документація: <code>/docs</code> (Swagger UI) і <code>/redoc</code>.</p>
+    <div class="tip blue"><b>Swagger і токен.</b> Натисни <b>Authorize</b>, у поле <b>Value</b> введи лише токен — <code>smachno-token</code>, <b>без</b> слова <code>Bearer</code> → <b>Authorize</b> → <b>Close</b>. Далі <b>Try it out</b> → <b>Execute</b>: побачиш готовий <code>curl</code>, статус і заголовки відповіді.</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери, де запускаєш</span>
+    <div class="tabs">${Object.entries(WAYS).map(([k, v]) => `<button class="btn ghost way" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="wbody" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>`;
+  const show = k => { $$('.way', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#wbody', el).innerHTML = WAYS[k][1]; };
+  $$('.way', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('term');
+});
+
+/* 3. Ендпоінти — інтерактивні таблиці */
+add('api', 'Ми — клієнт', (el) => {
+  const H8031 = '127.0.0.1:8031', H8029 = '127.0.0.1:8029';
+  const AUTH_S = 'Authorization: Bearer smachno-token', AUTH_T = 'Authorization: Bearer dev-token-change-me';
+  const order = {restaurant_id: 1, customer: 'Олена', total: 350};
+  const task1 = {id: 1, project_id: 1, title: 'Task 1 of project 1', description: '', status: 'todo', priority: 'low', assignee_id: 1, due_date: null};
+  const API = {
+    smachno: { host: H8031, rows: [
+      ['GET', '/', 'візитка API і посилання на /docs', [], '', 200, 'OK', J({name: 'Smachno API', lesson: 32, docs: '/docs', redoc: '/redoc'})],
+      ['GET', '/restaurants?district=Поділ', 'список ресторанів; ?district= — фільтр', [], '', 200, 'OK', J(RESTAURANTS.filter(r => r.district === 'Поділ'))],
+      ['GET', '/restaurants/3', 'один ресторан', [], '', 200, 'OK', J(RESTAURANTS[2])],
+      ['GET', '/restaurants/42', 'немає такого — 404', [], '', 404, 'Not Found', J({error: 'ресторан 42 не знайдено'})],
+      ['GET', '/restaurants/1/status?delay=0.5', '«чи відкрито?» із затримкою', [], '', 200, 'OK', J({id: 1, name: 'Борщ і Ко', open: true})],
+      ['POST', '/orders', 'створити замовлення (потрібен токен)', [AUTH_S], J(order), 201, 'Created', J({id: 101, status: 'new', ...order})],
+      ['POST', '/orders', 'без токена — 401', [], J(order), 401, 'Unauthorized', J({error: 'потрібен заголовок Authorization: Bearer <токен>'})],
+      ['POST', '/orders', 'погані поля — 422 зі списком помилок', [AUTH_S], J({restaurant_id: 99, customer: '', total: 0}), 422, 'Unprocessable Content', J({errors: ['restaurant_id: такого ресторану немає', "customer: обов'язкове поле", 'total: число більше за 0']})],
+      ['GET', '/flaky', 'перші 2 запити — 503, далі 200', [], '', 503, 'Service Unavailable', J({error: 'сервіс тимчасово недоступний', attempt: 1})],
+      ['GET', '/slow', 'відповідь через 3 секунди', [], '', 200, 'OK', J({ok: true})],
+      ['POST', '/reset', 'скинути замовлення і лічильник /flaky', [], '', 200, 'OK', J({ok: true})],
+    ]},
+    taskflow: { host: H8029, pretty: true, rows: [
+      ['POST', '/auth/login', 'логін → токен (user1 / password1)', [], J({username: 'user1', password: 'password1'}), 200, 'OK', JP({token: 'dev-token-change-me', user: {id: 1, username: 'user1', email: 'user1@taskflow.local'}})],
+      ['GET', '/projects', 'без токена — 401 і підказка WWW-Authenticate', [], '', 401, 'Unauthorized', JP({error: {code: 'unauthorized', message: 'Send an Authorization: Bearer <token> header.', details: []}}), ['www-authenticate: Bearer']],
+      ['GET', '/projects', '20 проєктів — простий список', [AUTH_T], '', 200, 'OK', JP([{id: 1, name: 'Project 1', slug: 'project-1', owner_id: 1}, '… ще 19'])],
+      ['GET', '/projects/1/tasks?status=todo&page=1', 'задачі проєкту: фільтри і сторінки', [AUTH_T], '', 200, 'OK', JP({count: 7, page: 1, page_size: 20, results: [task1, '… ще 6']})],
+      ['GET', '/projects/1/tasks?status=banana', 'поганий фільтр — 400 у конверті error', [AUTH_T], '', 400, 'Bad Request', JP({error: {code: 'invalid_query', message: 'Some query parameters are not valid.', details: ['status must be one of todo, in_progress, done, cancelled']}})],
+      ['POST', '/projects/1/tasks', 'створити задачу — 201 + Location', [AUTH_T], J({title: 'Write the TaskFlow client', priority: 'high'}), 201, 'Created', JP({id: 501, project_id: 1, title: 'Write the TaskFlow client', status: 'todo', priority: 'high', '…': '…'}), ['location: /tasks/501']],
+      ['POST', '/projects/1/tasks', 'погане тіло — 422 з details', [AUTH_T], J({title: '', status: 'almost_done'}), 422, 'Unprocessable Content', JP({error: {code: 'validation_error', message: 'The task is not valid.', details: ['title is required', 'status must be one of todo, in_progress, done, cancelled']}})],
+      ['GET', '/tasks/9999', 'немає задачі — 404', [AUTH_T], '', 404, 'Not Found', JP({error: {code: 'not_found', message: 'Task 9999 does not exist.', details: []}})],
+      ['PATCH', '/tasks/1', 'змінити частину полів', [AUTH_T], J({status: 'done'}), 200, 'OK', JP({...task1, status: 'done', '…': '…'})],
+    ]},
+    lab: { host: H8029, pretty: true, rows: [
+      ['GET', '/lab/hang', 'приймає з’єднання і мовчить', [], '', 0, '', ''],
+      ['GET', '/lab/html-error', '500 з HTML замість JSON', [], '', 500, 'Internal Server Error', '<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1>…', ['content-type: text/html; charset=utf-8']],
+      ['GET', '/lab/flaky', '503 двічі (Retry-After: 1), потім 200', [], '', 503, 'Service Unavailable', JP({error: {code: 'unavailable', message: 'Try again later.', details: []}, attempt: 1}), ['retry-after: 1']],
+      ['GET', '/lab/redirect', '302 → /projects', [], '', 302, 'Found', '', ['location: /projects']],
+      ['GET', '/lab/stats', 'скільки TCP-з’єднань і запитів бачив сервер', [], '', 200, 'OK', JP({connections: 1, requests: 200})],
+      ['POST', '/lab/reset', 'обнулити лічильники', [], '', 200, 'OK', JP({ok: true})],
+    ]},
+  };
+  el.className += ' wide';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що вміють наші сервери</p>
+    <h2>Ендпоінти: натисни рядок — побачиш запит і відповідь як текст</h2>
+    <p class="lead">Smachno API (порт 8031) — для ноутбука. TaskFlow-заглушка (порт 8029) — для скриптів уроку. Шляхи під <code>/lab/</code> — <b>не</b> частина TaskFlow: кожен навмисно ламається одним способом. Їхні назви — дієслова, і це навмисно: у справжньому API так не роблять.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${[['smachno', 'Smachno API · :8031'], ['taskflow', 'TaskFlow · :8029'], ['lab', '/lab/ — збої на замовлення']].map(([k, t]) => `<button class="btn ghost tab" data-k="${k}" type="button">${t}</button>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:18px" class="apigrid">
+      <div style="overflow:auto"><table class="tbl" id="tbl"></table></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="wlabel">Запит</span><pre class="raw" id="rq"></pre><span class="wlabel">Відповідь</span><pre class="raw" id="rs"></pre></div>
+    </div>
+  </div>`;
+  let api = 'smachno';
+  const pick = i => {
+    const a = API[api], r = a.rows[i];
+    $$('#tbl tr.click', el).forEach((tr, j) => tr.classList.toggle('sel', j === i));
+    $('#rq', el).innerHTML = colorRaw(rawRequest(r[0], r[1], a.host, r[3], r[4]));
+    if (!r[5]) { $('#rs', el).innerHTML = '<span class="dim">…тиша. Сервер прийняв з’єднання і нічого не надсилає.\nБез timeout= клієнт чекатиме вічно.</span>'; return; }
+    const extra = r[8] || [];
+    const ctype = (extra.find(x => x.startsWith('content-type')) || '').replace('content-type: ', '') || (a.pretty ? 'application/json' : 'application/json; charset=utf-8');
+    $('#rs', el).innerHTML = colorRaw(rawResponse(r[5], r[6], r[7], ctype, extra.filter(x => !x.startsWith('content-type'))));
+  };
+  const show = k => {
+    api = k;
+    $$('.tab', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#tbl', el).innerHTML = `<tr><th>Метод</th><th>Шлях</th><th>Що робить</th><th>Код</th></tr>` +
+      API[k].rows.map((r, i) => `<tr class="click" data-i="${i}"><td><span class="m ${r[0]}">${r[0]}</span></td><td class="mono" style="font-size:13px">${esc(r[1])}</td><td>${esc(r[2])}</td><td class="mono">${r[5] || '—'}</td></tr>`).join('');
+    $$('#tbl tr.click', el).forEach(tr => tr.onclick = () => pick(+tr.dataset.i));
+    pick(0);
+  };
+  $$('.tab', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('smachno');
+});
+
+/* 4. URL */
+add('url', 'Шлях запиту', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Адреса</p>
+    <h2>З чого складається URL</h2>
+    <p class="lead">Перш ніж щось надіслати, бібліотека розбирає адресу на частини. Кожна частина потрібна на своєму кроці.</p>
+    <p><b>Схема</b> каже, як говорити (http чи https). <b>Хост</b> — який комп’ютер. <b>Порт</b> — яка програма на ньому. <b>Шлях</b> — що саме просимо. <b>Рядок запиту</b> після <code>?</code> — параметри.</p>
+    <p class="tip">Порт не написаний? Береться стандартний: <b>80</b> для http, <b>443</b> для https. Тому в браузері ти майже ніколи не бачиш порт.</p>
+    <details class="reveal"><summary>🔮 Прогноз: який порт у ftp://example.com?</summary>У нашої функції <code>default_port</code> є словник лише для http і https — тож вона впаде з <code>KeyError: 'ftp'</code>. Бібліотека теж знає не всі схеми.</details>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Введи адресу — побачиш частини</span>
+    <div class="field"><input class="wide" id="u" value="http://127.0.0.1:8031/restaurants?district=Поділ" autocomplete="off" spellcheck="false"></div>
+    <div class="controls">${['http://127.0.0.1:8031/restaurants?district=Поділ', 'https://pypi.org/pypi/requests/json', 'http://example.com/', 'https://api.github.com/users/octocat'].map(x => `<button class="btn ghost ex" type="button" data-u="${esc(x)}">${esc(x.replace(/^https?:\/\//, '').slice(0, 26))}</button>`).join('')}</div>
+    <div class="urlparts" id="parts"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => {
+    const v = $('#u', el).value.trim();
+    let u;
+    try { u = new URL(v); } catch (e) { $('#parts', el).innerHTML = ''; $('#cap', el).innerHTML = 'Це не схоже на адресу: бракує схеми <code>http://</code>?'; return; }
+    const def = {'http:': 80, 'https:': 443}[u.protocol];
+    const port = u.port || (def ? `${def}` : '?');
+    const q = decodeURIComponent(u.search);
+    $('#parts', el).innerHTML =
+      `<span class="u-scheme" data-l="схема">${esc(u.protocol)}//</span><span class="u-host" data-l="хост">${esc(u.hostname)}</span>` +
+      (u.port ? `<span class="u-port" data-l="порт">:${esc(u.port)}</span>` : '') +
+      `<span class="u-path" data-l="шлях">${esc(decodeURIComponent(u.pathname))}</span>` + (q ? `<span class="u-query" data-l="параметри">${esc(q)}</span>` : '');
+    $('#cap', el).innerHTML = `З’єднуємося з <b>${esc(u.hostname)}</b> на порт <b>${port}</b>${u.port ? '' : ` <span class="note">(не написаний — стандартний для ${esc(u.protocol.slice(0, -1))})</span>`}, просимо <b>${esc(decodeURIComponent(u.pathname))}</b>` +
+      (q ? `, параметри: ${[...u.searchParams].map(([k, x]) => `<code>${esc(k)}=${esc(x)}</code>`).join(' ')}.<br><span class="note">У мережу піде закодовано: <span class="mono">${esc(u.search)}</span></span>` : '.');
+  };
+  $('#u', el).addEventListener('input', draw);
+  $$('.ex', el).forEach(b => b.onclick = () => { $('#u', el).value = b.dataset.u; draw(); });
+  draw();
+});
+
+/* 5. Подорож запиту */
+add('journey', 'Шлях запиту', (el, ctx) => {
+  const nodes = [
+    ['🐍', 'Твій код', 'requests.get(url)'],
+    ['📦', 'requests', 'готує запит, заголовки'],
+    ['🔗', 'urllib3', 'пул з’єднань'],
+    ['⚙️', 'Сокет ОС', 'просимо ядро'],
+    ['🔍', 'DNS', 'ім’я → IP'],
+    ['🤝', 'TCP', 'рукостискання'],
+    ['📝', 'HTTP', 'текст запиту'],
+    ['🖥️', 'Сервер', 'FastAPI → відповідь'],
+  ];
+  const steps = [
+    [0, 'Python доходить до <b>requests.get(...)</b> і <b>зупиняється</b> на цьому рядку, доки не прийде відповідь (або виняток).'],
+    [1, '<b>requests</b> складає запит: метод, URL, параметри з <code>params=</code>, заголовки (<code>User-Agent</code>, <code>Accept</code>…), тіло з <code>json=</code>.'],
+    [2, '<b>urllib3</b> дивиться в пул: чи є вже відкрите з’єднання до цього хоста? Якщо так — бере його (це і є <code>Session</code>). Якщо ні — відкриває нове.'],
+    [3, 'Python сам у мережу не ходить: він <b>просить операційну систему</b> через сокет. Далі — ядро ОС.'],
+    [4, '<b>DNS</b>: ім’я <code>pypi.org</code> перетворюється на IP-адресу. Для <code>127.0.0.1</code> цей крок порожній — це вже IP.'],
+    [5, '<b>TCP-рукостискання</b>: SYN → SYN-ACK → ACK. Один «обмін» туди-назад. Для https ще й TLS — ще один-два обміни. На localhost — частки мілісекунди, через інтернет — десятки.'],
+    [6, 'По з’єднанню йде <b>текст</b>: <code>GET /restaurants/1 HTTP/1.1</code>, заголовки, порожній рядок. Так, HTTP — це просто текст.'],
+    [7, '<b>Сервер</b> читає текст, шукає обробник для шляху, повертає статус, заголовки й тіло. Байти йдуть назад тим самим шляхом, і <code>requests</code> складає з них об’єкт <code>Response</code>.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Велика карта</p>
+    <h2>Що відбувається за один рядок requests.get</h2>
+    <p class="lead">Вісім кроків. Кожен може зламатися — і кожна помилка сьогодні буде «з якогось кроку».</p>
+    <p class="tip">DNS не знайшов ім’я, порт ніхто не слухає, сервер не встиг — це <b>транспортні</b> збої: відповіді немає взагалі, є лише виняток. А 404 чи 500 — це вже <b>відповідь</b> з кроку 8.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Проведи запит по ланцюгу</span>
+    <div class="chain">${nodes.map((n, i) => `<div class="node" data-i="${i}"><span class="ic" aria-hidden="true">${n[0]}</span><span class="nt">${n[1]}</span><span class="nd">${n[2]}</span></div>`).join('')}</div>
+    <div class="steps" id="st">${steps.map(() => '<i></i>').join('')}</div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Наступний крок</button><button class="btn ghost" id="auto" type="button">Програти все</button><button class="btn ghost" id="rs" type="button">Спочатку</button></div>
+  </div>`;
+  let k = 0;
+  const show = () => {
+    const [ni, txt] = steps[k];
+    $$('.node', el).forEach((n, i) => { n.classList.toggle('on', i === ni); n.classList.toggle('done', i < ni); });
+    $$('#st i', el).forEach((s, i) => s.classList.toggle('on', i <= k));
+    $('#cap', el).innerHTML = `<span class="note">Крок ${k + 1} з ${steps.length}.</span> ${txt}`;
+    $('#go', el).disabled = k === steps.length - 1;
+  };
+  $('#go', el).onclick = () => { if (k < steps.length - 1) { k++; show(); } };
+  $('#rs', el).onclick = () => { ctx.run++; k = 0; show(); };
+  $('#auto', el).onclick = async () => {
+    const my = ++ctx.run; k = 0; show();
+    for (let i = 1; i < steps.length; i++) { await sleep(1800); if (my !== ctx.run) return; k = i; show(); }
+  };
+  show();
+});
+
+/* 6. HTTP — це текст */
+add('text', 'Шлях запиту', (el) => {
+  const PARTS = {
+    reqline: 'Рядок запиту: метод, шлях, версія протоколу.',
+    host: 'Host: на один IP можуть «жити» сотні сайтів — заголовок каже, який саме потрібен.',
+    close: 'Connection: close — «закрий з’єднання після відповіді». Без нього сервер тримає з’єднання відкритим (keep-alive).',
+    status: 'Рядок статусу: версія, код (200) і фраза (OK). Перша цифра коду — головне.',
+    hdr: 'Заголовки відповіді — «конверт»: тип і довжина тіла, сервер, дата. Назви нечутливі до регістру: content-type = Content-Type.',
+    blank: 'Порожній рядок (\\r\\n\\r\\n) — межа: усе вище — заголовки, усе нижче — тіло.',
+    body: 'Тіло — JSON. Рівно content-length байтів.',
+  };
+  const body = J(RESTAURANTS[2]);
+  const lines = [
+    ['req', 'reqline', 'GET /restaurants/3 HTTP/1.1'], ['req', 'host', 'Host: 127.0.0.1:8031'], ['req', 'close', 'Connection: close'], ['req', 'blank', ''],
+    ['res', 'status', 'HTTP/1.1 200 OK'], ['res', 'hdr', 'date: Tue, 01 Dec 2026 16:30:11 GMT'], ['res', 'hdr', 'server: uvicorn'], ['res', 'hdr', `content-length: ${bytesOf(body)}`], ['res', 'hdr', 'content-type: application/json; charset=utf-8'], ['res', 'blank', ''], ['res', 'body', body],
+  ];
+  const block = side => lines.filter(l => l[0] === side).map((l, i) => `<span class="ln" data-p="${l[1]}">${l[2] ? esc(l[2]) : '<span class="dim">⏎ (порожній рядок)</span>'}</span>`).join('');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Приклади 1.5–1.6</p>
+    <h2>HTTP — це просто текст</h2>
+    <p class="lead">У ноутбуці ми надсилаємо запит <b>руками</b> через сокет — і бачимо, що бібліотеки роблять те саме: пишуть рядки тексту і розбирають відповідь на частини.</p>
+    <p>Перший рядок — статус. Далі заголовки, по одному в рядку. Порожній рядок. Тіло.</p>
+    <details class="reveal"><summary>🔮 Прогноз: що зміниться, якщо попросити /restaurants/42?</summary>Перший рядок стане <code>HTTP/1.1 404 Not Found</code>, а в тілі — <code>{"error":"ресторан 42 не знайдено"}</code>. Решта формату — та сама.</details>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Наведи на рядок — пояснення внизу</span>
+    <span class="note">→ клієнт надсилає</span>
+    <pre class="raw" id="rq">${block('req')}</pre>
+    <span class="note">← сервер відповідає</span>
+    <pre class="raw" id="rs">${block('res')}</pre>
+    <div class="caption" id="cap">Наведи або натисни на рядок запиту чи відповіді.</div>
+  </div>`;
+  const pick = ln => { if (!ln) return; $$('.ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = PARTS[ln.dataset.p]; };
+  ['mouseover', 'click'].forEach(ev => el.addEventListener(ev, e => pick(e.target.closest('.ln'))));
+});
+
+/* 7. Content-Length — байти */
+add('bytes', 'Шлях запиту', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 1 · Приклад 1.6</p>
+    <h2>Content-Length рахує байти, а не літери</h2>
+    <p class="lead">Сервер каже, скільки байтів займе тіло. Клієнт читає рівно стільки. Але байтів і літер — не однаково.</p>
+    <p>Латинська літера в UTF-8 — 1 байт. Українська — 2 байти. Тому для <code>{"id":1,"name":"Борщ і Ко","district":"Поділ"}</code> — 46 символів, але <b>58 байтів</b>.</p>
+    <p class="tip">Рахуєш довжину тіла сам — рахуй від <b>закодованого</b> тексту: <code>len(text.encode("utf-8"))</code>, а не <code>len(text)</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Введи тіло — порівняй</span>
+    <div class="field"><input class="wide" id="t" value='{"id":1,"name":"Борщ і Ко","district":"Поділ"}' autocomplete="off" spellcheck="false"></div>
+    <div class="stats"><div class="stat"><span class="sl">символів — len(text)</span><span class="big" id="c"></span></div><div class="stat"><span class="sl">байтів — Content-Length</span><span class="big" id="b" style="color:var(--hot-ink)"></span></div></div>
+    <div id="chips" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+  </div>`;
+  const draw = () => {
+    const t = $('#t', el).value;
+    $('#c', el).textContent = [...t].length; $('#b', el).textContent = bytesOf(t);
+    $('#chips', el).innerHTML = [...t].slice(0, 60).map(ch => { const n = bytesOf(ch); return `<span class="mono" style="padding:2px 6px;border-radius:6px;font-size:14px;background:${n > 1 ? 'var(--hot-soft)' : 'var(--signal-soft)'}" title="${n} байт">${esc(ch)}<sub>${n}</sub></span>`; }).join('');
+  };
+  $('#t', el).addEventListener('input', draw); draw();
+});
+
+/* 8. Об’єкт Response */
+add('response', 'requests', (el) => {
+  const F = [
+    ['response.status_code, .reason', '200 OK', 'Що вирішив сервер. Читаємо <b>першим</b>.'],
+    ['response.headers["Content-Type"]', 'application/json; charset=utf-8', 'Словник заголовків, <b>нечутливий до регістру</b>: ["content-type"] — те саме.'],
+    ['response.text', '\'{"id":1,"name":"Борщ і Ко",...}\'', 'Тіло рядком. <code>.content</code> — те саме, але байтами.'],
+    ['response.json()', "{'id': 1, 'name': 'Борщ і Ко', ...}", 'Розібраний JSON. Падає на не-JSON (HTML-сторінка помилки!).'],
+    ['response.elapsed', '0:00:00.004', 'Скільки йшла відповідь.'],
+    ['response.request.url', 'http://127.0.0.1:8031/restaurants?district=%D0%9F...', 'Що ми <b>насправді</b> надіслали. Це поле економить години налагодження.'],
+    ['response.request.headers', "{'User-Agent': 'python-requests/2.34', 'Accept': '*/*', ...}", 'Заголовки, які requests додав сам.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 2 · requests</p>
+    <h2>Об’єкт Response — уся сьогоднішня робота</h2>
+    <p class="lead"><code>requests.get</code> повертає об’єкт. Це ще не означає, що все добре — лише що сервер <b>відповів</b>.</p>
+    <pre class="log">response = requests.get(
+    f"{BASE}/restaurants",
+    params={"district": "Поділ"},
+    timeout=5,
+)</pre>
+    <p class="tip">Порядок завжди однаковий: <b>спершу статус, потім тіло.</b></p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни поле — що в ньому</span>
+    <div class="cards" id="cards" style="grid-template-columns:1fr">${F.map((f, i) => `<button class="card pickable" data-i="${i}" type="button" style="padding:10px 14px"><span class="mono" style="font-weight:700">${esc(f[0])}</span></button>`).join('')}</div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const pick = i => { $$('.card', el).forEach((c, j) => c.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = `<span class="mono">→ ${esc(F[i][1])}</span><br>${F[i][2]}`; };
+  $$('.card', el).forEach(c => c.onclick = () => pick(+c.dataset.i)); pick(0);
+});
+
+/* 9. params проти склеювання */
+add('params', 'requests', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 2 · Параметри запиту</p>
+    <h2>params= проти склеювання рядка</h2>
+    <p class="lead">Найочевидніший спосіб — f-рядок. Подивимося, чим він закінчується, коли значення приходить «ззовні» — з форми, з файлу, від користувача.</p>
+    <p class="tip">Це та сама помилка, що <b>SQL-ін’єкція</b> з уроку про бази даних, тільки в URL. Правило те саме: <b>значення — окремо від структури</b>, не склеюємо в рядок.</p>
+    <p class="note">У <code>requests</code> значення <code>None</code> у <code>params</code> просто зникає. У <code>httpx</code> — ні: піде <code>?status=</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Значення району з форми</span>
+    <div class="field"><input class="wide" id="v" value="Поділ&amp;district=Центр" autocomplete="off" spellcheck="false"></div>
+    <div class="controls">${['Поділ', 'Поділ&district=Центр', 'Оболонь', 'Центр #1'].map(x => `<button class="btn ghost ex" type="button" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <div class="card"><span class="pill bad" style="align-self:flex-start">склеєно f-рядком</span><span class="mono" style="font-size:14px">f"{BASE}/restaurants?district={value}"</span><span class="mono" id="u1" style="font-size:13px;word-break:break-all"></span><span id="r1"></span></div>
+    <div class="card"><span class="pill ok" style="align-self:flex-start">params=</span><span class="mono" style="font-size:14px">requests.get(f"{BASE}/restaurants", params={"district": value})</span><span class="mono" id="u2" style="font-size:13px;word-break:break-all"></span><span id="r2"></span></div>
+  </div>`;
+  const serverSees = qs => { const p = new URLSearchParams(qs); return p.getAll('district'); };
+  const result = d => { const v = d[0]; const rows = RESTAURANTS.filter(r => r.district === v); return rows.length ? `${rows.length} ресторан(и): ${rows.map(r => esc(r.name)).join(', ')}` : '0 ресторанів — такого району немає'; };
+  const draw = () => {
+    const v = $('#v', el).value;
+    const glued = 'district=' + v;                                  // так сервер отримає склеєний рядок
+    const hashCut = glued.split('#')[0];
+    const d1 = serverSees(hashCut);
+    const enc2 = 'district=' + encodeURIComponent(v);
+    $('#u1', el).textContent = '/restaurants?' + glued;
+    $('#u2', el).textContent = '/restaurants?' + enc2;
+    $('#r1', el).innerHTML = `Сервер побачив: ${d1.map(x => `<code>district=${esc(x)}</code>`).join(' ')}${v.includes('#') ? ' <span class="note">(усе після # браузер/клієнт узагалі не надсилає)</span>' : ''} → <b>${result(d1)}</b>${d1.length > 1 || v.includes('#') ? ' <span class="pill bad">не те, що просили!</span>' : ''}`;
+    $('#r2', el).innerHTML = `Сервер побачив: <code>district=${esc(v)}</code> → <b>${result([v])}</b> <span class="pill ok">чесно</span>`;
+  };
+  $('#v', el).addEventListener('input', draw);
+  $$('.ex', el).forEach(b => b.onclick = () => { $('#v', el).value = b.dataset.v; draw(); });
+  draw();
+});
+
+/* 10. Статус-коди */
+add('status', 'Статуси', (el) => {
+  const C = [
+    ['200', 'OK', 'ok', 'Готово, тіло — результат.'],
+    ['201', 'Created', 'ok', 'Створено. Заголовок <code>Location</code> каже, де тепер живе новий об’єкт.'],
+    ['302', 'Found', 'info', 'Переїхало, дивись <code>Location</code>. <code>requests</code> іде туди сам, <code>httpx</code> — ні, поки не скажеш <code>follow_redirects=True</code>.'],
+    ['400', 'Bad Request', 'warn', 'Запит кривий: тіло не JSON, поганий параметр. <b>Винен клієнт</b> — повтор не допоможе.'],
+    ['401', 'Unauthorized', 'warn', 'Немає або неправильний токен. Перевір заголовок <code>Authorization</code>.'],
+    ['404', 'Not Found', 'warn', 'Такого немає. Повтор не допоможе.'],
+    ['422', 'Unprocessable Content', 'warn', 'JSON правильний, але поля погані. Деталі — у тілі (<code>errors</code> / <code>details</code>): їх треба <b>прочитати</b>, а не вгадувати.'],
+    ['429', 'Too Many Requests', 'warn', 'Забагато запитів. Чекай стільки, скільки каже <code>Retry-After</code>.'],
+    ['500', 'Internal Server Error', 'bad', 'Сервер зламався. Може, за секунду мине.'],
+    ['503', 'Service Unavailable', 'bad', 'Тимчасово недоступний. <b>Можна повторити</b> — з паузою.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 3 · Статус-коди</p>
+    <h2>Перша цифра — головне</h2>
+    <p class="lead"><b>2xx</b> — успіх. <b>3xx</b> — іди за іншою адресою. <b>4xx</b> — винен клієнт. <b>5xx</b> — погано серверу.</p>
+    <div class="tip"><code>requests</code> <b>не кидає виняток</b> на 4xx і 5xx — це навмисно, і на цьому ловляться всі. Щоб «поганий статус» став винятком, клич <code>response.raise_for_status()</code>. Рядок після нього виконається лише для успішної відповіді.</div>
+    <pre class="log">response = requests.get(f"{BASE}/restaurants/42", timeout=5)
+print(response.status_code, response.ok)   <span class="dim"># 404 False</span>
+response.raise_for_status()
+<span class="bad">HTTPError: 404 Client Error: Not Found for url: …/restaurants/42</span></pre>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни код</span>
+    <div class="controls">${C.map((c, i) => `<button class="btn ghost code" data-i="${i}" type="button"><span class="mono">${c[0]}</span></button>`).join('')}</div>
+    <div class="caption" id="cap" style="font-size:19px"></div>
+    <div class="stats"><div class="stat"><span class="sl">клас</span><span class="big" id="cls"></span></div><div class="stat"><span class="sl">повторювати?</span><span class="big" id="rt" style="font-size:32px"></span></div></div>
+  </div>`;
+  const pick = i => {
+    const c = C[i];
+    $$('.code', el).forEach((b, j) => b.classList.toggle('sel', j === i));
+    $('#cap', el).innerHTML = `<span class="pill ${c[2]}">${c[0]} ${c[1]}</span> ${c[3]}`;
+    $('#cls', el).textContent = c[0][0] + 'xx';
+    $('#rt', el).textContent = c[0][0] === '5' || c[0] === '429' ? 'так, з паузою' : c[0][0] === '4' ? 'ні' : '—';
+  };
+  $$('.code', el).forEach(b => b.onclick = () => pick(+b.dataset.i)); pick(5);
+});
+
+/* 11. Три види збоїв */
+add('failures', 'Статуси', (el) => {
+  const CASES = {
+    ok: ['Усе добре', '200', 'ok', null],
+    transport: ['Сервер вимкнений', null, 'bad', 'requests.exceptions.ConnectionError: … [WinError 10061] Підключення не встановлено, бо цільовий комп’ютер відмовив'],
+    c404: ['Ресторану 42 немає', '404', 'warn', 'requests.exceptions.HTTPError: 404 Client Error: Not Found'],
+    c503: ['Сервер «хворіє» (/flaky)', '503', 'bad', 'requests.exceptions.HTTPError: 503 Server Error: Service Unavailable'],
+    html: ['Балансувальник віддав HTML', '500', 'bad', 'requests.exceptions.HTTPError: 500 Server Error'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділи 3 і 5 · Три різні збої</p>
+    <h2>Запит може провалитися трьома різними способами</h2>
+    <p><b>1. Транспорт.</b> До сервера не дійшли: DNS, з’єднання відхилено, тайм-аут. <b>Відповіді немає</b> — є виняток.</p>
+    <p><b>2. 4xx.</b> Сервер відповів «ні, винен клієнт». Той самий запит повторювати марно.</p>
+    <p><b>3. 5xx.</b> Сервер відповів «мені погано». Той самий запит може спрацювати за секунду.</p>
+    <p class="tip">Пастка: <code>response.json()["results"]</code> одразу — і на будь-яку відмову лог покаже <code>KeyError</code> або <code>JSONDecodeError</code>, а не «сервер відповів 400/500». <b>Спершу статус, потім тіло.</b></p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери ситуацію і спосіб читати відповідь</span>
+    <div class="controls">${Object.entries(CASES).map(([k, c]) => `<button class="btn ghost cs" data-k="${k}" type="button">${c[0]}</button>`).join('')}</div>
+    <div class="controls"><label class="note"><input type="checkbox" id="rfs"> викликати <code>raise_for_status()</code> перед <code>.json()</code></label></div>
+    <pre class="log" id="code"></pre>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  let cur = 'c404';
+  const draw = () => {
+    const c = CASES[cur], rfs = $('#rfs', el).checked;
+    $$('.cs', el).forEach(b => b.classList.toggle('sel', b.dataset.k === cur));
+    $('#code', el).innerHTML = `response = requests.get(url, timeout=5)\n${rfs ? 'response.raise_for_status()\n' : ''}data = response.json()\nprint(data["name"])`;
+    let out, cap;
+    if (cur === 'ok') { out = '<span class="ok">Борщ і Ко</span>'; cap = 'Статус 200, тіло — JSON. Усе як треба.'; }
+    else if (cur === 'transport') { out = `<span class="bad">${esc(c[3])}</span>`; cap = '<b>Транспорт:</b> рядок <code>requests.get</code> сам кинув виняток — до статусів справа не дійшла. <code>raise_for_status</code> тут ні до чого.'; }
+    else if (rfs) { out = `<span class="bad">${esc(c[3])}</span>`; cap = `Виняток чесно каже: <b>сервер відповів ${c[1]}</b>. Тіло помилки не загубилось: воно в <code>exc.response</code>.`; }
+    else if (cur === 'html') { out = '<span class="bad">requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0)</span>'; cap = 'Без перевірки статусу <code>.json()</code> намагається розібрати HTML <code>&lt;html&gt;&lt;title&gt;502 Bad Gateway…</code> і падає з <b>JSONDecodeError</b>. З лога не видно, що сервер відповів 500.'; }
+    else { out = `<span class="bad">KeyError: 'name'</span>`; cap = `Сервер відповів ${c[1]} з тілом-помилкою, а ми полізли по <code>"name"</code>. Лог каже <b>KeyError</b> — і ні слова про ${c[1]}.`; }
+    $('#out', el).innerHTML = out; $('#cap', el).innerHTML = cap;
+  };
+  $$('.cs', el).forEach(b => b.onclick = () => { cur = b.dataset.k; draw(); });
+  $('#rfs', el).onchange = draw; draw();
+});
+
+/* 12. POST */
+add('post', 'POST', (el) => {
+  const T = {
+    noauth: ['без токена', `requests.post(f"{BASE}/orders",\n    json={"restaurant_id": 1, "customer": "Олена", "total": 350},\n    timeout=5)`, 401, J({error: 'потрібен заголовок Authorization: Bearer <токен>'}), 'Сервер навіть не дивиться на тіло — спершу хто ти.'],
+    data: ['data= замість json=', `requests.post(f"{BASE}/orders",\n    data={"restaurant_id": 1, "customer": "Олена", "total": 350},\n    headers=HEADERS, timeout=5)`, 400, J({error: 'тіло запиту — не JSON'}), '<code>data=словник</code> надсилає <b>форму</b> <code>restaurant_id=1&amp;customer=…</code> з <code>Content-Type: application/x-www-form-urlencoded</code>. Сервер чекав JSON.'],
+    bad: ['погані поля', `requests.post(f"{BASE}/orders",\n    json={"restaurant_id": 99, "customer": "", "total": 0},\n    headers=HEADERS, timeout=5)`, 422, J({errors: ['restaurant_id: такого ресторану немає', "customer: обов'язкове поле", 'total: число більше за 0']}), 'JSON правильний, поля — ні. Список помилок — у тілі. Клієнт має його <b>прочитати</b> і показати людині.'],
+    ok: ['усе правильно', `requests.post(f"{BASE}/orders",\n    json={"restaurant_id": 1, "customer": "Олена", "total": 350},\n    headers=HEADERS, timeout=5)`, 201, J({id: 101, status: 'new', restaurant_id: 1, customer: 'Олена', total: 350}), '<b>201 Created.</b> <code>json=</code> сам перетворив словник на JSON і поставив <code>Content-Type: application/json</code>.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 4 · POST, JSON, токен</p>
+    <h2>POST несе тіло — і сервер його перевіряє</h2>
+    <p class="lead">GET читає. POST створює: у запиті з’являється <b>тіло</b> і його <code>Content-Length</code>.</p>
+    <pre class="log">TOKEN = os.environ.get("SMACHNO_TOKEN", "smachno-token")
+HEADERS = {"Authorization": f"Bearer {TOKEN}"}</pre>
+    <p class="tip">Токен — як пароль: не пишемо в код і не комітимо в git. І кладемо в <b>заголовок</b>, не в URL: URL потрапляє в логи nginx, історію браузера, Referer.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Чотири спроби створити замовлення</span>
+    <div class="controls">${Object.entries(T).map(([k, t]) => `<button class="btn ghost t" data-k="${k}" type="button">${t[0]}</button>`).join('')}</div>
+    <pre class="log" id="code"></pre>
+    <pre class="raw" id="res"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    const t = T[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#code', el).textContent = t[1];
+    const reason = {201: 'Created', 400: 'Bad Request', 401: 'Unauthorized', 422: 'Unprocessable Content'}[t[2]];
+    $('#res', el).innerHTML = colorRaw(rawResponse(t[2], reason, t[3]));
+    $('#cap', el).innerHTML = t[4];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('noauth');
+});
+
+/* 13. POST не ідемпотентний */
+add('idem', 'POST', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 4 · Приклад 4.5</p>
+    <h2>Двічі GET — те саме. Двічі POST — два замовлення</h2>
+    <p class="lead"><b>Ідемпотентний</b> запит можна повторити скільки завгодно — результат той самий: <code>GET</code>, <code>HEAD</code>, <code>PUT</code>, <code>DELETE</code>, <code>OPTIONS</code>.</p>
+    <p><code>POST</code> — ні. Якщо POST повернув тайм-аут, ти <b>не знаєш</b>, чи замовлення створилося. Повториш — може вийти два.</p>
+    <p class="tip">Оплата <code>POST /payments</code> повернула тайм-аут. Повторюємо? <b>Ні</b> — ми не знаємо, чи гроші вже пішли. Тут потрібен ключ ідемпотентності, а не повтор.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни «надіслати» кілька разів</span>
+    <div class="controls"><button class="btn" id="g" type="button">GET /restaurants/1</button><button class="btn" id="p" type="button" style="background:var(--ok);border-color:var(--ok)">POST /orders</button><button class="btn ghost" id="r" type="button">POST /reset</button></div>
+    <div class="cards" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h3>GET: ресторан</h3><div id="gl" class="log" style="min-height:160px"></div></div>
+      <div class="card"><h3>POST: замовлення на сервері</h3><div id="pl" class="log" style="min-height:160px"></div></div>
+    </div>
+  </div>`;
+  let n = 0, g = 0;
+  const pl = () => { $('#pl', el).innerHTML = n ? Array.from({length: n}, (_, i) => `<span class="${i ? 'warn' : 'ok'}">#${101 + i} Олена · 350 грн${i ? '  ← дубль!' : ''}</span>`).join('\n') : '<span class="dim">замовлень немає</span>'; };
+  $('#g', el).onclick = () => { g++; $('#gl', el).innerHTML = Array.from({length: Math.min(g, 7)}, () => '<span class="ok">200</span> Борщ і Ко').join('\n') + `\n<span class="dim">${g} запит(ів) — на сервері нічого не змінилось</span>`; };
+  $('#p', el).onclick = () => { n++; pl(); };
+  $('#r', el).onclick = () => { n = 0; g = 0; $('#gl', el).innerHTML = ''; pl(); };
+  pl();
+});
+
+/* 14. Тайм-аут */
+add('timeout', 'Тайм-аути', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 5 · Найважливіші хвилини уроку</p>
+    <h2>Тайм-ауту за замовчуванням немає</h2>
+    <p class="lead">Що буде, якщо сервер прийняв з’єднання і мовчить? Більшість каже: «впаде з помилкою» або «почекає секунд 30». Ні. <code>requests</code> чекатиме <b>вічно</b>.</p>
+    <p>У тебе 20 воркерів. Чужий API завис. За десять хвилин усі 20 стоять на цьому рядку — і твій сервіс лежить. Не через поганий алгоритм, а через одне ненаписане слово.</p>
+    <table class="tbl"><tr><th>Бібліотека</th><th>За замовчуванням</th></tr>
+      <tr><td><code>requests</code></td><td><span class="pill bad">немає — чекає вічно</span></td></tr>
+      <tr><td><code>httpx</code></td><td><span class="pill ok">5 с на кожну фазу</span></td></tr>
+      <tr><td><code>aiohttp</code></td><td><span class="pill warn">300 с (5 хвилин) на весь запит</span></td></tr></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Запит до сервера, що мовчить (/slow, /lab/hang)</span>
+    <div class="controls"><button class="btn" id="a" type="button">requests.get(url)</button><button class="btn ghost" id="b" type="button">… timeout=2</button><button class="btn ghost" id="c" type="button">… timeout=(3.05, 1)</button><button class="btn ghost" id="s" type="button">Ctrl+C</button></div>
+    <div class="clock"><div class="dial"><div class="hand" id="hand"></div><div class="cap"></div></div><div><div class="big" id="sec">0.0 с</div><p class="note" id="st">Натисни кнопку.</p></div></div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt;</span></pre>
+    <div class="caption"><b>connect</b> — скільки чекаємо, щоб з’єднання встановилося (мало: якщо TCP не піднявся за 3 с, не підніметься). <b>read</b> — скільки чекаємо <b>між байтами</b> відповіді. Це не ліміт на весь запит: сервер, що шле по байту на секунду, ніколи не впіймається.</div>
+  </div>`;
+  const run = async (limit, label) => {
+    const my = ++ctx.run; const t0 = performance.now();
+    $('#out', el).innerHTML = `<span class="dim">&gt;&gt;&gt; ${esc(label)}</span>`;
+    $('#st', el).textContent = limit ? 'чекаємо…' : 'чекаємо… і чекатимемо. Спробуй Ctrl+C.';
+    while (my === ctx.run) {
+      const s = (performance.now() - t0) / 1000;
+      $('#sec', el).textContent = s.toFixed(1) + ' с';
+      $('#hand', el).style.transform = `rotate(${180 + s * 36}deg)`;
+      if (limit && s >= limit) {
+        $('#sec', el).textContent = limit.toFixed(2) + ' с';
+        $('#out', el).innerHTML += `\n<span class="warn">ReadTimeout after ${limit.toFixed(2)}s\nHTTPConnectionPool(host='127.0.0.1', port=8029): Read timed out. (read timeout=${limit})</span>`;
+        $('#st', el).textContent = 'Чіткий виняток замість тиші.'; return;
+      }
+      await sleep(50);
+    }
+  };
+  $('#a', el).onclick = () => run(0, 'requests.get("http://127.0.0.1:8029/lab/hang")');
+  $('#b', el).onclick = () => run(2, 'requests.get(url, timeout=2)');
+  $('#c', el).onclick = () => run(1, 'requests.get(url, timeout=(3.05, 1))   # (connect, read)');
+  $('#s', el).onclick = () => { ctx.run++; $('#out', el).innerHTML += '\n<span class="bad">KeyboardInterrupt</span>\n<span class="dim"># на Windows Ctrl+C може не перервати читання з мережі — тоді Ctrl+Break або закрити вікно. Це теж ціна відсутнього тайм-ауту.</span>'; $('#st', el).textContent = 'Зупинили руками.'; };
+});
+
+/* 15. Ієрархія винятків */
+add('exceptions', 'Тайм-аути', (el) => {
+  const T = [
+    [0, 'RequestException', 'Предок усіх помилок requests. Ловити його — «будь-що пішло не так».'],
+    [1, 'ConnectionError', 'Не з’єдналися: сервер вимкнений, DNS не знайшов ім’я. → Повторити пізніше.'],
+    [2, 'ConnectTimeout', 'Не встигли з’єднатися. Нащадок і ConnectionError, і Timeout.'],
+    [1, 'Timeout', 'Будь-який тайм-аут.'],
+    [2, 'ReadTimeout', 'З’єдналися, але відповідь не прийшла вчасно. → Повторити, якщо запит ідемпотентний.'],
+    [1, 'HTTPError', 'Поганий статус — кидає лише raise_for_status(). → 4xx виправити запит, 5xx повторити.'],
+    [1, 'JSONDecodeError', '.json() для тіла, яке не JSON. → Перевірити статус і Content-Type.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 5 · Ієрархія винятків</p>
+    <h2>Кожен виняток каже, що робити далі</h2>
+    <p class="lead">Ловимо не «все підряд», а те, на що знаємо відповідь.</p>
+    <pre class="log">try:
+    response = requests.get(url, timeout=(3.05, 10))
+    response.raise_for_status()
+except requests.Timeout:
+    ...   <span class="dim"># не встиг — повторити пізніше</span>
+except requests.ConnectionError:
+    ...   <span class="dim"># не дійшли — сервер лежить?</span>
+except requests.HTTPError as exc:
+    ...   <span class="dim"># exc.response.status_code, exc.response.text</span></pre>
+    <p class="note">У <code>httpx</code>: транспорт — <code>httpx.RequestError</code> (усередині <code>ConnectError</code>, <code>ReadTimeout</code>), поганий статус — <code>httpx.HTTPStatusError</code>, спільний предок — <code>httpx.HTTPError</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни клас</span>
+    <div style="display:flex;flex-direction:column;gap:6px">${T.map((t, i) => `<button class="card pickable ex" data-i="${i}" type="button" style="margin-left:${t[0] * 32}px;padding:8px 14px"><span class="mono" style="font-weight:700">${t[0] ? '└ ' : ''}${t[1]}</span></button>`).join('')}</div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const pick = i => { $$('.ex', el).forEach((b, j) => b.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = `<b>${T[i][1]}.</b> ${esc(T[i][2])}`; };
+  $$('.ex', el).forEach(b => b.onclick = () => pick(+b.dataset.i)); pick(4);
+});
+
+/* 16. Повтори */
+add('retry', 'Повтори і Session', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 6 · Повторні спроби</p>
+    <h2>Повторювати — так. Але з двома умовами</h2>
+    <p><b>1. Лише ідемпотентні запити.</b> <code>urllib3</code> знає це за тебе: <code>Retry.DEFAULT_ALLOWED_METHODS</code> = DELETE, GET, HEAD, OPTIONS, PUT, TRACE. Ні POST, ні PATCH.</p>
+    <p><b>2. Пауза має рости.</b> Сервіс впав під навантаженням, а ти шлеш повтори без пауз — ти його добиваєш. Це <b>retry storm</b>.</p>
+    <p class="note">4xx у список повторів не входять: повторювати «ти передав поганий статус» — просто повторювати помилку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">/flaky: двічі 503, потім 200</span>
+    <div class="range"><span>перша пауза (backoff)</span><input type="range" id="b" min="0.1" max="1" step="0.1" value="0.2"><b id="bv"></b></div>
+    <div class="range"><span>максимум спроб</span><input type="range" id="n" min="1" max="5" step="1" value="4"><b id="nv"></b></div>
+    <div class="controls"><button class="btn" id="g" type="button">GET /flaky</button><button class="btn ghost" id="p" type="button">POST /orders (тайм-аут)</button><button class="btn ghost" id="x" type="button">GET /restaurants/42</button></div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt;</span></pre>
+  </div>`;
+  const upd = () => { $('#bv', el).textContent = (+$('#b', el).value).toFixed(1) + ' с'; $('#nv', el).textContent = $('#n', el).value; };
+  ['b', 'n'].forEach(k => $('#' + k, el).addEventListener('input', upd)); upd();
+  const log = (s) => { $('#out', el).innerHTML += '\n' + s; };
+  $('#g', el).onclick = async () => {
+    const my = ++ctx.run, base = +$('#b', el).value, max = +$('#n', el).value; let t = 0;
+    $('#out', el).innerHTML = '<span class="dim">&gt;&gt;&gt; get_with_retry(f"{BASE}/flaky")</span>';
+    for (let a = 1; a <= max; a++) {
+      await sleep(300); if (my !== ctx.run) return;
+      if (a <= 2) {
+        log(`<span class="bad">спроба ${a}: 503</span>`);
+        if (a === max) { log('<span class="bad">RuntimeError: спроби скінчились</span>'); return; }
+        const pause = base * 2 ** (a - 1); t += pause;
+        log(`<span class="dim">  пауза ${pause.toFixed(1)} с…</span>`); await sleep(pause * 1000); if (my !== ctx.run) return;
+      } else { log(`<span class="ok">спроба ${a}: 200 {'ok': True, 'attempt': ${a}}</span>\n<span class="dim">разом пауз: ${t.toFixed(1)} с</span>`); return; }
+    }
+  };
+  $('#p', el).onclick = () => { ctx.run++; $('#out', el).innerHTML = '<span class="dim">&gt;&gt;&gt; POST /orders → ReadTimeout</span>\n<span class="warn">не повторюємо: POST не ідемпотентний.\nЗамовлення могло вже створитися — повтор дасть дубль.</span>'; };
+  $('#x', el).onclick = () => { ctx.run++; $('#out', el).innerHTML = '<span class="dim">&gt;&gt;&gt; GET /restaurants/42</span>\n<span class="warn">спроба 1: 404 — не повторюємо.\n4xx: винен запит, а не сервер. Хоч сто разів — буде 404.</span>'; };
+});
+
+/* 17. Session */
+add('session', 'Повтори і Session', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 6 · Друге «за замовчуванням»</p>
+    <h2>З’єднання, яке ми викидаємо</h2>
+    <p class="lead">Кожен <code>requests.get(...)</code> створює клієнта, відкриває нове TCP-з’єднання, робить один запит і <b>викидає</b> все разом із пулом.</p>
+    <p><code>requests.Session()</code> (і <code>httpx.Client</code>) тримає з’єднання відкритим (<code>keep-alive</code>) і бере його для наступного запиту. Плюс спільні заголовки: <code>Authorization</code> пишеш один раз.</p>
+    <pre class="log">with requests.Session() as session:
+    session.headers.update(HEADERS)
+    for _ in range(N):
+        session.get(f"{BASE}/tasks/1", timeout=5)</pre>
+    <p class="tip">Правило: <b>один клієнт на застосунок</b>, створений на старті, закритий на зупинці. Не один на функцію і не один на цикл. <code>with</code> — не косметика, а закриття сокетів.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Порахуй сам: N запитів до сервера</span>
+    <div class="range"><span>запитів N</span><input type="range" id="n" min="10" max="500" step="10" value="200"><b id="nv"></b></div>
+    <div class="range"><span>ціна з’єднання (TCP+TLS)</span><input type="range" id="h" min="0" max="100" step="1" value="20"><b id="hv"></b></div>
+    <div class="range"><span>сам запит</span><input type="range" id="q" min="0.2" max="5" step="0.1" value="0.5"><b id="qv"></b></div>
+    <div class="cards" style="grid-template-columns:1fr 1fr">
+      <div class="card"><span class="pill bad" style="align-self:flex-start">requests.get × N</span><div class="big" id="t1"></div><span class="note" id="c1"></span></div>
+      <div class="card"><span class="pill ok" style="align-self:flex-start">Session().get × N</span><div class="big" id="t2"></div><span class="note" id="c2"></span></div>
+    </div>
+    <div class="tl" id="tl"></div>
+    <p class="note">Наша TaskFlow-заглушка рахує з’єднання сама: <code>/lab/stats</code>. На localhost з’єднання майже безкоштовне (0.46 с проти 0.30 с), а з <code>TASKFLOW_HANDSHAKE_DELAY=0.02</code> — <b>4.95 с проти 0.38 с</b> і <b>200 з’єднань проти 1</b>.</p>
+  </div>`;
+  const draw = () => {
+    const n = +$('#n', el).value, h = +$('#h', el).value, q = +$('#q', el).value;
+    $('#nv', el).textContent = n; $('#hv', el).textContent = h + ' мс'; $('#qv', el).textContent = q + ' мс';
+    const t1 = n * (h + q) / 1000, t2 = (h + n * q) / 1000;
+    $('#t1', el).textContent = t1.toFixed(2) + ' с'; $('#t2', el).textContent = t2.toFixed(2) + ' с';
+    $('#c1', el).textContent = `${n} з’єднань · ${n} рукостискань`; $('#c2', el).textContent = '1 з’єднання · 1 рукостискання';
+    const total = Math.max(t1, 0.001), k = 10, W = v => (v / total * 100).toFixed(2) + '%';
+    let rows = '';
+    for (let i = 0; i < k; i++) {
+      const s1 = i * (h + q) / 1000;
+      rows += `<div class="tl-row"><span>get ${i + 1}</span><div class="tl-track"><div class="tl-bar hs" style="left:${W(s1)};width:${W(h / 1000)}"></div><div class="tl-bar" style="left:${W(s1 + h / 1000)};width:${W(q / 1000)}"></div></div></div>`;
+    }
+    $('#tl', el).innerHTML = `<span class="note">Перші 10 запитів без Session: <span style="color:var(--hot-ink)">■</span> рукостискання, <span style="color:var(--signal)">■</span> запит</span>` + rows;
+  };
+  ['n', 'h', 'q'].forEach(k => $('#' + k, el).addEventListener('input', draw)); draw();
+});
+
+/* 18. Одночасні запити */
+add('concurrency', 'Одночасні запити', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 7 · httpx, gather, Semaphore</p>
+    <h2>20 запитів по 0,2 секунди</h2>
+    <p class="lead">Що робив процесор ці 4 секунди? <b>Нічого — чекав.</b> Це задача, що чекає, і ми вже знаємо, що з нею робити: потоки або asyncio.</p>
+    <pre class="log">async with httpx.AsyncClient(base_url=BASE, timeout=10) as client:
+    async def one(project_id):
+        async with semaphore:                <span class="dim"># ворота: не більше 5 разом</span>
+            response = await client.get(f"/projects/{project_id}/tasks")
+        response.raise_for_status()
+        return response.json()["count"]
+    counts = await asyncio.gather(*(one(p) for p in range(1, 21)))</pre>
+    <p class="tip">Двадцять одночасних запитів чужий API переживе. Двісті — привід для 429 і бану. <code>Semaphore</code> міняє швидкість на те, щоб нас не забанили — і це <b>правильний</b> обмін.</p>
+    <details class="reveal"><summary>🔮 А якщо замінити gather на for з await усередині?</summary>Знову ~4 секунди: кожен <code>await</code> чекає свою відповідь, перш ніж почати наступний запит. Сам по собі <code>async</code> нічого не прискорює — прискорює <b>одночасність</b> (gather).</details>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери спосіб — дивись часову шкалу</span>
+    <div class="controls"><button class="btn ghost md" data-m="seq" type="button">по черзі</button><button class="btn ghost md" data-m="all" type="button">gather</button><button class="btn ghost md" data-m="sem" type="button">gather + Semaphore</button></div>
+    <div class="range"><span>Semaphore(<i>limit</i>)</span><input type="range" id="lim" min="1" max="20" step="1" value="5"><b id="lv"></b></div>
+    <div class="tl" id="tl"></div>
+    <div class="tl-axis" id="ax"></div>
+    <div class="stats"><div class="stat"><span class="sl">разом</span><span class="big" id="tot"></span></div><div class="stat"><span class="sl">на заглушці виміряно</span><span class="big" id="real" style="font-size:28px"></span></div></div>
+  </div>`;
+  let mode = 'seq';
+  const draw = async () => {
+    const my = ++ctx.run, lim = +$('#lim', el).value, d = 0.2, n = 20;
+    $('#lv', el).textContent = lim;
+    $$('.md', el).forEach(b => b.classList.toggle('sel', b.dataset.m === mode));
+    const starts = Array.from({length: n}, (_, i) => mode === 'seq' ? i * d : mode === 'all' ? 0 : Math.floor(i / lim) * d);
+    const total = Math.max(...starts) + d, scale = Math.max(4.0, total);
+    $('#tl', el).innerHTML = starts.map((s, i) => `<div class="tl-row"><span>p${i + 1}</span><div class="tl-track"><div class="tl-bar" data-l="${(s / scale * 100).toFixed(2)}" style="left:${(s / scale * 100).toFixed(2)}%;width:0"></div></div></div>`).join('');
+    $('#ax', el).innerHTML = [0, 1, 2, 3, 4].map(x => `<span>${x} с</span>`).join('');
+    $('#tot', el).textContent = '…';
+    $('#real', el).textContent = {seq: 'sync 4.12 с', all: 'async 0.32 с', sem: lim === 5 ? 'limit 5: 0.92 с' : '—'}[mode];
+    const bars = $$('.tl-bar', el), t0 = performance.now(), speed = 1.2;   // 1 с шкали ≈ 0.83 с анімації
+    while (my === ctx.run) {
+      const t = (performance.now() - t0) / 1000 * speed;
+      bars.forEach((b, i) => { const w = Math.max(0, Math.min(d, t - starts[i])); b.style.width = (w / scale * 100).toFixed(2) + '%'; });
+      $('#tot', el).textContent = Math.min(t, total).toFixed(2) + ' с';
+      if (t >= total) return;
+      await sleep(30);
+    }
+  };
+  $$('.md', el).forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+  $('#lim', el).addEventListener('input', () => { if (mode !== 'sem') mode = 'sem'; draw(); });
+  draw();
+});
+
+/* 19. Три бібліотеки */
+add('libs', 'Одночасні запити', (el) => {
+  const rows = [
+    ['Синхронний', 'так', 'так (Client)', 'ні'],
+    ['Асинхронний', 'ні', 'так (AsyncClient)', 'так'],
+    ['Тайм-аут за замовчуванням', 'немає', '5 с', '300 с'],
+    ['Редиректи', 'іде сам', 'лише follow_redirects=True', 'іде сам'],
+    ['None у params', 'зникає', '?status=', 'помилка'],
+    ['Поганий статус', 'HTTPError', 'HTTPStatusError', 'ClientResponseError'],
+    ['HTTP/2', 'ні', 'так (httpx[http2])', 'ні'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Розділ 7–8 · Вибір бібліотеки</p>
+    <h2>requests, httpx, aiohttp — що й коли</h2>
+    <p><b>Новий проєкт</b> — <code>httpx</code>: один API для sync і async, ті самі виклики в тестах, безпечний тайм-аут.</p>
+    <p><b>aiohttp</b> — якщо проєкт уже на ньому, або потрібен його сервер чи WebSocket-клієнт. Відповідь — контекстний менеджер, а <code>await response.json()</code> — бо тіло ще в дорозі.</p>
+    <p><b>requests</b> — коли потрібен простий синхронний скрипт. Він усюди і нікого не здивує.</p>
+    <p class="tip green">Розділ 8: власний клієнт <code>SmachnoClient</code> ховає URL, токен, тайм-аут і перетворює статуси на зрозумілі винятки (<code>NotFound</code>, <code>ValidationFailed</code>). Код, що його викликає, не знає про HTTP.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Порівняння</span>
+    <table class="tbl"><tr><th></th><th>requests</th><th>httpx</th><th>aiohttp</th></tr>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table>
+  </div>`;
+});
+
+/* 20. Карта матеріалів */
+add('map', 'Матеріали', (el) => {
+  const R = [
+    ['0', 'Ми більше не сервер', 'b0_first_call.py', '0 · навчальний API'],
+    ['1', 'requests: читаємо і пишемо', 'b1_tasks.py · b1_injection.py · b1_create.py · b1_statuses.py · b1_html_error.py', '1 шлях запиту · 2 requests · 3 статуси · 4 POST'],
+    ['2', 'Тайм-аут, якого немає', 'b2_hang.py · b2_hang_fixed.py', '5 · тайм-аути, винятки'],
+    ['3', 'З’єднання, яке викидаємо', 'b3_reuse.py · b3_retry.py', '6 · повтори, Session'],
+    ['4', 'httpx, async, aiohttp', 'b4_httpx_tasks.py · b4_client.py · b4_sync_all.py · b4_async_all.py · b4_bounded.py · b4_aio_all.py', '7 · одночасні запити · 8 свій клієнт'],
+  ];
+  el.className += ' wide';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що де лежить</p>
+    <h2>Блок уроку ↔ скрипт ↔ розділ ноутбука</h2>
+    <p class="lead">Скрипти — у теці <code>taskflow_examples/</code>, працюють проти <code>taskflow_stub.py</code> (порт 8029). Ноутбук <code>note_lesson_32_http.ipynb</code> — проти <code>smachno_api.py</code> (порт 8031). Ідея одна, сервери різні.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><tr><th>Блок</th><th>Тема</th><th>Скрипти (taskflow_examples/)</th><th>Розділи ноутбука</th></tr>${R.map(r => `<tr><td class="mono"><b>${r[0]}</b></td><td>${r[1]}</td><td class="mono" style="font-size:13px">${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table>
+    <pre class="log"><span class="dim"># термінал 1</span>
+python taskflow_stub.py
+<span class="dim"># термінал 2</span>
+$env:TASKFLOW_TOKEN = "dev-token-change-me"
+python taskflow_examples/b0_first_call.py
+<span class="ok">200 OK
+application/json
+GET http://127.0.0.1:8029/projects
+20 projects
+{'id': 1, 'name': 'Project 1', 'slug': 'project-1', 'owner_id': 1}</span></pre>
+  </div>`;
+});
+
+/* 21. Порт зайнятий */
+add('port', 'Матеріали', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Коли щось не так</p>
+    <h2>404 — але не від твого сервера</h2>
+    <p class="lead">Порт — це «квартира» програми на комп’ютері. Один порт слухає лише одна програма.</p>
+    <p>Якщо на порту 8000 уже працює інший твій проєкт (наприклад, Django з минулого уроку), твій запит прийде <b>до нього</b>. І він чесно відповість: «404 Page not found» — у нього такого шляху немає.</p>
+    <p class="tip">Перевір, <b>хто</b> відповідає: відкрий <code>/docs</code> або <code>/</code>, подивись на заголовок <code>server</code>. Виправлення — зупини іншу програму або запусти свій сервер на іншому порту.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Хто відповів?</span>
+    <div class="controls"><button class="btn ghost w" data-k="mine" type="button">Мій FastAPI на порту</button><button class="btn ghost w" data-k="other" type="button">Інший проєкт на тому ж порту</button><button class="btn ghost w" data-k="none" type="button">На порту нікого</button></div>
+    <pre class="raw" id="r"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const V = {
+    mine: [rawResponse(200, 'OK', J({name: 'Smachno API', docs: '/docs'})), 'Заголовок <code>server: uvicorn</code>, JSON, є <code>/docs</code> — це наш сервер.'],
+    other: ['HTTP/1.1 404 Not Found\nserver: daphne\ncontent-type: text/html; charset=utf-8\n\n<title>Page not found at /filter_telegrams/</title>\nUsing the URLconf defined in config.urls, Django tried these URL patterns…', 'HTML-сторінка Django, <code>server</code> — інший. Наш код тут ні до чого: <b>порт зайнятий іншою програмою</b>. Зупини її або обери інший порт.'],
+    none: ['', '<span class="pill bad">ConnectionError</span> — <code>[WinError 10061]</code> / <code>Connection refused</code>. Відповіді немає взагалі: на цьому порту ніхто не слухає. Сервер не запущений?'],
+  };
+  const show = k => { $$('.w', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][0] ? colorRaw(V[k][0]) : '<span class="dim">… (тиша — з’єднання відхилено)</span>'; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.w', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('other');
+});
+
+/* 22. Квіз */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['requests.get(...) повернув об’єкт. Це означає, що все добре?', ['Так, інакше був би виняток', 'Ні — лише що сервер відповів', 'Так, якщо є тіло', 'Лише для GET'], 1, 'requests не кидає виняток на 4xx/5xx. Спершу статус: <code>raise_for_status()</code> або <code>response.ok</code>.'],
+    ['Скільки чекатиме requests.get(url) без timeout, якщо сервер мовчить?', ['30 секунд', '5 хвилин', 'Вічно', '5 секунд'], 2, 'У requests тайм-ауту за замовчуванням немає. У httpx — 5 с, в aiohttp — 300 с.'],
+    ['timeout=5 — п’ять секунд чого?', ['Усього запиту', 'З’єднання і паузи між байтами відповіді', 'Лише DNS', 'Лише відповіді сервера цілком'], 1, 'Це не ліміт на весь запит. Сервер, що шле по байту на секунду, тайм-аут не спрацює.'],
+    ['Ти пишеш response.json()["results"], а фільтр — status=banana. Що в лозі?', ['HTTPError 400', 'KeyError: \'results\'', 'JSONDecodeError', 'Нічого'], 1, 'Сервер відповів 400 з конвертом error, а ми пішли по results. Статус до лога не дійшов.'],
+    ['Оплата POST /payments повернула тайм-аут. Повторюємо?', ['Так, тричі з паузою', 'Так, один раз', 'Ні — гроші могли вже піти', 'Лише якщо 503'], 2, 'POST не ідемпотентний. Тут потрібен ключ ідемпотентності, а не повтор.'],
+    ['with httpx.Client(...) усередині циклу на 50 запитів. Скільки з’єднань покаже /lab/stats?', ['1', '5', '50', '0'], 2, 'Кожен прохід створює нового клієнта з новим пулом і закриває його. Код «правильний», але з’єднання не перевикористовується.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Шість питань без коду</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} з ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 23. Підсумок */
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>Чотири речення, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Два «за замовчуванням» не для продакшну: <b>тайм-ауту немає</b> і <b>з’єднання викидається</b>. Пиши <code>timeout=</code> завжди і тримай один <code>Session</code>/<code>Client</code>.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Спершу статус, потім тіло. <code>raise_for_status()</code> перед <code>.json()</code>.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Значення — через <code>params=</code> і <code>json=</code>, токен — у заголовку зі змінної середовища.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Повторюємо лише ідемпотентне і з паузою. Багато запитів — <code>gather</code>, обмежений <code>Semaphore</code>.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг рішень уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['Стали клієнтом', 'Читаємо відповідь: статус, заголовки, тіло', 'Параметри — через params, не склеюванням', 'Три види збоїв; raise_for_status() перед json()', 'Ставимо тайм-аут — бо його немає', 'Не викидаємо з’єднання: Client під with', 'Повторюємо лише ідемпотентне, з паузою', 'Багато запитів: gather 4 с → 0,3 с'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${L[i]}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker Compose — від одного контейнера до сервера</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Docker Compose — від одного контейнера до сервера» --- */
+/* вузли схеми потоку (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+.split { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 28px; align-items: start; }
+/* карта архітектури */
+.arch { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
+.zone { border: 2px dashed var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--card); min-width: 0; }
+.zone .zl { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.zone.z-edge { border-color: var(--hot); }
+.zone.z-back { border-color: var(--signal); }
+.zone.z-files { border-style: dotted; }
+.arch .fn { padding: 8px; }
+/* дві зони довіри */
+.zones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.zone2 { border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; border: 2px solid var(--line); }
+.zone2.bad { background: var(--bad-soft); border-color: var(--bad); }
+.zone2.ok { background: var(--ok-soft); border-color: var(--ok); }
+.queries i.zero { background: var(--muted); }
+@media (max-width: 900px) { .fgrid, .split, .zones { grid-template-columns: 1fr; } .arch { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Docker Compose і деплой</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const NH = 'https://nikoriakviktor.github.io/news_hub/';
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+const flowNode = n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`;
+const playNodes = async (el, ctx, caps, ms) => {
+  const my = ++ctx.run, nodes = $$('.flow .node', el);
+  nodes.forEach(n => n.classList.remove('on', 'done'));
+  for (let i = 0; i < nodes.length; i++) {
+    if (i) nodes[i - 1].classList.replace('on', 'done');
+    nodes[i].classList.add('on'); if (caps) $('#cap', el).innerHTML = caps[i];
+    await sleep(ms); if (my !== ctx.run) return;
+  }
+  nodes[nodes.length - 1].classList.replace('on', 'done');
+};
+
+/* 1. Титул */
+add('start', 'Навіщо Compose', (el, ctx) => {
+  const N = [
+    ['🌐', 'Браузер · Telegram', 'https://домен/api/news'],
+    ['🔥', 'Сервер (VPS) + ufw', 'відкриті лише 22, 80, 443'],
+    ['🚦', 'nginx', 'єдиний вхід; мережа edge'],
+    ['⚡', 'api ×N', 'uvicorn, образ news_hub:49'],
+    ['🐘', 'postgres', 'дані на томі pgdata'],
+    ['🧰', 'redis', 'кеш, rate limit, статуси задач'],
+    ['📄', 'docker-compose.yml + .env', 'описують усе це одним файлом'],
+  ];
+  const C = [
+    'Запит приходить з інтернету: від браузера, від <b>curl</b> або від <b>Telegram</b> (webhook бота).',
+    'Він потрапляє на <b>сервер</b> — звичайний Linux з Docker. Firewall пропускає лише SSH і веб.',
+    '<b>nginx</b> — єдиний контейнер з відкритим портом. Він приймає запит і передає його далі.',
+    '<b>api</b> — наш образ з уроку 49. Назовні не відкритий: до нього можна дістатись лише через nginx.',
+    'api ходить у <b>postgres</b> за іменем сервісу. Дані лежать на томі й переживають перезапуск.',
+    'І в <b>redis</b> — теж за іменем. Сюди ж дивляться всі репліки api: лічильники спільні.',
+    'Хто це все запускає, з’єднує і стежить за порядком? <b>Compose</b>: один файл, одна команда <code>docker compose up -d --wait</code>.',
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 50 · Docker Compose + деплой</p>
+    <h1>Від одного контейнера до сервера</h1>
+    <p class="lead">В уроці 49 <code>news_hub</code> став образом. Але образ — ще не система: поруч мають жити PostgreSQL, Redis, міграції й nginx. Сьогодні описуємо їх <span class="key">одним файлом</span> — і переносимо на <span class="key">сервер</span>.</p>
+    <p>Приклади — два проєкти курсу: <code>news_hub</code> (FastAPI) і <code>crispy_notes_project</code> (Django, чат).</p>
+    <p class="tip">Головне речення: <span class="key">Compose — це опис системи у файлі</span>: які контейнери, як вони з’єднані, що зберігають і в якому порядку стартують.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Уся картина: шлях запиту на сервері</span>
+    <div class="flow">${N.map(flowNode).join('')}</div>
+    <div class="caption" id="cap">Сім частин одного стеку. Натисни «Пройти».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Пройти шлях запиту</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playNodes(el, ctx, C, 1500);
+});
+
+/* 2. Пригадай */
+add('recall', 'Навіщо Compose', (el) => {
+  const Q = [
+    ['Що означає <code>localhost</code> усередині контейнера?', 'Сам контейнер. Інші контейнери — за іменем у спільній мережі (<code>postgres</code>, <code>redis</code>).'],
+    ['Чим <code>/health</code> відрізняється від <code>/health/ready</code>?', '<code>/health</code> — процес відповідає (його питає HEALTHCHECK образу). <code>/health/ready</code> — ще й база й Redis доступні, інакше <b>503</b>.'],
+    ['Як працює rate limit входу адміна і за чим він рахує спроби?', 'Лічильник у Redis за ключем <code>rate:login:&lt;IP клієнта&gt;</code>: 5 спроб за 300 с, далі <b>429</b>. IP береться з <code>request.client.host</code> — запам’ятай це, сьогодні він зламається.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Пригадай</p>
+    <h2>Три речі з попередніх уроків</h2>
+    <p class="lead">Сьогодні вони знадобляться всі три: імена сервісів — для мережі Compose, <code>/health/ready</code> — для порядку запуску, rate limit — для nginx.</p>
+    <p>Спершу відповідай уголос, потім розгортай.</p>
+    <p class="note">Ще знадобляться: образ, том, мережа (49), webhook Telegram (47), чат на WebSocket (46), <code>set -euo pipefail</code> (бонус Linux).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Пригадай</span>
+    ${Q.map((q, i) => `<details class="reveal"><summary>${i + 1}. ${q[0]}</summary>${q[1]}</details>`).join('')}
+  </div>`;
+});
+
+/* 3. Проблема: усе руками */
+add('problem', 'Навіщо Compose', (el, ctx) => {
+  const CMD = [
+    ['docker network create newsnet', 'мережа, щоб контейнери бачили один одного за іменем'],
+    ['docker volume create pgdata', 'том для бази'],
+    ['docker run -d --name redis --network newsnet redis:7-alpine', 'Redis'],
+    ['docker run -d --name postgres --network newsnet \\\n  -v pgdata:/var/lib/postgresql/data \\\n  -e POSTGRES_DB=news_hub -e POSTGRES_USER=news -e POSTGRES_PASSWORD=… \\\n  postgres:16-alpine', 'база; пароль — прямо в команді'],
+    ['# …зачекати, поки база підніметься. Скільки? 5 с? 20?', 'порядок і очікування — у твоїй голові'],
+    ['docker run --rm --network newsnet -e DATABASE_URL=… news_hub:49 alembic upgrade head', 'міграції — окремим контейнером'],
+    ['docker run -d --name api --network newsnet \\\n  -e DATABASE_URL=… -e REDIS_URL=… -e ADMIN_PASSWORD_HASH=… \\\n  -e JWT_SECRET=… -e BOT_TOKEN=… … news_hub:49', 'API і десяток змінних'],
+    ['docker run -d --name bot --network newsnet -e … news_hub:49 python -m news_hub.bot', 'бот (worker) — ще раз ті самі змінні'],
+    ['docker run -d --name nginx --network newsnet -p 80:80 \\\n  -v $PWD/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.27-alpine', 'nginx — і лише він з портом'],
+  ];
+  const FLAW = [
+    ['🧠 Порядок — у голові', 'Запустив api раніше за міграції — 500 на кожен запит.'],
+    ['⏱️ «Зачекати» — скільки?', 'sleep 10 то замало, то зайве. Ніхто не перевіряє, що база справді готова.'],
+    ['🔑 Паролі в історії shell', 'Кожен <code>-e POSTGRES_PASSWORD=…</code> лишається в <code>~/.bash_history</code>.'],
+    ['🔁 Оновлення = все наново', 'Нова версія — зупинити, видалити, повторити 9 команд і не помилитись.'],
+    ['🌙 Перезавантаження сервера', 'О 3-й ночі сервер перезавантажився. Хто підніме стек?'],
+  ];
+  let n = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>Як запустити news_hub без Compose</h2>
+    <p class="lead">Застосунок — це не один контейнер: <b>api + postgres + redis + бот + міграції + nginx</b>. Спробуй підняти все командою <code>docker run</code>.</p>
+    <p>Як би ти це розв’язав? Перша думка — записати команди в <code>deploy.sh</code>. Але скрипт не знає, що вже запущено, не чекає на «готовий» і падає посередині.</p>
+    <div class="stats"><div class="stat"><span class="sl">Команд</span><span class="big" id="cnt">0</span></div></div>
+    <div id="fl"></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Термінал сервера</span>
+    <pre class="log" id="lg"><span class="dim"># натисни «Наступна команда»</span></pre>
+    <div class="controls"><button class="btn" id="nx" type="button">Наступна команда</button><button class="btn ghost" id="cp" type="button">А як у Compose?</button></div>
+    <div class="caption" id="cap">Кожен рядок — те, що ти робив руками в уроці 49.</div>
+  </div>`;
+  const lg = $('#lg', el);
+  $('#nx', el).onclick = () => {
+    if (n >= CMD.length) return;
+    if (!n) lg.innerHTML = '';
+    lg.innerHTML += `${n ? '\n' : ''}<span class="${CMD[n][0].startsWith('#') ? 'warn' : 'ok'}">${esc(CMD[n][0].startsWith('#') ? CMD[n][0] : '$ ' + CMD[n][0])}</span>`;
+    $('#cap', el).innerHTML = `<b>${n + 1}.</b> ${CMD[n][1]}`;
+    n++; $('#cnt', el).textContent = n;
+    if (n === CMD.length) {
+      $('#nx', el).disabled = true;
+      $('#fl', el).innerHTML = `<div class="cards">${FLAW.map(f => `<div class="card pop"><h3>${f[0]}</h3><span class="note">${f[1]}</span></div>`).join('')}</div>`;
+    }
+  };
+  $('#cp', el).onclick = () => {
+    ctx.run++;
+    lg.innerHTML = `<span class="dim"># усе вище — описано в docker-compose.yml, паролі — у .env</span>\n<span class="ok">$ docker compose up -d --build --wait</span>\n Container news_hub-redis-1 <span class="ok">Healthy</span>\n Container news_hub-postgres-1 <span class="ok">Healthy</span>\n Container news_hub-migrate-1 Exited\n Container news_hub-api-1 <span class="ok">Healthy</span>\n Container news_hub-nginx-1 <span class="ok">Healthy</span>`;
+    $('#cap', el).innerHTML = '<b>Одна команда.</b> Compose сам створює мережу й том, запускає в правильному порядку, чекає «healthy» і каже, що саме зламалось. <code>restart: unless-stopped</code> піднімає стек після перезавантаження.';
+  };
+});
+
+/* 4. Історія */
+add('history', 'Навіщо Compose', (el, ctx) => {
+  const T = [
+    ['2013', 'Fig', 'Невеликий стартап Orchard робить інструмент <b>Fig</b>: описати контейнери застосунку у файлі <code>fig.yml</code> і підняти все однією командою.'],
+    ['2014', 'Fig → Docker Compose', 'Docker купує Orchard. Fig стає <b>Docker Compose</b> — окрема програма <code>docker-compose</code> на Python.'],
+    ['2020', 'Compose Specification', 'Формат файлу стає відкритою специфікацією: той самий опис розуміють не лише інструменти Docker.'],
+    ['V2', 'docker compose', 'Compose переписано на Go як плагін Docker: команда <code>docker compose</code> — <b>з пробілом</b>.'],
+    ['2023', 'Кінець v1', 'Стара <code>docker-compose</code> (з дефісом) більше не оновлюється. У старих туторіалах вона ще трапляється.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки взялося</p>
+    <h2>Від Fig до <code>docker compose</code></h2>
+    <p class="lead">Проблема «багато контейнерів — багато команд» з’явилась одразу з Docker. Її розв’язали тим самим прийомом, що й Dockerfile: <b>описати, а не робити руками</b>.</p>
+    <p>Dockerfile описує <b>один образ</b>. Compose-файл описує <b>систему з кількох контейнерів</b>: сервіси, мережі, томи, змінні, залежності.</p>
+    <p class="tip blue">Рядок <code>version: "3.8"</code> на початку файлу — пережиток. Сучасний Compose його ігнорує й попереджає, що поле застаріле. У нашому файлі його немає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Коротка історія</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:56px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playNodes(el, ctx, null, 1500);
+});
+
+/* 5. Де запускати і слабкі місця */
+add('choice', 'Навіщо Compose', (el) => {
+  const W = [
+    ['🖥️ Один сервер', 'Сервер упав — упало все.', 'Бекап на інший сервер; для більшого — кілька серверів і Kubernetes'],
+    ['⏳ Простій при оновленні', 'Старий api зупинено, новий ще стартує — ~10 с помилок 502.', 'Дві репліки з перезапуском по черзі або blue-green'],
+    ['🔎 nginx не бачить нових реплік', 'Адреси <code>api</code> nginx бере один раз, при старті.', '<code>nginx -s reload</code> після <code>--scale</code>'],
+    ['📈 Немає автомасштабу', 'Скільки реплік — стільки, скільки ти написав.', 'PaaS або Kubernetes, коли це справді треба'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порівняння</p>
+    <h2>Де запускати готовий застосунок</h2>
+    <p class="lead">Той самий образ підходить усюди: PaaS і Kubernetes запускають контейнер з тими самими змінними й перевірками здоров’я. Різниця — хто керує сервером.</p>
+    <p>Відповідай на питання праворуч — і побачиш, що обрати.</p>
+    <p class="tip">Compose на одному сервері — найпростіший спосіб, де <b>видно кожну частину системи</b>. Тому в курсі — саме він.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери шлях</span>
+    <div id="dq" class="caption"></div>
+    <div class="controls" id="da"></div>
+    <span class="wlabel">Слабкі місця Compose (натисни — що з цим роблять)</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  const step = s => {
+    const D = {
+      q1: ['Хочеш сам керувати сервером?', [['Ні', 'paas'], ['Так', 'q2']]],
+      q2: ['Потрібні десятки серверів, автомасштаб, оновлення без простою?', [['Ні', 'vps'], ['Так', 'k8s']]],
+      paas: ['<b>PaaS</b>: Render, Fly.io, Railway. Даєш образ — платформа запускає його й дає керовану базу.', []],
+      vps: ['<b>VPS + Docker Compose</b> — цей урок. Сервер за кілька доларів на місяць, усе під твоїм контролем.', []],
+      k8s: ['<b>Kubernetes</b> — кластер серверів, автомасштаб, оновлення без простою. Дорожче й складніше (довідник Linux, розділ 17).', []],
+    }[s];
+    $('#dq', el).innerHTML = D[0];
+    $('#da', el).innerHTML = D[1].length ? D[1].map(a => `<button class="btn ghost" data-g="${a[1]}" type="button">${a[0]}</button>`).join('') : '<button class="btn ghost" data-g="q1" type="button">Ще раз</button>';
+    $$('#da .btn', el).forEach(b => b.onclick = () => step(b.dataset.g));
+  };
+  step('q1');
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el) => {
+  const P = [
+    ['📰', 'news_hub (FastAPI)', 'nginx → api → PostgreSQL + Redis; міграції — окремий сервіс <code>migrate</code>; Telegram-бот (webhook у api або сервіс <code>bot</code> з профілем <code>polling</code>). Основа — <code>docker-compose.yml</code> зі стартового <code>production_bot</code>.'],
+    ['📝', 'crispy_notes_project (Django)', 'nginx → daphne (HTTP + WebSocket чату) → PostgreSQL + Redis; міграції й статика — сервіс <code>release</code>. Основа — <code>Dockerfile</code>, <code>entrypoint.sh</code>, <code>nginx.conf</code> і <code>docker-compose.yml</code> з Django-книги (кроки 8–9).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>Що запускаємо сьогодні</h2>
+    <p class="lead">Обидва проєкти курсу запускаються <b>однаково</b>: nginx попереду, застосунок посередині, база й Redis позаду.</p>
+    <p>Як і раніше: спершу запускаємо старі файли <b>без змін</b> і дивимось, що ламається. Потім виправляємо — і переносимо на сервер.</p>
+    <table class="tbl"><thead><tr><th>Урок</th><th>Крок</th></tr></thead><tbody>
+      <tr><td>49</td><td>образ <code>news_hub</code>: Dockerfile, .dockerignore, <code>/health/ready</code></td></tr>
+      <tr><td><b>50</b></td><td><b>Compose для обох проєктів; nginx; реальний IP клієнта; деплой і бекап</b></td></tr>
+      <tr><td>51</td><td>CI/CD: тести й збірка образу на кожен PR</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Два проєкти — одна схема (натисни картку)</span>
+    <div class="cards">${P.map((p, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${p[0]} ${p[1]}</h3><span class="note fx"></span></button>`).join('')}</div>
+    <span class="wlabel">Після уроку ти зможеш</span>
+    <div class="flow">
+      ${[['📄', 'Описати систему', 'кілька сервісів у docker-compose.yml, правильний порядок'], ['🚦', 'Поставити nginx', 'і не загубити реальний IP клієнта'], ['🔑', 'Тримати секрети', 'у .env, не зіпсувавши значення з $'], ['🧱', 'Розділити випуск і роботу', 'міграції окремо від сервера'], ['🚀', 'Розгорнути на сервері', 'оновити, зробити бекап і відновитись']].map(flowNode).join('')}
+    </div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => { c.classList.toggle('sel'); $('.fx', c).innerHTML = c.classList.contains('sel') ? P[+c.dataset.i][2] : ''; });
+});
+
+/* 7. Старий compose без змін */
+add('oldrun', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['nginx віддає 502 перші ~10 с', '<code>depends_on: [bot]</code> чекає лише, поки контейнер <b>запуститься</b>, а не поки API буде готовий.'],
+    ['бот «unhealthy», хоча працює', 'Healthcheck викликає <code>curl</code>, якого в <code>python:3.12-slim</code> немає. Сервіс, що чекав би на нього як на healthy, не запустився б ніколи.'],
+    ['пароль бази в git', '<code>POSTGRES_PASSWORD: password</code> записано прямо в <code>docker-compose.yml</code>.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Запускаємо старе без змін</p>
+    <h2>Compose з production_bot над news_hub</h2>
+    <p class="lead">Беремо <code>docker-compose.yml</code> і <code>default.conf</code> стартового проєкту, міняємо лише шлях збірки й порт (8080). Запускаємо — і кожні 2 секунди питаємо API через nginx.</p>
+    <p class="tip">🔮 Передбач: що покаже <code>curl</code> у перші секунди після <code>up -d</code>?</p>
+    <div id="pr"></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Термінал</span>
+    <pre class="log" id="lg"></pre>
+    <div class="controls"><button class="btn" id="up" type="button">docker compose up -d --build</button><button class="btn ghost" id="ps" type="button">через 1,5 хв: ps</button><button class="btn ghost" id="pb" type="button">Три проблеми</button></div>
+  </div>`;
+  const lg = $('#lg', el);
+  $('#up', el).onclick = async () => {
+    const my = ++ctx.run;
+    lg.innerHTML = '<span class="ok">$ docker compose up -d --build</span>';
+    const R = [['2', '000', 'dim'], ['4', '502', 'bad'], ['6', '502', 'bad'], ['8', '502', 'bad'], ['10', '502', 'bad'], ['12', '200', 'ok']];
+    for (const r of R) { await sleep(700); if (my !== ctx.run) return; lg.innerHTML += `\nt=${r[0]}s: <span class="${r[2]}">${r[1]}</span>`; }
+  };
+  $('#ps', el).onclick = () => {
+    ctx.run++;
+    lg.innerHTML = `<span class="ok">$ docker compose ps</span>
+SERVICE    STATUS
+bot        Up About a minute <span class="bad">(unhealthy)</span>
+migrate    Exited (0) About a minute ago
+nginx      Up About a minute
+postgres   Up About a minute <span class="ok">(healthy)</span>
+redis      Up About a minute <span class="ok">(healthy)</span>
+
+<span class="ok">$ docker inspect old49-bot-1 -f '{{range .State.Health.Log}}{{.Output}}{{end}}'</span>
+<span class="bad">OCI runtime exec failed: exec failed: unable to start container process:
+exec: "curl": executable file not found in $PATH</span>`;
+  };
+  $('#pb', el).onclick = () => { $('#pr', el).innerHTML = `<div class="cards">${P.map(p => `<div class="card pop"><h3>${p[0]}</h3><span class="note">${p[1]}</span></div>`).join('')}</div>`; };
+});
+
+/* 8. Архітектура: карта */
+add('arch', 'Як течуть дані', (el) => {
+  const N = {
+    user: ['👤', 'Браузер / curl', 'net', 'Будь-хто в інтернеті: користувач, адмін, зловмисник.', '—', 'HTTP-запит на <code>:80</code> (на сервері — <code>:443</code>)', 'JSON або HTML', ['ufw']],
+    tg: ['✈️', 'Telegram', 'net', 'Сервери Telegram: надсилають webhook бота (урок 47).', '—', '<code>setWebhook</code> від api', '<code>POST /api/telegram/webhook</code> — лише на https', ['ufw']],
+    ufw: ['🔥', 'ufw + порт :80', 'host', 'Firewall сервера (22, 80, 443) і рядок <code>ports</code> у nginx. Увага: Docker відкриває свої порти <b>в обхід ufw</b>.', '<code>docker-compose.yml</code>: <code>"${HTTP_PORT:-80}:80"</code>', 'з’єднання з інтернету', 'передає в контейнер nginx', ['user', 'tg', 'nginx']],
+    nginx: ['🚦', 'nginx', 'edge', 'Єдиний вхід. Пересилає запити в api, перезаписує <code>X-Forwarded-For</code>, тримає webhook до 65 с. Фіксована адреса <code>172.28.0.10</code>.', '<code>nginx/nginx.conf</code>, образ <code>nginx:1.27-alpine</code>', 'запит від клієнта', 'той самий запит до <code>api:8000</code> + заголовки проксі', ['ufw', 'api']],
+    api: ['⚡', 'api ×N', 'back', 'uvicorn + FastAPI, образ <code>news_hub:49</code>. Живе в обох мережах: <b>edge</b> (від nginx) і <b>backend</b> (до бази). Вірить <code>X-Forwarded-For</code> лише від 172.28.0.10.', '<code>news_hub/api.py</code>, <code>Dockerfile</code>', 'HTTP від nginx', 'JSON; SQL у postgres; команди в redis', ['nginx', 'pg', 'redis', 'env']],
+    migrate: ['🛠️', 'migrate', 'back', 'Той самий образ, але команда <code>alembic upgrade head</code>. Працює <b>один раз</b> і виходить з кодом 0 — тоді стартує api.', '<code>migrations/</code>, <code>alembic.ini</code>', 'DATABASE_URL', 'таблиці в postgres; exit 0 або exit 1', ['pg', 'env']],
+    bot: ['🤖', 'bot', 'back', 'Бот у режимі polling — лише з <code>--profile polling</code>. З webhook бот живе всередині api, окремий сервіс не потрібен.', '<code>news_hub/bot/</code>', 'оновлення від Telegram', 'запити в postgres і redis', ['pg', 'redis', 'env']],
+    pg: ['🐘', 'postgres', 'back', 'PostgreSQL 16. Портів назовні немає: доступний лише сервісам мережі backend за іменем <code>postgres</code>.', 'образ <code>postgres:16-alpine</code>', 'SQL від api, migrate, bot', 'рядки таблиць', ['api', 'migrate', 'bot', 'vol', 'env']],
+    redis: ['🧰', 'redis', 'back', 'Redis 7: кеш стрічки, лічильники rate limit, статуси задач — спільні для всіх реплік api.', 'образ <code>redis:7-alpine</code>', '<code>INCR</code>, <code>GET</code>, <code>PING</code>…', 'значення ключів', ['api', 'bot']],
+    yml: ['📄', 'docker-compose.yml', 'files', 'Опис усього стеку: сервіси, мережі, томи, залежності, healthchecks. У git.', '<code>news_hub/docker-compose.yml</code>', '<code>docker compose up</code>', 'запущені контейнери', ['env']],
+    env: ['🔑', '.env', 'files', 'Секрети: паролі, хеш адміна, токени. <b>Не в git</b>, на сервері — <code>chmod 600</code>.', '<code>.env</code> (шаблон — <code>.env.example</code>)', 'ти заповнюєш руками', 'змінні для <code>${…}</code> і для процесів у контейнерах', ['yml', 'api', 'pg', 'migrate', 'bot']],
+    vol: ['💾', 'том pgdata', 'files', 'Каталог даних PostgreSQL. Переживає <code>down</code> і перезбірку; зникає лише з <code>down -v</code>.', '<code>volumes: pgdata:</code>', 'файли бази', 'ті самі файли після перезапуску', ['pg']],
+  };
+  const Z = [['net', 'Інтернет'], ['host', 'Сервер: вхід'], ['edge', 'мережа edge'], ['back', 'мережа backend'], ['files', 'Файли й томи']];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>З чого складається стек news_hub</h2>
+    <p class="lead">Перш ніж писати YAML — подивись на систему цілком. Натисни будь-який вузол: що це, де лежить, що отримує і що віддає. Підсвітяться його сусіди.</p>
+  </div>
+  <div class="arch">${Z.map(z => `<div class="zone z-${z[0]}"><span class="zl">${z[1]}</span>${Object.entries(N).filter(([, v]) => v[2] === z[0]).map(([k, v]) => `<button type="button" class="fn" data-k="${k}"><span class="ic">${v[0]}</span><span><b>${v[1]}</b></span></button>`).join('')}</div>`).join('')}</div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <p id="w1"></p>
+    <table class="tbl"><tbody>
+      <tr><td style="width:130px"><span class="pill info">Де</span></td><td id="w2"></td></tr>
+      <tr><td><span class="pill wait">Отримує</span></td><td id="w3"></td></tr>
+      <tr><td><span class="pill ok">Віддає</span></td><td id="w4"></td></tr>
+    </tbody></table>
+  </div>`;
+  const show = k => {
+    const v = N[k];
+    $$('.arch .fn', el).forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', v[7].includes(b.dataset.k)); b.classList.toggle('off', b.dataset.k !== k && !v[7].includes(b.dataset.k)); });
+    $('#wl', el).textContent = `${v[0]} ${v[1]}`;
+    $('#w1', el).innerHTML = v[3]; $('#w2', el).innerHTML = v[4]; $('#w3', el).innerHTML = v[5]; $('#w4', el).innerHTML = v[6];
+  };
+  $$('.arch .fn', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('api');
+});
+
+/* 9. ПОТІК ДАНИХ — серце уроку */
+add('flow', 'Як течуть дані', (el, ctx) => {
+  const N = {
+    client: ['🌐', 'Клієнт', 'curl, браузер, Telegram', 'c-m'],
+    port: ['🔌', 'Порт хоста', 'рядок ports у compose', 'c-m'],
+    nginx: ['🚦', 'nginx', 'proxy_pass, заголовки', 'c-m'],
+    dns: ['📖', 'DNS Docker', 'ім’я сервісу → IP', 'c-g'],
+    uv: ['⚡', 'uvicorn (api)', 'кому вірити: FORWARDED_ALLOW_IPS', 'c-m'],
+    mw: ['🧮', 'rate_limit', 'middleware: чи «дорога» дія?', 'c-m'],
+    rl: ['🧰', 'Redis: rate:login', 'INCR + EXPIRE NX', 'c-e'],
+    ready: ['🩺', 'ready()', 'ендпоінт /health/ready', 'c-s'],
+    pg: ['🐘', 'postgres', 'SELECT 1', 'c-s'],
+    lh: ['❌', 'localhost:5432', 'у контейнері api бази немає', 'c-e'],
+    redis: ['🧰', 'Redis: PING', 'redis://redis:6379/0', 'c-s'],
+    resp: ['📦', 'Відповідь api', 'статус + JSON', 'c-s'],
+    back: ['🔙', 'nginx → клієнт', 'відповідь назад', 'c-g'],
+  };
+  const BODY = '{"status":"ok","checks":{"database":"ok","redis":"ok"}}';
+  const SC = {
+    ok: ['① GET /health/ready — усе працює', [
+      ['client', 'Ти (або моніторинг) питаєш готовність стеку — через nginx, як будь-який клієнт.', '$ curl -i localhost/health/ready\n\nGET /health/ready HTTP/1.1\nHost: localhost\nUser-Agent: curl/…\nAccept: */*', 'Адреса — порт 80 хоста. Сам api назовні не відкритий.'],
+      ['port', 'Docker перекидає з’єднання з порту 80 хоста в контейнер nginx — так записано в <code>ports</code>.', '# docker-compose.yml\nnginx:\n  ports:\n    - "${HTTP_PORT:-80}:80"     # ХОСТ:КОНТЕЙНЕР\n\n0.0.0.0:80  →  nginx 172.28.0.10:80', 'Порти має лише nginx. У postgres і redis рядка <code>ports</code> немає — з інтернету до них не дістатись.'],
+      ['nginx', 'nginx знаходить <code>location /</code> і пересилає запит в upstream, переписавши заголовки проксі.', 'location / { proxy_pass http://news_hub_api; }   # server api:8000\n\nGET /health/ready HTTP/1.1\nHost: localhost\nX-Forwarded-For: 172.28.0.1      ← $remote_addr\nX-Real-IP: 172.28.0.1\nX-Forwarded-Proto: http', '172.28.0.1 — шлюз Docker: так виглядає твій комп’ютер з мережі edge. На сервері тут буде справжня адреса клієнта.'],
+      ['dns', 'Ім’я <code>api</code> перетворюється на IP через DNS, вбудований у Docker. Ім’я сервісу = ім’я хоста.', 'upstream news_hub_api { server api:8000; }\n\napi  →  DNS Docker (127.0.0.11)  →  IP контейнера api у мережі edge', 'nginx питає адресу <b>один раз, при старті</b>. Нові репліки api він побачить лише після <code>nginx -s reload</code>.'],
+      ['uv', 'uvicorn приймає з’єднання від 172.28.0.10. Ця адреса — у <code>FORWARDED_ALLOW_IPS</code>, тож заголовку <code>X-Forwarded-For</code> він вірить.', 'FORWARDED_ALLOW_IPS=172.28.0.10\n\nз’єднання від          172.28.0.10   (nginx — довіряємо)\nrequest.client.host  → \'172.28.0.1\'\nrequest.url.path     → \'/health/ready\'', 'Без цієї змінної uvicorn вірить лише 127.0.0.1 — і всі клієнти стали б «172.28.0.10».'],
+      ['mw', 'Middleware <code>rate_limit</code> перевіряє, чи це «дорога» дія. GET — ні, пропускає далі.', 'action = limited_action(request)\n    request.method == "GET"  →  None\nreturn await call_next(request)      # без ліміту', 'Ліміт діє лише на POST входу, збору й аналізу.'],
+      ['ready', 'Ендпоінт <code>ready()</code> перевіряє обидві залежності по черзі.', 'async def ready(db: SessionDep, redis: RedisDep):\n    await db.execute(text("SELECT 1"))\n    await redis.ping()\n\nchecks = {}', 'Це <b>readiness</b>: не лише «процес живий», а «можу обслуговувати запити».'],
+      ['pg', 'Запит іде до бази за ім’ям <code>postgres</code> — у мережі backend.', 'DATABASE_URL=postgresql+asyncpg://news:***@postgres:5432/news_hub\n\nnews_hub=> SELECT 1;\n ?column?\n----------\n        1\nchecks["database"] = "ok"', 'Пароль прийшов з <code>.env</code> через <code>${POSTGRES_PASSWORD}</code> — у docker-compose.yml його немає.'],
+      ['redis', 'Так само — до Redis за ім’ям <code>redis</code>.', 'REDIS_URL=redis://redis:6379/0\n\n> PING\nPONG\nchecks["redis"] = "ok"', 'Обидві перевірки «ok» → статус 200.'],
+      ['resp', 'api повертає JSON зі статусом 200.', 'HTTP/1.1 200 OK\ncontent-type: application/json\n\n' + BODY, 'Саме це кожні 10 с питає healthcheck api в Compose. 200 → <b>healthy</b> → nginx може стартувати.'],
+      ['back', 'nginx віддає відповідь клієнту й пише рядок у свій журнал.', 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n' + BODY + '\n\n# docker compose logs nginx\n172.28.0.1 - - [28/Sep/2026:09:53:05 +0000] "GET /health/ready HTTP/1.1" 200 55', 'Шлях даних: клієнт → порт → nginx → api → postgres/redis → назад.'],
+    ]],
+    login: ['② POST /api/admin/token — 6-та спроба', [
+      ['client', 'Зловмисник уже 5 разів помилився з паролем і тепер «підписує» запит чужою адресою.', '$ curl -X POST localhost/api/admin/token \\\n    -H \'content-type: application/json\' \\\n    -H \'X-Forwarded-For: 10.66.0.6\' \\\n    -d \'{"username":"admin","password":"guess6"}\'', '<code>X-Forwarded-For</code> — звичайний заголовок: клієнт може написати туди що завгодно.'],
+      ['port', 'Порт 80 → nginx, як і завжди.', '0.0.0.0:80  →  nginx 172.28.0.10:80', 'Інших дверей у стек немає.'],
+      ['nginx', 'nginx <b>перезаписує</b> X-Forwarded-For адресою, з якої реально прийшло з’єднання.', 'від клієнта:  X-Forwarded-For: 10.66.0.6\n\nproxy_set_header X-Forwarded-For $remote_addr;\n\nдо api:       X-Forwarded-For: 172.28.0.1', 'Вигадка клієнта далі nginx не проходить.'],
+      ['uv', 'uvicorn вірить заголовку, бо з’єднання — від nginx.', 'з’єднання від          172.28.0.10   (у FORWARDED_ALLOW_IPS)\nrequest.client.host  → \'172.28.0.1\'', 'Справжня адреса клієнта — а не 10.66.0.6 і не адреса nginx.'],
+      ['mw', 'Це вхід — «дорога» дія з лімітом 5 спроб за 300 с.', 'limited_action(request)\n    POST /api/admin/token  →  "login"\nlimit, window = (5, 300)\nclient = "172.28.0.1"', 'Ліміти — змінні <code>LOGIN_RATE_LIMIT</code>, <code>LOGIN_RATE_WINDOW</code>.'],
+      ['rl', 'Лічильник у Redis збільшується атомарно (транзакція).', 'MULTI\nINCR   rate:login:172.28.0.1         → 6\nEXPIRE rate:login:172.28.0.1 300 NX\nTTL    rate:login:172.28.0.1         → 298\nEXEC\n\ncount 6 > limit 5  →  allowed = False', 'Лічильник один на всі репліки api — бо він у Redis, а не в пам’яті процесу.'],
+      ['resp', 'Middleware відповідає сам — до перевірки пароля справа не доходить.', 'HTTP/1.1 429 Too Many Requests\nx-ratelimit-limit: 5\nx-ratelimit-remaining: 0\nretry-after: 298\n\n{"detail":"забагато запитів: 5 за 300 с; спробуй через 298 с"}', '<code>admin_token()</code> не викликано: bcrypt не рахується, пароль не перевіряється.'],
+      ['back', 'nginx повертає 429 клієнту.', '# docker compose logs api\nWARNING rate limit login: 172.28.0.1 count=6', 'Інший клієнт з іншою адресою входить як звичайно — у нього свій лічильник.'],
+    ]],
+    err: ['③ Помилка в compose → 503', [
+      ['client', 'Студентський compose з «Знайди помилку»: api відкритий напряму на 8000, nginx немає.', '$ curl localhost:8000/health/ready', 'Уже тут дві проблеми: api назовні і порт 8000 для всіх.'],
+      ['port', 'Порт 8000 хоста веде прямо в api.', 'api:\n  ports:\n    - "8000:8000"        # 0.0.0.0:8000 — уся мережа', 'Docker відкриває такі порти в обхід ufw.'],
+      ['uv', 'uvicorn приймає запит без проксі.', 'X-Forwarded-For — немає\nrequest.client.host → адреса шлюзу Docker', 'Без nginx немає єдиного входу, де можна обмежити й записати запити.'],
+      ['mw', 'GET — без ліміту.', 'limited_action(request)  →  None', ''],
+      ['ready', 'ready() пробує базу…', 'await db.execute(text("SELECT 1"))', ''],
+      ['lh', '…але адреса бази — <code>localhost</code>. У контейнері api localhost — це сам api.', 'DATABASE_URL=postgresql+asyncpg://news:***@localhost:5432/news_hub\n\nconnect localhost:5432  →  ConnectionRefusedError\nchecks["database"] = "ConnectionRefusedError"', 'Виправлення: ім’я сервісу — <code>@db:5432</code>.'],
+      ['redis', 'Redis за ім’ям — працює.', '> PING\nPONG\nchecks["redis"] = "ok"', ''],
+      ['resp', 'Одна перевірка не «ok» → 503.', 'HTTP/1.1 503 Service Unavailable\n\n{"status":"unavailable","checks":{"database":"ConnectionRefusedError","redis":"ok"}}', 'А <code>docker compose ps</code> каже «healthy»: HEALTHCHECK образу питає <code>/health</code> — процес живий, і це правда.'],
+    ]],
+  };
+  const ORDER = ['client', 'port', 'nginx', 'dns', 'uv', 'mw', 'rl', 'ready', 'pg', 'lh', 'redis', 'resp', 'back'];
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Шлях даних: від клієнта через увесь стек і назад</h2>
+    <p class="lead">Три справжні запити до <code>news_hub</code>. Обери сценарій і йди кроками: на кожному — що відбувається і <b>які дані</b> в цю мить.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="split">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${N[k][3]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], st = path[i], k = st[0];
+    const keys = path.map(p => p[0]);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = keys.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${N[k][0]} ${N[k][1]}`;
+    $('#nl', el).innerHTML = st[1];
+    $('#nc', el).textContent = st[2];
+    $('#nn', el).innerHTML = st[3] || 'Йди далі →';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    const find = s => SC[s][1].findIndex(p => p[0] === b.dataset.k);
+    let j = find(sc);
+    if (j < 0) { sc = Object.keys(SC).find(s => find(s) >= 0); j = find(sc); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 10. Код шляху */
+add('outcomes', 'Як течуть дані', (el) => {
+  const F = {
+    ready: ['news_hub/api.py · ready()', [
+      ['@app.get("/health/ready", …)', '', 'ok db rd'],
+      ['async def ready(db: SessionDep, redis: RedisDep) -> JSONResponse:', '', 'ok db rd'],
+      ['    checks: dict[str, str] = {}', '', 'ok db rd'],
+      ['    try:', '', 'ok db rd'],
+      ['        await db.execute(text("SELECT 1"))', '', 'ok db rd'],
+      ['        checks["database"] = "ok"', 'ok', 'ok rd'],
+      ['    except Exception as error:', 'dim', 'db'],
+      ['        logger.warning("readiness: база недоступна: %s", error)', 'warn', 'db'],
+      ['        checks["database"] = type(error).__name__', 'bad', 'db'],
+      ['    try:', '', 'ok db rd'],
+      ['        await redis.ping()', '', 'ok db rd'],
+      ['        checks["redis"] = "ok"', 'ok', 'ok db'],
+      ['    except Exception as error:', 'dim', 'rd'],
+      ['        logger.warning("readiness: Redis недоступний: %s", error)', 'warn', 'rd'],
+      ['        checks["redis"] = type(error).__name__', 'bad', 'rd'],
+      ['    ok = all(value == "ok" for value in checks.values())', '', 'ok db rd'],
+      ['    return JSONResponse({"status": "ok" if ok else "unavailable", "checks": checks},', '', 'ok db rd'],
+      ['                        status_code=200 if ok else 503)', '', 'ok db rd'],
+    ], {
+      ok: ['Усе доступно', '<span class="pill ok">200</span> <code>{"status":"ok","checks":{"database":"ok","redis":"ok"}}</code>', 'Обидва <code>try</code> пройшли. Healthcheck Compose отримує 200 → api <b>healthy</b> → стартує nginx.'],
+      db: ['База недоступна', '<span class="pill bad">503</span> <code>{"status":"unavailable","checks":{"database":"ConnectionRefusedError","redis":"ok"}}</code>', 'Назовні — лише назва винятку; адреса бази й текст помилки — тільки в журналі. Healthcheck отримує 503 → <code>urlopen</code> кидає виняток → <b>unhealthy</b>.'],
+      rd: ['Redis недоступний', '<span class="pill bad">503</span> <code>{"status":"unavailable","checks":{"database":"ok","redis":"&lt;назва винятку&gt;"}}</code>', 'Друга перевірка впала, перша — ні. Функція не падає сама: вона <b>збирає</b> стан обох залежностей.'],
+    }],
+    rate: ['news_hub/middleware.py · rate_limit()', [
+      ['async def rate_limit(request: Request, call_next: CallNext) -> Response:', '', 'get ok lim'],
+      ['    action = limited_action(request)', '', 'get ok lim'],
+      ['    if action is None:', '', 'get ok lim'],
+      ['        return await call_next(request)', 'ok', 'get'],
+      ['    limits = {…, "login": (LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW)}', '', 'ok lim'],
+      ['    limit, window = limits[action]', '', 'ok lim'],
+      ['    limiter = RateLimiter(get_redis(request), limit=limit, window=window)', '', 'ok lim'],
+      ['    client = request.client.host if request.client else "unknown"', 'warn', 'ok lim'],
+      ['    allowed, count, ttl = await limiter.hit(client, action)', '', 'ok lim'],
+      ['    headers = {"X-RateLimit-Limit": …, "X-RateLimit-Remaining": …}', '', 'ok lim'],
+      ['    if not allowed:', '', 'ok lim'],
+      ['        logger.warning("rate limit %s: %s count=%s", action, client, count)', 'warn', 'lim'],
+      ['        return JSONResponse(status_code=429, headers={**headers, "Retry-After": str(ttl)}, …)', 'bad', 'lim'],
+      ['    response = await call_next(request)', 'ok', 'ok'],
+      ['    response.headers.update(headers)', '', 'ok'],
+      ['    return response', '', 'ok'],
+    ], {
+      get: ['GET /health/ready', '<span class="pill ok">без ліміту</span> → далі до ready()', 'Не POST — ліміту немає, Redis навіть не чіпаємо.'],
+      ok: ['Вхід, спроба 3', '<span class="pill warn">401</span> <code>{"detail":"неправильне ім\'я або пароль"}</code> · <code>X-RateLimit-Remaining: 2</code>', 'Лічильник 3 ≤ 5 — запит іде до <code>admin_token()</code>, той перевіряє пароль і відповідає 401.'],
+      lim: ['Вхід, спроба 6', '<span class="pill bad">429</span> <code>{"detail":"забагато запитів: 5 за 300 с; спробуй через 298 с"}</code>', 'Лічильник 6 > 5 — middleware відповідає сам. Жовтий рядок <code>client = request.client.host</code> — уся сила й слабкість: ця адреса залежить від nginx і uvicorn.'],
+    }],
+  };
+  let f = 'ready';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код шляху</p>
+    <h2>Які рядки виконались</h2>
+    <p class="lead">Два місця, через які пройшли запити з попереднього екрана: ендпоінт готовності і middleware ліміту. Обери сценарій — підсвітяться рядки, що реально виконались.</p>
+    <div class="tabs"><button class="btn ghost ff" data-k="ready" type="button">ready()</button><button class="btn ghost ff" data-k="rate" type="button">rate_limit()</button></div>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Обидві функції працюють однаково в Compose і без нього. Compose змінює лише <b>звідки</b> приходять адреси й паролі: імена сервісів і <code>.env</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs" id="tt"></div>
+    <span class="wlabel" id="wl"></span>
+    <div id="code"></div>
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    const [title, code, O] = F[f];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = code[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  const file = k => {
+    f = k; const [title, code, O] = F[f];
+    $$('.ff', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#wl', el).textContent = title;
+    $('#code', el).innerHTML = codeLines(code.map(c => [c[0], c[1]]), 'vc');
+    $('#tt', el).innerHTML = Object.entries(O).map(([kk, v]) => `<button class="btn ghost t" data-k="${kk}" type="button">${v[0]}</button>`).join('');
+    $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k));
+    show(Object.keys(O)[0]);
+  };
+  $$('.ff', el).forEach(b => b.onclick = () => file(b.dataset.k));
+  file('ready');
+});
+
+/* 11. Compose сервіс за сервісом */
+add('services', 'Compose крок за кроком', (el) => {
+  const T = {
+    'x-app': [[['x-app: &app                      # спільне для migrate, api, bot — YAML-якір', ''], ['  build: .', ''], ['  image: news_hub:49', ''], ['  env_file: .env', 'warn'], ['  environment: &app-env', ''], ['    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-news}:${POSTGRES_PASSWORD:?…}@postgres:5432/${POSTGRES_DB:-news_hub}', 'ok'], ['    REDIS_URL: redis://redis:6379/0', 'ok'], ['  networks: [backend]', '']],
+      'Три сервіси з одного образу мають однакові змінні. <code>&app</code> — «запам’ятай цей блок», <code>&lt;&lt;: *app</code> — «встав його сюди». Адреси — <b>імена сервісів</b>, не localhost.'],
+    postgres: [[[`postgres:`, ''], ['  image: postgres:16-alpine', ''], ['  environment:', ''], ['    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задай POSTGRES_PASSWORD у .env}', 'warn'], ['  volumes:', ''], ['    - pgdata:/var/lib/postgresql/data', 'ok'], ['  healthcheck:', ''], ['    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]', 'ok'], ['    interval: 5s', ''], ['  restart: unless-stopped', ''], ['  networks: [backend]            # портів назовні немає', 'dim']],
+      'Офіційний образ. Дані — на томі, пароль — з <code>.env</code>, готовність — <code>pg_isready</code>. Рядка <code>ports</code> немає навмисно.'],
+    redis: [[['redis:', ''], ['  image: redis:7-alpine', ''], ['  healthcheck:', ''], ['    test: ["CMD", "redis-cli", "ping"]', 'ok'], ['    interval: 5s', ''], ['  restart: unless-stopped', ''], ['  networks: [backend]', '']],
+      'Найкоротший сервіс. <code>redis-cli</code> є в образі — тому healthcheck може ним користуватись.'],
+    migrate: [[['migrate:', ''], ['  <<: *app', 'dim'], ['  command: ["alembic", "upgrade", "head"]', 'ok'], ['  healthcheck:', ''], ['    disable: true        # HEALTHCHECK образу питає :8000 — сервера тут немає', 'warn'], ['  depends_on:', ''], ['    postgres:', ''], ['      condition: service_healthy', 'ok'], ['  restart: "no"', '']],
+      'Той самий образ, інша команда. Працює один раз і виходить: <code>Exited (0)</code> — це успіх, а не аварія.'],
+    api: [[['api:', ''], ['  <<: *app', 'dim'], ['  environment:', ''], ['    <<: *app-env', 'dim'], ['    FORWARDED_ALLOW_IPS: 172.28.0.10', 'warn'], ['  depends_on:', ''], ['    migrate: {condition: service_completed_successfully}', 'ok'], ['    redis:   {condition: service_healthy}', 'ok'], ['  healthcheck:', ''], ['    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(\'http://127.0.0.1:8000/health/ready\', timeout=4)"]', 'ok'], ['    start_period: 60s', ''], ['    start_interval: 2s', ''], ['  networks: [backend, edge]', '']],
+      'Стартує, коли міграції завершились успішно і Redis готовий. Healthcheck — <code>python</code>, бо <code>curl</code> у slim немає. Живе в двох мережах.'],
+    nginx: [[['nginx:', ''], ['  image: nginx:1.27-alpine', ''], ['  ports:', ''], ['    - "${HTTP_PORT:-80}:80"', 'warn'], ['  volumes:', ''], ['    - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro', ''], ['  depends_on:', ''], ['    api: {condition: service_healthy}', 'ok'], ['  healthcheck:', ''], ['    test: ["CMD", "curl", "-fsS", "http://127.0.0.1/nginx-health"]   # curl в nginx:alpine є', ''], ['  networks:', ''], ['    edge: {ipv4_address: 172.28.0.10}', 'ok']],
+      'Єдиний сервіс з <code>ports</code>. Конфіг — файлом з репозиторію (<code>:ro</code> — лише читання). Фіксована адреса — щоб api знав, кому вірити.'],
+    bot: [[['bot:', ''], ['  <<: *app', 'dim'], ['  profiles: [polling]', 'warn'], ['  command: ["python", "-m", "news_hub.bot"]', 'ok'], ['  healthcheck:', ''], ['    disable: true        # бот не слухає порт', ''], ['  depends_on:', ''], ['    migrate: {condition: service_completed_successfully}', ''], ['    redis:   {condition: service_healthy}', ''], ['  restart: unless-stopped', '']],
+      'Фоновий процес (worker). <code>profiles</code> — запускається лише з <code>docker compose --profile polling up -d</code>. Без профілю бот живе в api через webhook.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">docker-compose.yml</p>
+    <h2>Файл сервіс за сервісом</h2>
+    <p class="lead">Кожен ключ під <code>services:</code> — один контейнер (або кілька однакових). <b>Ім’я сервісу = ім’я хоста</b> в мережі.</p>
+    <table class="tbl"><thead><tr><th>Команда</th><th>Що робить</th></tr></thead><tbody>
+      <tr><td><code>up -d --build --wait</code></td><td>зібрати, запустити у фоні, чекати healthy</td></tr>
+      <tr><td><code>ps</code> · <code>logs -f api</code></td><td>стан сервісів · журнал одного</td></tr>
+      <tr><td><code>exec api sh</code></td><td>команда в запущеному контейнері</td></tr>
+      <tr><td><code>down</code> / <code>down -v</code></td><td>видалити контейнери / і томи (дані!)</td></tr>
+      <tr><td><code>config</code></td><td>файл після підстановки змінних</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.keys(T).map(k => `<button class="btn ghost t" data-k="${k}" type="button">${k}</button>`).join('')}</div>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(T[k][0]); $('#cap', el).innerHTML = T[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('postgres');
+});
+
+/* 12. Мережі */
+add('networks', 'Compose крок за кроком', (el) => {
+  const NET = { inet: [], nginx: ['edge'], api: ['edge', 'backend'], postgres: ['backend'], redis: ['backend'], migrate: ['backend'] };
+  const PORTS = { nginx: '80' };
+  const NM = { inet: '🌐 Інтернет', nginx: '🚦 nginx', api: '⚡ api', postgres: '🐘 postgres', redis: '🧰 redis', migrate: '🛠️ migrate' };
+  const TGT = { nginx: 'nginx:80', api: 'api:8000', postgres: 'postgres:5432', redis: 'redis:6379' };
+  let from = 'inet';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Мережі</p>
+    <h2>Хто кого бачить</h2>
+    <p class="lead">В уроці 49 ти дізнався: контейнери знаходять один одного <b>за іменем</b> у спільній мережі. У нашому стеку мереж дві — і це теж захист.</p>
+    <pre class="log"><span class="warn">edge</span>     172.28.0.0/24:  nginx, api
+<span class="ok">backend</span>  :  api, postgres, redis, migrate, bot</pre>
+    <p class="tip">Ззовні — лише через <code>ports</code>. Між мережами — лише ті, хто в обох (api). nginx до бази не дістанеться, навіть якщо його зламають.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Звідки підключаємось?</span>
+    <div class="tabs">${Object.keys(NET).map(k => `<button class="btn ghost fr" data-k="${k}" type="button">${NM[k]}</button>`).join('')}</div>
+    <table class="tbl"><thead><tr><th>Куди</th><th>Результат</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>`;
+  const draw = () => {
+    $$('.fr', el).forEach(b => b.classList.toggle('sel', b.dataset.k === from));
+    $('#tb', el).innerHTML = Object.keys(TGT).filter(t => t !== from).map(t => {
+      let ok, why;
+      if (from === 'inet') { ok = !!PORTS[t]; why = ok ? 'є <code>ports: "80:80"</code>' : 'рядка <code>ports</code> немає — Docker не пускає ззовні'; }
+      else { const common = NET[from].filter(n => NET[t].includes(n)); ok = common.length > 0; why = ok ? `спільна мережа <b>${common.join(', ')}</b>, DNS знає ім’я` : `немає спільної мережі — ім’я <code>${t}</code> навіть не розв’язується`; }
+      return `<tr><td><code>${TGT[t]}</code></td><td><span class="pill ${ok ? 'ok' : 'bad'} pop">${ok ? '✔ доступно' : '✖ ні'}</span> <span class="note">${why}</span></td></tr>`;
+    }).join('');
+  };
+  $$('.fr', el).forEach(b => b.onclick = () => { from = b.dataset.k; draw(); });
+  draw();
+});
+
+/* 13. Томи */
+add('volumes', 'Compose крок за кроком', (el) => {
+  let cont = true, vol = true, news = 168, migrated = true;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Томи</p>
+    <h2>Де живуть дані, коли контейнер видалено</h2>
+    <p class="lead">Контейнер — одноразовий: <code>down</code> його видаляє, <code>up --build</code> створює новий. Усе, що має пережити це, — на <b>томі</b>.</p>
+    <pre class="log">volumes:
+  - pgdata:/var/lib/postgresql/data   <span class="dim"># ім’я тому : шлях у контейнері</span>
+...
+volumes:
+  pgdata:                              <span class="dim"># Compose створить сам</span></pre>
+    <p>У проєкті нотаток є другий том — <code>staticfiles</code>: сервіс <code>release</code> пише туди статику, а nginx читає (<code>:ro</code>).</p>
+    <p class="tip">🔮 Передбач: скільки новин буде після <code>down</code> і <code>up</code>? А після <code>down -v</code>?</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Симулятор: база news_hub</span>
+    <div class="stats">
+      <div class="stat"><span class="sl">Контейнер postgres</span><span id="sc"></span></div>
+      <div class="stat"><span class="sl">Том pgdata</span><span id="sv"></span></div>
+      <div class="stat"><span class="sl">GET /api/news/count</span><span class="big" id="sn"></span></div>
+    </div>
+    <div class="controls"><button class="btn ghost" id="dn" type="button">docker compose down</button><button class="btn ghost" id="dv" type="button">docker compose down -v</button><button class="btn" id="up" type="button">docker compose up -d --wait</button></div>
+    <pre class="log" id="lg"></pre>
+  </div>`;
+  const draw = () => {
+    $('#sc', el).innerHTML = cont ? '<span class="pill ok">Up (healthy)</span>' : '<span class="pill wait">немає</span>';
+    $('#sv', el).innerHTML = vol ? '<span class="pill ok">news_hub_pgdata</span>' : '<span class="pill bad">видалено</span>';
+    $('#sn', el).textContent = cont ? news : '—';
+  };
+  const lg = $('#lg', el);
+  $('#dn', el).onclick = () => { cont = false; lg.innerHTML = `<span class="ok">$ docker compose down</span>\n Container news_hub-postgres-1 Removed\n Network news_hub_backend Removed\n<span class="dim"># том не чіпали</span>`; draw(); };
+  $('#dv', el).onclick = () => { cont = false; vol = false; lg.innerHTML = `<span class="ok">$ docker compose down -v</span>\n Container news_hub-postgres-1 Removed\n <span class="bad">Volume news_hub_pgdata Removed</span>`; draw(); };
+  $('#up', el).onclick = () => {
+    if (!vol) { vol = true; news = 0; lg.innerHTML = `<span class="ok">$ docker compose up -d --wait</span>\n Volume news_hub_pgdata <span class="warn">Created</span>     <span class="dim"># порожній</span>\n Container news_hub-migrate-1 Exited  <span class="dim"># створив порожні таблиці</span>\n<span class="bad">{"count":0}</span> — дані зникли разом з томом`; }
+    else lg.innerHTML = `<span class="ok">$ docker compose up -d --wait</span>\n Container news_hub-postgres-1 Healthy\n<span class="ok">{"count":${news}}</span> — новий контейнер, старий том`;
+    cont = true; draw();
+  };
+  draw();
+});
+
+/* 14. Секрети: $ і лапки */
+add('env', 'Compose крок за кроком', (el) => {
+  const V = {
+    none: ['ADMIN_PASSWORD_HASH=$2b$12$eBDJbnUjhmlfS7yVErP6f…', 'bad', 'level=warning msg="The \\"eBDJbnUjhmlfS7yVErP6f\\" variable is not set. Defaulting to a blank string."', '$2b$12', 'Без лапок Compose бачить <code>$eBDJ…</code> як змінну. Її немає — підставив порожнечу.'],
+    dbl: ['ADMIN_PASSWORD_HASH="$2b$12$eBDJbnUjhmlfS7yVErP6f…"', 'bad', 'level=warning msg="The \\"eBDJbnUjhmlfS7yVErP6f\\" variable is not set. Defaulting to a blank string."', '$2b$12', 'Подвійні лапки — як у bash: всередині <code>$змінні</code> підставляються.'],
+    sgl: ['ADMIN_PASSWORD_HASH=\'$2b$12$eBDJbnUjhmlfS7yVErP6f…\'', 'ok', '(попереджень немає)', '$2b$12$eBDJbnUjhmlfS7yVErP6f…', 'В одинарних лапках Compose нічого не підставляє. Саме так рядок друкує <code>python -m news_hub.security</code>.'],
+  };
+  let k = 'none', check = 'old';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Секрети в .env</p>
+    <h2>Bcrypt-хеш і знак долара</h2>
+    <p class="lead">Compose читає <code>.env</code> поруч із файлом двічі: для <code>${'${'}ЗМІННИХ}</code> у YAML і як <code>env_file</code> для контейнерів. І в обох випадках <b>підставляє <code>$змінні</code></b> у значеннях без лапок.</p>
+    <p>Хеш пароля адміна (урок 47) починається з <code>$2b$12$…</code>. Що отримає застосунок?</p>
+    <table class="tbl"><thead><tr><th>Інструмент</th><th>Лапки</th><th><code>$змінна</code></th></tr></thead><tbody>
+      <tr><td><code>export X='…'</code> у bash</td><td>знімає</td><td>в одинарних — ні</td></tr>
+      <tr><td><code>.env</code> для Compose</td><td>знімає</td><td>в одинарних — ні</td></tr>
+      <tr><td><code>docker run --env-file</code> (49)</td><td><b>лишає</b></td><td>не підставляє</td></tr>
+    </tbody></table>
+    <p class="note"><code>.env</code> — у <code>.gitignore</code> і <code>.dockerignore</code>. У git — лише <code>.env.example</code> з порожніми значеннями.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Як записано в .env</span>
+    <div class="tabs"><button class="btn ghost q" data-k="none" type="button">без лапок</button><button class="btn ghost q" data-k="dbl" type="button">"подвійні"</button><button class="btn ghost q" data-k="sgl" type="button">'одинарні'</button></div>
+    <span class="wlabel">Перевірка хешу в security.py</span>
+    <div class="tabs"><button class="btn ghost c" data-k="old" type="button">стара: «починається з $2»</button><button class="btn ghost c" data-k="new" type="button">нова: повний формат bcrypt</button></div>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => {
+    const v = V[k], good = k === 'sgl';
+    $$('.q', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('.c', el).forEach(b => b.classList.toggle('sel', b.dataset.k === check));
+    let tail;
+    if (good) tail = '<span class="ok">$ curl -X POST localhost/api/admin/token -d \'{"username":"admin","password":"…"}\'\n200 {"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…</span>';
+    else if (check === 'old') tail = '<span class="dim"># старт пройшов: "$2b$12" починається з "$2"</span>\n<span class="ok">$ curl -X POST localhost/api/admin/token …</span>\n<span class="bad">500</span>   <span class="dim">← на кожен вхід, під час роботи</span>';
+    else tail = '<span class="bad">RuntimeError: ADMIN_PASSWORD_HASH — bcrypt-хеш ($2b$12$ + 53 символи), а не пароль і не обрізаний рядок;\nу .env для Compose — в одинарних лапках; згенеруй: python -m news_hub.security</span>\n<span class="dim"># старт зупинено з поясненням</span>';
+    $('#lg', el).innerHTML = `<span class="dim"># .env</span>\n${esc(v[0])}\n\n<span class="ok">$ docker compose up -d</span>\n<span class="${good ? 'dim' : 'warn'}">${esc(v[2])}</span>\n\n<span class="dim">застосунок отримав:</span> <span class="${v[1]}">${esc(v[3])}</span>\n\n${tail}`;
+    $('#cap', el).innerHTML = v[4] + (good ? '' : check === 'old' ? ' Стара перевірка це пропустила — помилка вилізла <b>під час роботи</b>.' : ' Нова перевірка (<code>BCRYPT_HASH.fullmatch</code>) зупиняє <b>старт</b> — краще впасти одразу, ніж о 3-й ночі.');
+  };
+  $$('.q', el).forEach(b => b.onclick = () => { k = b.dataset.k; draw(); });
+  $$('.c', el).forEach(b => b.onclick = () => { check = b.dataset.k; draw(); });
+  draw();
+});
+
+/* 15. Підстановка ${…} */
+add('interp', 'Compose крок за кроком', (el) => {
+  let user = false, pass = true;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Підстановка змінних</p>
+    <h2>Три форми: за замовчуванням, обов’язкова, «залиш як є»</h2>
+    <table class="tbl"><thead><tr><th>Запис</th><th>Значить</th></tr></thead><tbody>
+      <tr><td><code>${'${'}POSTGRES_USER:-news}</code></td><td>немає в .env → <b>news</b></td></tr>
+      <tr><td><code>${'${'}POSTGRES_PASSWORD:?задай…}</code></td><td>немає → <b>помилка</b> з цим текстом, нічого не запускається</td></tr>
+      <tr><td><code>$${'${'}POSTGRES_USER}</code></td><td>Compose пише <code>$</code> як є — змінну розкриє shell <b>усередині</b> контейнера</td></tr>
+    </tbody></table>
+    <p class="tip"><code>docker compose config</code> — показати файл після підстановки. Перша перевірка при будь-якій дивній помилці.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що є в .env?</span>
+    <div class="controls"><button class="btn ghost" id="u" type="button"></button><button class="btn ghost" id="p" type="button"></button></div>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => {
+    $('#u', el).textContent = `POSTGRES_USER ${user ? '= reader' : '— немає'}`; $('#u', el).classList.toggle('sel', user);
+    $('#p', el).textContent = `POSTGRES_PASSWORD ${pass ? '= s3cret' : '— немає'}`; $('#p', el).classList.toggle('sel', pass);
+    const env = `<span class="dim"># .env</span>\n${user ? 'POSTGRES_USER=reader' : '<span class="dim"># POSTGRES_USER не задано</span>'}\n${pass ? 'POSTGRES_PASSWORD=s3cret' : 'POSTGRES_PASSWORD='}\n\n<span class="ok">$ docker compose config</span>\n`;
+    if (!pass) {
+      $('#lg', el).innerHTML = env + '<span class="bad">… required variable POSTGRES_PASSWORD is missing a value: задай POSTGRES_PASSWORD у .env</span>';
+      $('#cap', el).innerHTML = 'Порожнє значення теж рахується як «немає» (<code>:?</code> з двокрапкою). Стек <b>не стартує</b> — і пояснює чому. Краще, ніж база з порожнім паролем.';
+    } else {
+      $('#lg', el).innerHTML = env + `    DATABASE_URL: postgresql+asyncpg://<span class="ok">${user ? 'reader' : 'news'}</span>:<span class="ok">s3cret</span>@postgres:5432/<span class="ok">news_hub</span>`;
+      $('#cap', el).innerHTML = user ? 'Значення з .env перемагає значення за замовчуванням.' : '<code>POSTGRES_USER</code> немає — спрацювало <code>:-news</code>. Пароль задано — обов’язкова змінна є.';
+    }
+  };
+  $('#u', el).onclick = () => { user = !user; draw(); };
+  $('#p', el).onclick = () => { pass = !pass; draw(); };
+  draw();
+});
+
+/* 16. depends_on: запущено ≠ готовий */
+add('depends', 'Порядок запуску', (el, ctx) => {
+  let mode = 'old';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">depends_on</p>
+    <h2>«Запущено» — ще не «готовий»</h2>
+    <p class="lead">Старий файл мав <code>depends_on: [bot]</code>. Compose чекав, поки контейнер API <b>створено й запущено</b> — а uvicorn ще піднімався, підключався до бази… і nginx віддавав 502.</p>
+    <pre class="log"><span class="bad"># було</span>
+depends_on: [bot]
+
+<span class="ok"># стало</span>
+depends_on:
+  api:
+    condition: service_healthy</pre>
+    <p class="tip">Три умови: <code>service_started</code> (за замовчуванням, те саме, що список), <code>service_healthy</code> (healthcheck пройшов), <code>service_completed_successfully</code> (вийшов з кодом 0 — для migrate).</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-k="old" type="button">depends_on: [api]</button><button class="btn ghost m" data-k="new" type="button">condition: service_healthy</button></div>
+    <span class="wlabel">Що бачить клієнт (curl через nginx кожні 2 с)</span>
+    <div class="tl" id="tl"></div>
+    <pre class="log" id="lg"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити</button></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => { $$('.m', el).forEach(b => b.classList.toggle('sel', b.dataset.k === mode)); $('#lg', el).innerHTML = ''; $('#cap', el).innerHTML = mode === 'old' ? 'nginx стартує одразу після контейнера api. Натисни «Запустити».' : 'nginx стартує, лише коли api відповів 200 на <code>/health/ready</code>.'; };
+  $$('.m', el).forEach(b => b.onclick = () => { ctx.run++; mode = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el);
+    if (mode === 'old') {
+      lg.innerHTML = '<span class="ok">$ docker compose up -d</span>   <span class="dim"># повертається одразу</span>';
+      const R = [['2', '000', 'dim'], ['4', '502', 'bad'], ['6', '502', 'bad'], ['8', '502', 'bad'], ['10', '502', 'bad'], ['12', '200', 'ok']];
+      for (const r of R) { await sleep(600); if (my !== ctx.run) return; lg.innerHTML += `\nt=${r[0]}s: <span class="${r[2]}">${r[1]}</span>`; }
+      $('#cap', el).innerHTML = '~10 секунд користувачі бачать <b>502 Bad Gateway</b>: nginx уже є, а API ще не відповідає.';
+    } else {
+      lg.innerHTML = '<span class="ok">$ docker compose up -d --wait</span>   <span class="dim"># чекає healthy…</span>';
+      for (let t = 4; t <= 32; t += 4) { await sleep(300); if (my !== ctx.run) return; lg.innerHTML += '.'; }
+      lg.innerHTML += '\n Container news_hub-nginx-1 <span class="ok">Healthy</span>\n<span class="ok">$ curl localhost/health/ready</span>\n<span class="ok">200</span> {"status":"ok","checks":{"database":"ok","redis":"ok"}}';
+      $('#cap', el).innerHTML = 'Жодного 502: коли команда повернулась, <b>уся</b> система вже відповідає. Або команда падає й каже, який сервіс не став healthy.';
+    }
+  };
+  draw();
+});
+
+/* 17. Healthchecks */
+add('health', 'Порядок запуску', (el) => {
+  const H = [
+    ['postgres', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}', 'Утиліта з образу postgres: «база приймає з’єднання?». <code>$$</code> — змінні розкриє shell у контейнері, де вони задані.'],
+    ['redis', 'redis-cli ping', 'Відповідь <code>PONG</code> — Redis готовий. <code>redis-cli</code> є в образі.'],
+    ['migrate', 'disable: true', 'HEALTHCHECK образу питає <code>:8000/health</code>, а в migrate сервера немає. Його готовність — <b>код виходу 0</b>.'],
+    ['api', 'python -c "…urlopen(\'http://127.0.0.1:8000/health/ready\')"', 'У slim-образі немає curl — але є python. І питаємо <b>готовність</b> (база + Redis), а не лише «живий».'],
+    ['nginx', 'curl -fsS http://127.0.0.1/nginx-health', 'В <code>nginx:alpine</code> curl є. <code>/nginx-health</code> відповідає сам nginx — не залежить від API.'],
+    ['bot', 'disable: true', 'Бот не слухає порт: HEALTHCHECK образу був би «unhealthy» завжди, і <code>up --wait</code> падав би.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Healthcheck</p>
+    <h2>Як Compose дізнається, що сервіс готовий</h2>
+    <p class="lead">Healthcheck — команда, яку Docker запускає <b>всередині</b> контейнера кожні <code>interval</code>. Код 0 → healthy. Інакше після <code>retries</code> спроб → unhealthy.</p>
+    <p>Два правила: перевірка — <b>інструментом, що є в образі</b>, і вона має перевіряти те, що справді потрібно.</p>
+    <p class="tip">🔮 У старому файлі бот перевірявся <code>curl</code>. У <code>python:3.12-slim</code> curl є? <button class="btn ghost" id="pr" type="button">Перевірити</button> <span id="pa"></span></p>
+    <p class="note"><code>start_period: 60s</code> — час на старт, невдачі не рахуються. <code>start_interval: 2s</code> — у цей час перевіряти частіше.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Healthcheck кожного сервісу (натисни рядок)</span>
+    <table class="tbl"><thead><tr><th>Сервіс</th><th>Перевірка</th></tr></thead><tbody>
+      ${H.map((h, i) => `<tr class="click" data-i="${i}"><td><b>${h[0]}</b></td><td><code>${esc(h[1])}</code><div class="note why"></div></td></tr>`).join('')}
+    </tbody></table>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { tr.classList.toggle('sel'); $('.why', tr).innerHTML = tr.classList.contains('sel') ? H[+tr.dataset.i][2] : ''; });
+  $('#pr', el).onclick = () => { $('#pa', el).innerHTML = '<span class="pill bad pop">ні: exec: "curl": executable file not found in $PATH</span>'; };
+});
+
+/* 18. Порядок запуску — анімація */
+add('startup', 'Порядок запуску', (el, ctx) => {
+  const SV = ['postgres', 'redis', 'migrate', 'api', 'nginx'];
+  const OK = [
+    [0, { postgres: ['wait', 'starting'], redis: ['wait', 'starting'] }, 'postgres і redis не мають залежностей — стартують першими, паралельно.'],
+    [8, { postgres: ['ok', 'healthy'], redis: ['ok', 'healthy'], migrate: ['info', 'running'] }, '<code>pg_isready</code> і <code>redis-cli ping</code> пройшли → стартує <b>migrate</b> (чекав postgres healthy).'],
+    [12, { migrate: ['ok', 'exited (0)'], api: ['wait', 'starting'] }, '<code>alembic upgrade head</code> завершився з кодом 0 → стартує <b>api</b>.'],
+    [21, { api: ['ok', 'healthy'], nginx: ['wait', 'starting'] }, '<code>/health/ready</code> → 200 → api <b>healthy</b> → стартує <b>nginx</b>.'],
+    [32, { nginx: ['ok', 'healthy'] }, '<code>curl /nginx-health</code> пройшов. Усі healthy — <code>up --wait</code> повертає 0. <code>real 0m31.680s</code>'],
+  ];
+  const BAD = [
+    [0, { postgres: ['wait', 'starting'], redis: ['wait', 'starting'] }, 'Старт той самий…'],
+    [8, { postgres: ['ok', 'healthy'], redis: ['ok', 'healthy'], migrate: ['info', 'running'] }, '…migrate стартує…'],
+    [12, { migrate: ['bad', 'exited (1)'], api: ['wait', 'не стартує'], nginx: ['wait', 'не стартує'] }, 'Міграція впала. api чекає <code>service_completed_successfully</code> — і <b>не стартує зовсім</b>. Стара версія з неповною схемою не прийме жодного запиту.'],
+    [12, {}, '<code>up --wait</code> повертає помилку: <code>service "migrate" didn’t complete successfully: exit 1</code>. Далі — <code>docker compose logs migrate</code>.'],
+  ];
+  let sc = 'ok';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порядок запуску</p>
+    <h2>Що відбувається за ці 32 секунди</h2>
+    <p class="lead">Compose будує з <code>depends_on</code> граф і запускає сервіси за ним: спершу ті, що ні від кого не залежать. Кожен наступний — коли виконалась його <b>умова</b>.</p>
+    <pre class="log">postgres ─┬─ healthy ─▶ migrate ─ exit 0 ─┐
+redis ────┴─ healthy ─────────────────────┴─▶ api ─ healthy ─▶ nginx</pre>
+    <p class="note">У ноутбуці уроку той самий порядок рахується з <code>docker-compose.yml</code> як дані — топологічним сортуванням.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost s" data-k="ok" type="button">Усе гаразд</button><button class="btn ghost s" data-k="bad" type="button">Міграція впала</button></div>
+    <div class="stats"><div class="stat"><span class="sl">t ≈</span><span class="big" id="t">0 с</span></div></div>
+    <table class="tbl"><tbody>${SV.map(s => `<tr><td style="width:130px"><b>${s}</b></td><td id="s-${s}"><span class="pill wait">—</span></td></tr>`).join('')}</tbody></table>
+    <div class="caption" id="cap">Натисни «docker compose up -d --build --wait».</div>
+    <div class="controls"><button class="btn" id="go" type="button">docker compose up -d --build --wait</button></div>
+  </div>`;
+  const reset = () => { SV.forEach(s => $(`#s-${s}`, el).innerHTML = '<span class="pill wait">—</span>'); $('#t', el).textContent = '0 с'; };
+  $$('.s', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; $$('.s', el).forEach(x => x.classList.toggle('sel', x === b)); reset(); $('#cap', el).innerHTML = 'Натисни «docker compose up -d --build --wait».'; });
+  $$('.s', el)[0].classList.add('sel');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run; reset();
+    for (const [t, ch, cap] of (sc === 'ok' ? OK : BAD)) {
+      $('#t', el).textContent = `${t} с`;
+      Object.entries(ch).forEach(([s, v]) => { $(`#s-${s}`, el).innerHTML = `<span class="pill ${v[0]} pop">${v[1]}</span>`; });
+      $('#cap', el).innerHTML = cap;
+      await sleep(1700); if (my !== ctx.run) return;
+    }
+  };
+});
+
+/* 19. Django: випуск окремо від роботи */
+add('release', 'Порядок запуску', (el, ctx) => {
+  let mode = 'entry';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Django · crispy_notes_project</p>
+    <h2>Випуск окремо від роботи</h2>
+    <p class="lead">У Django-книзі <code>entrypoint.sh</code> кожного контейнера робить <code>migrate</code>, <code>collectstatic</code> і запускає сервер. Поки контейнер один — працює. А якщо їх два?</p>
+    <pre class="log">python manage.py migrate --noinput
+python manage.py collectstatic --noinput
+exec python -m uvicorn … --reload</pre>
+    <p class="tip"><b>Випуск</b> (міграції, статика) — один раз на нову версію. <b>Робота</b> (сервер) — у скількох завгодно копіях. Це різні сервіси.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-k="entry" type="button">migrate в entrypoint</button><button class="btn ghost m" data-k="rel" type="button">окремий release</button></div>
+    <span class="wlabel">Дві репліки web на чистій базі</span>
+    <pre class="log" id="lg"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">up -d --scale web=2</button></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => { $$('.m', el).forEach(b => b.classList.toggle('sel', b.dataset.k === mode)); $('#lg', el).innerHTML = ''; $('#cap', el).innerHTML = mode === 'entry' ? '🔮 Що буде, коли обидві репліки одночасно почнуть створювати ті самі таблиці?' : 'release працює один раз, а web чекає <code>service_completed_successfully</code>.'; };
+  $$('.m', el).forEach(b => b.onclick = () => { ctx.run++; mode = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el);
+    const L = mode === 'entry' ? [
+      '<span class="dim">web-1  | Operations to perform: Apply all migrations…</span>',
+      '<span class="dim">web-2  | Operations to perform: Apply all migrations…</span>',
+      '<span class="bad">web-2  | psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "pg_type_typname_nsp_index"</span>',
+      '<span class="bad">web-2  | DETAIL:  Key (typname, typnamespace)=(auth_permission, 2200) already exists.</span>',
+      '<span class="bad">web-2  | django.db.utils.ProgrammingError: column "name" of relation "django_content_type" does not exist</span>',
+    ] : [
+      ' Container crispy_notes-db-1 <span class="ok">Healthy</span>',
+      ' Container crispy_notes-release-1 Exited <span class="dim">(0) — migrate + collectstatic, один раз</span>',
+      ' Container crispy_notes-web-1 <span class="ok">Healthy</span>',
+      ' Container crispy_notes-web-2 <span class="ok">Healthy</span>',
+      ' Container crispy_notes-nginx-1 <span class="ok">Healthy</span>',
+    ];
+    lg.innerHTML = '<span class="ok">$ docker compose up -d --scale web=2</span>';
+    for (const l of L) { await sleep(800); if (my !== ctx.run) return; lg.innerHTML += '\n' + l; }
+    $('#cap', el).innerHTML = mode === 'entry' ? 'Друга репліка падала <b>в усіх трьох</b> запусках: дві міграції одночасно — гонка. Плюс <code>--reload</code> — режим розробки, у продакшні він не потрібен.' : 'Скільки б реплік не було — міграції один раз. Статику кладе release у том <code>staticfiles</code>, а віддає nginx, не Django.';
+  };
+  draw();
+});
+
+/* 20. Логи і діагностика */
+add('logs', 'Порядок запуску', (el) => {
+  const T = {
+    ps: ['docker compose ps', `SERVICE    STATUS
+db        Up 26 seconds <span class="ok">(healthy)</span>
+nginx     Up 10 seconds <span class="ok">(healthy)</span>
+redis     Up 26 seconds <span class="ok">(healthy)</span>
+release   Exited (0) 14 seconds ago
+web       Up 14 seconds <span class="ok">(healthy)</span>`, 'Перший погляд: що запущено, що healthy, що вийшло і з яким кодом. <code>Exited (0)</code> у release — нормально.'],
+    tg1: ['logs api — Telegram лежить (було)', `<span class="ok">$ docker compose up -d --wait</span>
+<span class="bad">dependency failed to start: container news_hub-api-1 is unhealthy</span>
+<span class="ok">$ docker compose logs api</span>
+aiogram.exceptions.TelegramNetworkError: HTTP Client says - ClientConnectorDNSError:
+  Cannot connect to host twin:8081 …
+<span class="bad">ERROR:    Application startup failed. Exiting.</span>`, 'Новини лежать через Telegram: <code>set_webhook</code> у lifespan кинув виняток — старт не вдався, контейнер перезапускається по колу.'],
+    tg2: ['logs -f api — Telegram лежить (стало)', `<span class="ok">$ docker compose up -d --wait</span>
+ Container news_hub-api-1 <span class="ok">Healthy</span>
+ Container news_hub-nginx-1 <span class="ok">Healthy</span>
+api-1  | 10:01:02 <span class="warn">WARNING</span> news_hub: Telegram недоступний (… twin:8081 …): повтор через 1 с
+api-1  | 10:01:03 <span class="warn">WARNING</span> news_hub: Telegram недоступний (…): повтор через 2 с
+api-1  | 10:01:05 <span class="warn">WARNING</span> news_hub: Telegram недоступний (…): повтор через 5 с
+<span class="ok">$ docker compose --profile twin up -d twin</span>
+api-1  | 10:01:20 <span class="ok">INFO</span> news_hub: Telegram: бот зареєстрований (спроба 5)`, 'Реєстрація бота — у фоновій задачі з повторами (1, 2, 5, 10, 30 с). Зовнішній сервіс <b>не зупиняє старт</b>: API працює, бот підхопиться пізніше.'],
+    cfg: ['docker compose config', `<span class="ok">$ docker compose config</span>
+<span class="bad">… required variable POSTGRES_PASSWORD is missing a value: задай POSTGRES_PASSWORD у .env</span>`, 'Файл після підстановки змінних. Падає ще до запуску — якщо чогось бракує.'],
+    exec: ['exec redis redis-cli', `<span class="ok">$ docker compose exec redis redis-cli --scan --pattern 'rate:*'</span>
+rate:login:172.28.0.1`, '<code>exec</code> — команда в запущеному контейнері. Лише подивитись: ремонт усередині зникне після перезапуску.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Логи й діагностика</p>
+    <h2>Щось не стартує — куди дивитись</h2>
+    <p class="lead">Порядок завжди однаковий: <b>ps</b> (що з сервісами) → <b>logs</b> (чому) → <b>config</b> (а що Compose взагалі прочитав) → <b>exec</b> (подивитись усередину).</p>
+    <p>Приклад з уроку: у <code>.env</code> задано бота, а Telegram недоступний. Порівняй «було» і «стало».</p>
+    <p class="tip">Той самий принцип для LLM (урок 44): без ключа чи з лежачим провайдером API стартує, а аналіз відповідає 503.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${esc(v[0])}</button>`).join('')}</div>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#lg', el).innerHTML = T[k][1]; $('#cap', el).innerHTML = T[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ps');
+});
+
+/* 21. nginx попереду */
+add('nginx', 'nginx і IP клієнта', (el) => {
+  const L = [
+    ['upstream news_hub_api {', '', 'Група серверів, куди nginx пересилає запити.'],
+    ['    server api:8000;', 'ok', 'Ім’я сервісу Compose. Адресу nginx дізнається один раз — при старті.'],
+    ['}', '', ''],
+    ['server {', '', ''],
+    ['    listen 80;', '', 'Порт усередині контейнера. Назовні його відкриває <code>ports</code> у compose.'],
+    ['    client_max_body_size 1m;', '', 'API приймає JSON, не файли — великі тіла відсікаємо одразу.'],
+    ['    location = /nginx-health { return 200 "ok\\n"; }', 'ok', 'Перевірка самого nginx для healthcheck — не залежить від API.'],
+    ['    location / {', '', 'Усе інше — в API.'],
+    ['        proxy_pass http://news_hub_api;', 'ok', 'Переслати запит в upstream.'],
+    ['        proxy_http_version 1.1;', '', ''],
+    ['        proxy_set_header Host              $http_host;', 'warn', '<code>$http_host</code> — з портом (<code>localhost:8080</code>). <code>$host</code> порт відкидає — і Django відхиляє форми з 403 (екран «Помилки»).'],
+    ['        proxy_set_header X-Forwarded-For   $remote_addr;', 'warn', '<b>Перезаписати</b>, а не дописати. Наступний екран — чому.'],
+    ['        proxy_set_header X-Real-IP         $remote_addr;', '', ''],
+    ['        proxy_set_header X-Forwarded-Proto $scheme;', '', 'http чи https був у клієнта. Django з <code>SECURE_PROXY_SSL_HEADER</code> читає саме його.'],
+    ['        proxy_read_timeout 65s;', '', 'Webhook Telegram чекає відповідь до 60 с.'],
+    ['    }', '', ''],
+    ['}', '', ''],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">nginx перед застосунком</p>
+    <h2>Навіщо ще один сервер перед API</h2>
+    <p class="lead">uvicorn уміє слухати порт 80 сам. Але на сервері перед ним ставлять nginx: <b>один вхід</b> для всього.</p>
+    <table class="tbl"><tbody>
+      <tr><td>🔒</td><td>HTTPS — сертифікат живе в nginx (чи Caddy), а не в Python</td></tr>
+      <tr><td>📦</td><td>статика (Django) — з диску, без Python</td></tr>
+      <tr><td>🧱</td><td>ліміти тіла, таймаути, журнал усіх запитів</td></tr>
+      <tr><td>🔀</td><td>кілька реплік API за однією адресою</td></tr>
+      <tr><td>🔌</td><td>WebSocket чату (заголовки <code>Upgrade</code> / <code>Connection</code>)</td></tr>
+    </tbody></table>
+    <p class="note">Але тепер кожен запит до API приходить <b>від nginx</b>. Що це означає для rate limit входу?</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">news_hub/nginx/nginx.conf (натисни рядок)</span>
+    ${codeLines(L.map(l => [l[0], l[1]]), 'nc')}
+    <div class="caption" id="cap">Натисни рядок конфігу.</div>
+  </div>`;
+  $$('#nc .ln', el).forEach((ln, i) => ln.onclick = () => { $$('#nc .ln', el).forEach(x => x.classList.remove('pick')); ln.classList.add('pick'); $('#cap', el).innerHTML = L[i][2] || 'Службовий рядок.'; });
+});
+
+/* 22. Кордон довіри: X-Forwarded-For */
+add('trust', 'nginx і IP клієнта', (el, ctx) => {
+  const P = {
+    def: ['Старий nginx + uvicorn за замовчуванням', 'FORWARDED_ALLOW_IPS=127.0.0.1 (типово)', ['401', '401', '401', '401', '401', '429', '429'], ['rate:login:172.19.0.6   ← IP контейнера nginx'], 'Для API всі клієнти — один nginx. Зловмисник 5 разів помилився — і <b>ніхто</b> на сайті не увійде 5 хвилин.'],
+    all: ['«Довіряти всім»', 'FORWARDED_ALLOW_IPS=*  ·  $proxy_add_x_forwarded_for (дописати)', ['401', '401', '401', '401', '401', '401', '401'], ['rate:login:10.66.0.1', 'rate:login:10.66.0.2', 'rate:login:10.66.0.3 …'], 'uvicorn бере крайню ліву адресу — ту, що <b>написав сам клієнт</b>. Кожна спроба — «новий IP». Ліміту немає зовсім.'],
+    good: ['Правильно', 'nginx: X-Forwarded-For $remote_addr  ·  FORWARDED_ALLOW_IPS=172.28.0.10', ['401', '401', '401', '401', '401', '429', '429'], ['rate:login:172.28.0.1   ← справжня адреса клієнта'], 'Вигаданий заголовок nginx перезаписав, а uvicorn вірить лише nginx. Інший клієнт з правильним паролем входить: <code>{"access_token":"eyJ…</code>'],
+    noenv: ['Прибрали FORWARDED_ALLOW_IPS', 'nginx правильний, але uvicorn вірить лише 127.0.0.1', ['401', '401', '401', '401', '401', '429', '429'], ['rate:login:172.28.0.10   ← знову адреса nginx'], 'Заголовку від nginx uvicorn більше не вірить — і всі клієнти знову «одна людина».'],
+  };
+  let k = 'def';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кордон довіри</p>
+    <h2>Чиїм словам про IP можна вірити</h2>
+    <div class="zones">
+      <div class="zone2 bad"><b>🌐 Від клієнта — не віримо</b><span class="note">будь-які заголовки, зокрема <code>X-Forwarded-For: 10.66.0.1</code>; клієнт пише що хоче</span></div>
+      <div class="zone2 ok"><b>🚦 Від nginx 172.28.0.10 — віримо</b><span class="note"><code>X-Forwarded-For = $remote_addr</code> — адреса, з якої реально прийшло TCP-з’єднання</span></div>
+    </div>
+    <p>Через кордон проходить <b>лише одне</b>: адреса, яку записав nginx. Тому потрібні <b>обидві</b> половини: nginx перезаписує (вигадка не проходить крізь nginx), uvicorn вірить лише nginx (вигадка не проходить в обхід nginx).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Налаштування стеку</span>
+    <div class="tabs">${Object.entries(P).map(([kk, v]) => `<button class="btn ghost p" data-k="${kk}" type="button">${v[0]}</button>`).join('')}</div>
+    <p class="note mono" id="cfg"></p>
+    <span class="wlabel">Атака: 7 спроб, кожна з X-Forwarded-For: 10.66.0.N</span>
+    <pre class="log" id="lg"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Атакувати</button></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => { $$('.p', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#cfg', el).textContent = P[k][1]; $('#lg', el).innerHTML = '<span class="dim"># натисни «Атакувати»</span>'; $('#cap', el).innerHTML = '🔮 Передбач: скільки спроб пройде до 429 і який ключ з’явиться в Redis?'; };
+  $$('.p', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el), p = P[k];
+    lg.innerHTML = '';
+    for (let i = 0; i < p[2].length; i++) { await sleep(350); if (my !== ctx.run) return; lg.innerHTML += `<span class="${p[2][i] === '429' ? 'bad' : 'warn'}">${p[2][i]}</span> `; }
+    await sleep(400); if (my !== ctx.run) return;
+    lg.innerHTML += `\n\n<span class="ok">$ redis-cli --scan --pattern 'rate:*'</span>\n${p[3].map(esc).join('\n')}`;
+    $('#cap', el).innerHTML = p[4];
+  };
+  draw();
+});
+
+/* 23. Деплой крок за кроком */
+add('deploy', 'Деплой на сервер', (el, ctx) => {
+  const ST = [
+    ['🔑', 'Зайти на сервер', 'ssh root@203.0.113.10', 'Сервер — звичайний Linux (Ubuntu 24.04) з публічним IP. Перший вхід — від root, потім лише від deploy.'],
+    ['👤', 'Користувач deploy', 'adduser deploy && usermod -aG docker deploy', 'Група docker — фактично root: лише довіреним. Вхід — за SSH-ключем; у <code>/etc/ssh/sshd_config</code>: <code>PasswordAuthentication no</code>.'],
+    ['🔥', 'Firewall', 'ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable', 'Відкриті лише SSH і веб. Але пам’ятай: порти з <code>ports:</code> Docker відкриває в обхід ufw.'],
+    ['📥', 'Код', 'git clone https://github.com/<ти>/<репозиторій>.git /srv/course\ncd /srv/course/module_5/lessons/lesson_50_compose_deploy/news_hub', 'Docker Engine + плагін Compose уже встановлені. Код — з git, а не скопійований руками.'],
+    ['🔐', '.env', 'cp .env.example .env && chmod 600 .env && nano .env', 'Секрети — лише на сервері. <code>chmod 600</code> — читати може тільки власник.'],
+    ['🚀', 'Запуск', 'docker compose up -d --build --wait', 'Та сама команда, що на твоєму комп’ютері. Або все healthy, або помилка з причиною.'],
+    ['🩺', 'Перевірка', 'curl localhost/health/ready', '200 і <code>{"status":"ok",…}</code> → далі. Ні → <code>docker compose logs api</code> і назад до запуску.'],
+    ['🌍', 'DNS і HTTPS', '# A-запис домену → IP сервера; сертифікат: certbot або Caddy', 'Наступний екран.'],
+    ['🌙', 'Бекап за розкладом', '15 3 * * *  cd /srv/news_hub && ./scripts/backup.sh >> backups/backup.log 2>&1', 'cron щоночі о 03:15 + копія файлу на інший сервер.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Деплой</p>
+    <h2>Від порожнього сервера до робочого стеку</h2>
+    <p class="lead">VPS за кілька доларів на місяць, Docker — і ті самі файли, що в репозиторії. Нового коду для сервера не пишемо.</p>
+    <p>Оновлення потім — одна команда:</p>
+    <pre class="log"><span class="ok">$ ssh deploy@сервер</span>
+<span class="ok">$ cd /srv/course/…/news_hub && git pull && docker compose up -d --build --wait</span></pre>
+    <p class="note">Чесно: у середовищі, де писався урок, справжнього сервера не було. Стек перевірено локально тими самими командами; кроки сервера (SSH, firewall, DNS, сертифікат) — стандартні, але наживо не перевірені. IP <code>203.0.113.10</code> — адреса для документації.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <h3 id="h"></h3>
+    <pre class="log" id="c"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>`;
+  const show = () => {
+    const s = ST[i];
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#h', el).textContent = `${s[0]} ${s[1]}`;
+    $('#c', el).innerHTML = s[2].split('\n').map(l => l.startsWith('#') ? `<span class="dim">${esc(l)}</span>` : `<span class="ok">$ ${esc(l)}</span>`).join('\n');
+    $('#cap', el).innerHTML = s[3];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < ST.length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 24. HTTPS */
+add('https', 'Деплой на сервер', (el) => {
+  const W = {
+    certbot: ['certbot + nginx', 'certbot на сервері отримує сертифікат Let’s Encrypt, а в <code>nginx.conf</code> додається блок <code>listen 443 ssl</code> з <code>ssl_certificate</code> (як у <code>production_bot</code>). Сертифікат живе 90 днів — certbot поновлює його за розкладом.', 'server {\n    listen 443 ssl;\n    server_name news.example.com;\n    ssl_certificate     /etc/letsencrypt/live/news.example.com/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/news.example.com/privkey.pem;\n    location / { proxy_pass http://news_hub_api; … }\n}\nserver { listen 80; return 301 https://$host$request_uri; }'],
+    caddy: ['Caddy перед стеком', 'Caddy — вебсервер, який сам отримує й поновлює сертифікати. Конфіг — кілька рядків.', 'news.example.com {\n    reverse_proxy nginx:80\n}'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">HTTPS</p>
+    <h2>Без https — ні webhook, ні входу</h2>
+    <p class="lead">Telegram надсилає webhook <b>лише на https</b>. Браузери позначають форми входу на http як небезпечні. Отже, на сервері https — обов’язковий.</p>
+    <p>Перед цим — DNS: A-запис домену вказує на IP сервера. Сертифікат видають саме на домен.</p>
+    <p class="tip">Для Django після цього: <code>DJANGO_HTTPS=1</code> (secure cookies, HSTS, <code>SECURE_PROXY_SSL_HEADER</code>) і <code>DJANGO_CSRF_TRUSTED_ORIGINS=https://домен</code>. TLS знімає nginx, а Django дізнається про https із <code>X-Forwarded-Proto</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Два типові шляхи</span>
+    <div class="tabs">${Object.entries(W).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="caption" id="cap"></div>
+    <pre class="log" id="c"></pre>
+    <p class="note">У файлах уроку TLS-блоку немає — локально сертифікатів немає. <code>news.example.com</code> — приклад.</p>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#cap', el).innerHTML = W[k][1]; $('#c', el).textContent = W[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('certbot');
+});
+
+/* 25. Оновлення */
+add('update', 'Деплой на сервер', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Оновлення</p>
+    <h2>git pull і та сама команда</h2>
+    <p class="lead">Compose порівнює опис з тим, що запущено, і <b>перестворює лише змінене</b>. База й Redis продовжують працювати.</p>
+    <p>Ціна простоти — простій: поки старий api зупинено, а новий стартує, nginx віддає 502. Запити кожні 0,5 с під час оновлення: <b>200 ×38, 502 ×21, 000 ×1</b> — приблизно 10 секунд.</p>
+    <p class="tip">Без простою — дві репліки й перезапуск по черзі, або новий стек поруч і перемикання nginx (<b>blue-green</b>). Для навчального проєкту 10 секунд — прийнятно.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Термінал сервера</span>
+    <pre class="log" id="lg"></pre>
+    <div class="queries" id="q"></div>
+    <div class="controls"><button class="btn" id="go" type="button">git pull && docker compose up -d --build --wait</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el), q = $('#q', el);
+    q.innerHTML = '';
+    const L = [' Image news_hub:49 Built', ' Container news_hub-postgres-1 Running', ' Container news_hub-redis-1 Running', ' Container news_hub-migrate-1 <span class="warn">Recreated</span>        <span class="dim">← нова версія: міграції знову, один раз</span>', ' Container news_hub-api-1 <span class="warn">Recreated</span>', ' Container news_hub-nginx-1 Running'];
+    lg.innerHTML = '<span class="ok">$ git pull && docker compose up -d --build --wait</span>';
+    for (const l of L) { await sleep(450); if (my !== ctx.run) return; lg.innerHTML += '\n' + l; }
+    const R = [...Array(19).fill('one'), '', ...Array(21).fill('bad'), ...Array(19).fill('one')];
+    for (const r of R) { await sleep(40); if (my !== ctx.run) return; q.insertAdjacentHTML('beforeend', r === 'bad' ? '<i></i>' : r === 'one' ? '<i class="one"></i>' : '<i class="zero"></i>'); }
+    lg.innerHTML += '\n\n<span class="dim">запити кожні 0,5 с:</span> <span class="ok">200 ×38</span>  <span class="bad">502 ×21</span>  <span class="dim">000 ×1</span>';
+  };
+});
+
+/* 26. Бекап і відновлення */
+add('backup', 'Деплой на сервер', (el) => {
+  let count = 168, file = null, pg = true;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Бекап</p>
+    <h2>Бекап, з якого не відновлювались, — не бекап</h2>
+    <p class="lead"><code>scripts/backup.sh</code> робить <code>pg_dump</code> з контейнера й стискає gzip. <code>scripts/restore.sh</code> заливає файл назад.</p>
+    <pre class="log">set -euo pipefail   <span class="dim"># впав pg_dump → упав увесь скрипт</span>
+trap 'rm -f "$file.tmp"' EXIT          <span class="dim"># недописаний файл — геть</span>
+docker compose exec -T postgres sh -c 'pg_dump … --clean --if-exists' \
+    | gzip > "$file.tmp"
+mv "$file.tmp" "$file"</pre>
+    <p class="tip">На сервері: cron щоночі + копія файлу <b>на інший сервер</b>. Диск може вмерти разом з базою.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Аварія і відновлення</span>
+    <div class="stats"><div class="stat"><span class="sl">/api/news/count</span><span class="big" id="n"></span></div><div class="stat"><span class="sl">Файл бекапу</span><span id="f"></span></div></div>
+    <div class="controls"><button class="btn ghost" id="bk" type="button">./scripts/backup.sh</button><button class="btn ghost" id="del" type="button">DELETE /api/news («аварія»)</button><button class="btn ghost" id="rs" type="button">./scripts/restore.sh</button><button class="btn ghost" id="st" type="button">stop postgres + backup</button></div>
+    <pre class="log" id="lg"></pre>
+  </div>`;
+  const F = 'backups/news_hub-20260928-094724.sql.gz';
+  const draw = () => { $('#n', el).textContent = count; $('#f', el).innerHTML = file ? `<span class="pill ok">${file.split('/')[1]}</span>` : '<span class="pill wait">немає</span>'; };
+  const lg = $('#lg', el);
+  $('#bk', el).onclick = () => { if (!pg) pg = true; file = F; lg.innerHTML = `<span class="ok">$ ./scripts/backup.sh</span>\nбекап: ${F} (20K)`; draw(); };
+  $('#del', el).onclick = () => { count = 0; lg.innerHTML = '<span class="ok">$ curl -X DELETE localhost/api/news -H "Authorization: Bearer …"</span>\n<span class="ok">$ curl localhost/api/news/count</span>\n<span class="bad">{"count":0}</span>'; draw(); };
+  $('#rs', el).onclick = () => {
+    if (!file) { lg.innerHTML = '<span class="ok">$ ./scripts/restore.sh</span>\nusage: scripts/restore.sh BACKUP.sql.gz\n<span class="bad"># бекапу ще немає — спершу backup.sh</span>'; return; }
+    count = 168; lg.innerHTML = `<span class="ok">$ ./scripts/restore.sh ${F}</span>\nвідновлено з ${F}\n<span class="ok">$ curl localhost/api/news/count</span>\n<span class="ok">{"count":168}</span>`; draw();
+  };
+  $('#st', el).onclick = () => { lg.innerHTML = '<span class="ok">$ docker compose stop postgres && ./scripts/backup.sh; echo "код: $?"</span>\nservice "postgres" is not running\n<span class="bad">код: 1</span>                                   <span class="dim">← і жодного порожнього файлу в backups/</span>'; };
+  draw();
+});
+
+/* 27. Знайди помилку */
+add('findbug', 'Помилки й поглиблення', (el) => {
+  const Y = [
+    ['services:', '', 0], ['  db:', '', 0], ['    image: postgres:16-alpine', '', 0], ['    environment:', '', 0], ['      POSTGRES_DB: news_hub', '', 0], ['      POSTGRES_USER: news', '', 0], ['      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}', '', 0],
+    ['    ports:', '', 2], ['      - "5432:5432"', '', 2], ['  api:', '', 0], ['    image: news_hub:49', '', 0], ['    environment:', '', 0],
+    ['      DATABASE_URL: postgresql+asyncpg://news:${POSTGRES_PASSWORD}@localhost:5432/news_hub', '', 1], ['      REDIS_URL: redis://redis:6379/0', '', 0],
+    ['    ports:', '', 0], ['      - "8000:8000"', '', 0], ['    depends_on: [db, redis]', '', 3], ['  redis:', '', 0], ['    image: redis:7-alpine', '', 0],
+  ];
+  const A = {
+    1: ['<code>localhost</code> у DATABASE_URL', 'У контейнері api localhost — сам api: <code>ConnectionRefusedError</code>. Адреса — ім’я сервісу: <code>@db:5432</code>.'],
+    2: ['Порт бази відкритий світу', '<code>"5432:5432"</code> на сервері — це <code>0.0.0.0:5432</code>, і Docker пропускає його в обхід ufw. api цей порт не потрібен. Для розробки — <code>127.0.0.1:5432:5432</code> в окремому файлі.'],
+    3: ['depends_on без умов і без міграцій', 'api стартує, щойно контейнер db запущений, а не готовий, і таблиць ніхто не створює. Потрібні healthcheck у db, <code>service_healthy</code> і окремий <code>migrate</code>.'],
+  };
+  const found = new Set();
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>«healthy», а база не працює</h2>
+    <pre class="log"><span class="ok">$ docker compose up -d && sleep 20 && docker compose ps</span>
+api     Up 22 seconds <span class="ok">(healthy)</span>   0.0.0.0:8000->8000/tcp
+db      Up 22 seconds             0.0.0.0:5432->5432/tcp
+redis   Up 22 seconds             6379/tcp
+<span class="ok">$ curl localhost:8000/health/ready</span>
+<span class="bad">{"status":"unavailable","checks":{"database":"ConnectionRefusedError","redis":"ok"}}</span></pre>
+    <p class="lead">Знайди <b>три</b> проблеми: натискай рядки файлу.</p>
+    <div class="stats"><div class="stat"><span class="sl">Знайдено</span><span class="big" id="sc">0 / 3</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">docker-compose.yml студента</span>
+    ${codeLines(Y.map(y => [y[0], y[1]]), 'yc')}
+    <div id="fb" class="caption">Натисни рядок, який вважаєш помилкою.</div>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати відповідь</button></div>
+  </div>`;
+  const mark = n => {
+    found.add(n);
+    $$('#yc .ln', el).forEach((ln, j) => { if (Y[j][2] === n) ln.classList.add('pick'); });
+    $('#sc', el).textContent = `${found.size} / 3`;
+  };
+  $$('#yc .ln', el).forEach((ln, j) => ln.onclick = () => {
+    const n = Y[j][2];
+    if (n) { mark(n); $('#fb', el).innerHTML = `<b>✔ ${A[n][0]}.</b> ${A[n][1]}`; }
+    else $('#fb', el).innerHTML = 'Тут усе гаразд. Шукай далі.';
+  });
+  $('#all', el).onclick = () => { [1, 2, 3].forEach(mark); $('#fb', el).innerHTML = [1, 2, 3].map(n => `<b>${n}. ${A[n][0]}.</b> ${A[n][1]}`).join('<br>') + '<br><span class="note">А «healthy» — бо HEALTHCHECK образу питає <code>/health</code>: процес живий, і це правда.</span>'; };
+});
+
+/* 28. Типові помилки */
+add('mistakes', 'Помилки й поглиблення', (el) => {
+  const M = [
+    ['🧱 ports у бази', '<code>"5432:5432"</code> — база в інтернеті, і ufw не допоможе.', 'Без <code>ports</code>; для розробки — <code>docker-compose.dev.yml</code> з <code>127.0.0.1:5432:5432</code>'],
+    ['🏠 localhost у URL', 'Контейнер шукає базу в самому собі.', 'Ім’я сервісу: <code>@postgres:5432</code>'],
+    ['⏱️ depends_on без condition', 'Чекає «запущено», а не «готовий» → 502, помилки при старті.', '<code>service_healthy</code> / <code>service_completed_successfully</code>'],
+    ['🩺 curl у healthcheck slim-образу', '<code>executable file not found</code> — сервіс вічно unhealthy.', '<code>python -c "…urlopen…"</code>'],
+    ['💲 $ у .env без лапок', 'Хеш обрізано, вхід — 500.', 'Одинарні лапки + перевірка формату при старті'],
+    ['🌐 $host замість $http_host', 'Django на порту 8080: <code>403 Origin checking failed</code>.', '<code>proxy_set_header Host $http_host;</code>'],
+    ['🔓 entrypoint.sh: permission denied', 'Compose книги монтує папку (<code>.:/app</code>) — <code>chmod +x</code> з Dockerfile зникає; у git файл не виконуваний.', 'Не монтувати код у продакшні; <code>git update-index --chmod=+x</code>'],
+    ['💣 docker compose down -v', '<code>-v</code> видаляє томи — разом з базою.', 'Звичайний <code>down</code>; перед експериментами — бекап'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Типові помилки</p>
+    <h2>Вісім граблів Compose і деплою</h2>
+    <p class="lead">Кожна з них траплялась у цьому уроці на справжніх файлах — з книги або зі стартового проєкту.</p>
+    <p>Натисни картку — побачиш виправлення.</p>
+    <p class="tip blue">Перший крок при будь-якій дивній поведінці: <code>docker compose config</code>, <code>ps</code>, <code>logs</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${m[0]}</h3><span class="note">${m[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => { c.classList.toggle('sel'); $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${M[+c.dataset.i][2]}</span>` : ''; });
+});
+
+/* 29. Поглиблення: репліки */
+add('replicas', 'Помилки й поглиблення', (el, ctx) => {
+  let store = 'redis';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · репліки</p>
+    <h2>Дві копії API — один лічильник</h2>
+    <p class="lead">Rate limit, кеш і статуси задач <code>news_hub</code> тримає в Redis, а не в пам’яті процесу. Тому API можна запустити в кількох копіях.</p>
+    <pre class="log"><span class="ok">$ docker compose up -d --scale api=2 --wait</span>
+<span class="ok">$ docker compose exec nginx nginx -s reload</span>   <span class="dim"># інакше nginx не бачить api-2</span></pre>
+    <p>У проєкті нотаток до <code>reload</code>: web-1 — 10 запитів, web-2 — 0; після — 7 і 3. Чат через Redis channel layer: 4 з 4 доставлено; з <code>InMemoryChannelLayer</code> — 1 з 6.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-k="redis" type="button">лічильник у Redis</button><button class="btn ghost m" data-k="mem" type="button">словник у пам’яті процесу</button></div>
+    <span class="wlabel">7 невдалих спроб входу, nginx розкидає по api-1 / api-2</span>
+    <pre class="log" id="lg"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Атакувати</button></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const draw = () => { $$('.m', el).forEach(b => b.classList.toggle('sel', b.dataset.k === store)); $('#lg', el).innerHTML = ''; $('#cap', el).innerHTML = store === 'redis' ? 'Так працює news_hub.' : 'Уявний варіант: кожна репліка рахує сама (модель, а не код уроку).'; };
+  $$('.m', el).forEach(b => b.onclick = () => { ctx.run++; store = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, lg = $('#lg', el);
+    const who = [1, 2, 1, 1, 2, 1, 1];
+    const per = { 1: 0, 2: 0 }; let shared = 0;
+    lg.innerHTML = '';
+    for (let i = 0; i < who.length; i++) {
+      await sleep(400); if (my !== ctx.run) return;
+      const r = who[i]; per[r]++; shared++;
+      const n = store === 'redis' ? shared : per[r];
+      const code = n > 5 ? '429' : '401';
+      lg.innerHTML += `спроба ${i + 1} → api-${r}  лічильник=${n}  <span class="${code === '429' ? 'bad' : 'warn'}">${code}</span>\n`;
+    }
+    $('#cap', el).innerHTML = store === 'redis' ? 'Як у практиці уроку: <b>401 ×5, 429 ×2</b>; api-1 — 5 запитів, api-2 — 2. Ліміт спрацював на шостій спробі — лічильник один.' : 'Кожна репліка рахує свої 5 — з N репліками зловмисник має <b>5·N</b> спроб. Тому все спільне — у Redis.';
+  };
+  draw();
+});
+
+/* 30. Що далі */
+add('route', 'Що далі', (el) => {
+  const nh = (p, t) => `<a href="${NH}${p}" target="_blank" rel="noopener">${t}</a>`;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Що далі і де читати</h2>
+    <p class="lead">Урок 51: те, що сьогодні перевіряли руками, — тести, збірка образу, smoke-запуск — робить <b>GitHub Actions</b> на кожен PR.</p>
+    <p>Цей урок — огляд. Повний шлях — крок 11 книги ${nh('tutorials/', 'News Hub: FastAPI Zero to Hero')}.</p>
+    <p class="tip green">Ноутбук заняття: <code>docker-compose.yml</code> як дані — порядок запуску (топологічне сортування), підстановка <code>${'${'}VAR}</code>, IP клієнта за <code>X-Forwarded-For</code>. Docker для нього не потрібен.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Книга FastAPI · крок 11</span>
+    <div class="route">
+      <span class="ls">1</span><span>${nh('tutorials/11_compose_deploy/startup_order/', 'Порядок запуску')} · ${nh('10_docker_and_ci/compose/', 'довідник: Docker Compose')}</span>
+      <span class="ls">2</span><span>${nh('tutorials/11_compose_deploy/nginx_real_ip/', 'nginx і IP клієнта')} · ${nh('08_security/secrets_and_headers/', 'секрети, заголовки, проксі')}</span>
+      <span class="ls">3</span><span>${nh('tutorials/11_compose_deploy/env_secrets/', 'Секрети в .env')} · ${nh('reference/env_vars/', 'змінні середовища')}</span>
+      <span class="ls">4</span><span>${nh('tutorials/11_compose_deploy/external_services/', 'Зовнішній сервіс не зупиняє старт')}</span>
+      <span class="ls">5</span><span>${nh('tutorials/11_compose_deploy/deploy/', 'Деплой на сервер')} · ${nh('tutorials/11_compose_deploy/backup_restore/', 'Бекап і відновлення')} · ${nh('10_docker_and_ci/production_server/', 'Сервер у production')}</span>
+      <span class="ls">✔</span><span>${nh('tutorials/11_compose_deploy/checkpoint/', 'Контрольна точка кроку 11')} → ${nh('10_docker_and_ci/', 'Частина X. Docker, Compose і CI/CD')}</span>
+    </div>
+    <span class="wlabel">А як це в Django</span>
+    <p>${book('tutorials/09_deployment/', 'Крок 9. Deployment')} · ${book('tutorials/09_deployment/postgresql/', 'PostgreSQL')} · ${book('tutorials/09_deployment/redis/', 'Redis')} · ${book('tutorials/09_deployment/nginx/', 'Nginx')} · ${book('tutorials/09_deployment/production_checklist/', 'Production Checklist')} · ${book('11_deployment/deploy_12_nginx_gunicorn_uvicorn_full/', 'Nginx + Gunicorn/Uvicorn')}</p>
+    <p class="note">Повна таблиця відповідностей — ${nh('reference/django_to_fastapi/#deploy', 'Від Django до FastAPI')}.</p>
+  </div>`;
+});
+
+/* 31. Квіз */
+add('quiz', 'Що далі', (el) => {
+  const Q = [
+    ['Чим depends_on: [api] відрізняється від condition: service_healthy?', ['Нічим', 'Перше чекає запуску контейнера, друге — успішного healthcheck', 'Друге швидше', 'Перше чекає healthy'], 1, 'Список = <code>service_started</code>: процес створено, а API ще не відповідає. Звідси 502 у nginx.'],
+    ['Чому міграції — окремий сервіс, а не рядок у entrypoint.sh?', ['Так коротше', 'Кілька реплік одночасно мігрують і конфліктують', 'alembic не працює в entrypoint', 'Щоб не збирати образ'], 1, 'У Django-проєкті друга репліка падала 3 з 3 разів. Випуск — один раз, робота — у N копіях.'],
+    ['api у контейнері: DATABASE_URL=…@localhost:5432. Результат?', ['Працює', 'ConnectionRefusedError', '404', 'Compose сам виправить'], 1, 'localhost — сам контейнер api. Адреса бази — ім’я сервісу.'],
+    ['У .env без лапок: ADMIN_PASSWORD_HASH=$2b$12$abc… Що отримає застосунок?', ['Повний хеш', '$2b$12 — решту підставлено порожнечею', 'Помилку YAML', 'Рядок з лапками'], 1, 'Compose бачить <code>$abc…</code> як змінну. Тепер це помилка при старті; раніше — 500 на кожен вхід.'],
+    ['FORWARDED_ALLOW_IPS=* і nginx дописує X-Forwarded-For. Що з rate limit входу?', ['Працює', 'Його немає: кожна спроба з «нового IP»', 'Блокує всіх', 'Рахує за nginx'], 1, 'uvicorn бере адресу, яку написав сам клієнт. Потрібні обидві половини: nginx перезаписує, uvicorn вірить лише nginx.'],
+    ['Чому в postgres немає рядка ports?', ['Забули', 'api бачить базу в мережі backend; ports відкрив би її світу в обхід ufw', 'PostgreSQL не вміє порти', 'Щоб працював healthcheck'], 1, 'Усередині мережі порт не потрібен. Для розробки — <code>127.0.0.1:5432:5432</code> в окремому файлі.'],
+    ['Після docker compose down і up — що з даними бази?', ['Зникли', 'На місці: вони на томі pgdata', 'Залежить від образу', 'Відновляться з бекапу'], 1, 'down видаляє контейнери, не томи. Дані зникають лише з <code>down -v</code>.'],
+    ['Що перевірити після кожного бекапу?', ['Розмір файлу', 'Що з нього відновлюється (restore.sh) і що є копія на іншому сервері', 'Що файл .gz', 'Нічого'], 1, 'Бекап, з якого жодного разу не відновлювались, — не бекап.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 32. Підсумок */
+add('summary', 'Що далі', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Compose описує <b>систему</b>: сервіси, мережі, томи, змінні. Ім’я сервісу — це ім’я хоста.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><code>depends_on</code> — лише з умовою: <code>service_healthy</code>, <code>service_completed_successfully</code>.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Назовні — лише nginx. Він перезаписує <code>X-Forwarded-For</code>, а API вірить тільки йому.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Секрети — у <code>.env</code> поза git; значення з <code>$</code> — в одинарних лапках.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Сервер: ключ SSH, firewall, <code>up -d --build --wait</code>, HTTPS, бекап — і перевірка відновлення.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['старий compose без змін → 502, unhealthy, пароль у git', 'healthy-умови + migrate окремо → up --wait за 32 с', 'nginx: $remote_addr + FORWARDED_ALLOW_IPS → чесний IP', '.env в одинарних лапках + перевірка хешу при старті', 'Telegram лежить → API однаково стартує', 'Django: release окремо від web, статика через nginx', 'сервер: ssh → git → .env → up --wait → HTTPS → бекап'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

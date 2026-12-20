@@ -1,6 +1,6 @@
-# CI/CD для news_hub — урок 50 курсу (module_5/lessons/lesson_50_ci_cd/news_hub).
+# CI/CD для news_hub — урок 51 курсу (module_5/lessons/lesson_51_ci_cd/news_hub).
 # Основа — .github/workflows/django-tests.yml Django-книги notes_chat_app: services PostgreSQL, кеш pip, paths.
-# Що змінено і чому — docs/modules/m5/lesson_50.md.
+# Що змінено і чому — docs/modules/m5/lesson_51.md.
 #
 #   PR (у будь-яку гілку) → тести ×2 версії Python, мінімальні версії, PostgreSQL + Redis, mypy, образ + smoke
 #   push у main          → те саме + публікація образу в GitHub Container Registry (ghcr.io)
@@ -11,11 +11,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'module_5/lessons/lesson_50_ci_cd/news_hub/**'
+      - 'module_5/lessons/lesson_51_ci_cd/news_hub/**'
       - '.github/workflows/news_hub.yml'
   pull_request:                      # без branches: PR у будь-яку гілку (зокрема PR поверх іншого PR)
     paths:
-      - 'module_5/lessons/lesson_50_ci_cd/news_hub/**'
+      - 'module_5/lessons/lesson_51_ci_cd/news_hub/**'
       - '.github/workflows/news_hub.yml'
   workflow_dispatch:
 
@@ -27,11 +27,11 @@ concurrency:                         # новий push у той самий PR �
   cancel-in-progress: true
 
 env:
-  PROJECT: module_5/lessons/lesson_50_ci_cd/news_hub
+  PROJECT: module_5/lessons/lesson_51_ci_cd/news_hub
 
 defaults:
   run:
-    working-directory: module_5/lessons/lesson_50_ci_cd/news_hub
+    working-directory: module_5/lessons/lesson_51_ci_cd/news_hub
 
 jobs:
   tests:
@@ -39,9 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
-      fail-fast: false               # впала 3.10 — все одно дізнатися, що з 3.13
+      fail-fast: false               # впала 3.11 — все одно дізнатися, що з 3.13
       matrix:
-        python: ["3.10", "3.13"]
+        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -54,7 +54,7 @@ jobs:
       - run: pytest -q                # усі: SQLite у пам'яті + fakeredis + двійник Telegram + FakeLLM
 
   min-versions:
-    name: pytest · мінімальні версії (Python 3.10)
+    name: pytest · мінімальні версії (Python 3.11)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,7 +62,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # lowest-direct: кожна залежність з requirements.txt — найменша дозволена версія (>=…).
       # Так перевіряється, що нижні межі в requirements.txt правдиві, а не лише «зараз працює з найновішими».
-      - run: uv venv --python 3.10 .venv
+      - run: uv venv --python 3.11 .venv
       - run: uv pip install --resolution lowest-direct -r requirements-dev.txt
       - run: .venv/bin/pytest -q
 
@@ -136,7 +136,7 @@ jobs:
           cache: pip
           cache-dependency-path: ${{ env.PROJECT }}/requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - name: тести образу (урок 48)
+      - name: тести образу (урок 49)
         run: pytest -m docker -q
       - name: .env для smoke — випадкові секрети, пароль адміна замасковано в журналі
         run: |
@@ -144,7 +144,7 @@ jobs:
           echo "::add-mask::$password"
           echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
           ADMIN_PASSWORD="$password" HTTP_PORT=8080 python scripts/make_env.py
-      - name: smoke — увесь стек через nginx (урок 49)
+      - name: smoke — увесь стек через nginx (урок 50)
         run: ./scripts/smoke.sh
 
   publish:

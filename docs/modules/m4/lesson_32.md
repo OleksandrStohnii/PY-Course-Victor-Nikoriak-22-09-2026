@@ -26,6 +26,33 @@
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_32_http_requests/note_lesson_32_http_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_32_http_requests/note_lesson_32_http.ipynb){ .solutions-link } — з навчальним сервером, який запускається прямо в ноутбуці.
 
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це частина I довідника. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| HTTP — це текст: запит і відповідь | — | [HTTP-запит і відповідь](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_anatomy/)<br>[Методи HTTP](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_methods/)<br>[Коди відповідей](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/status_codes/) | з чого складається запит і відповідь, методи, коди 2xx/3xx/4xx/5xx |
+| `requests` і `httpx`, свій клієнт до чужого API | — | [HTTP-клієнти](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_clients/) | requests vs httpx, тайм-аути, повтори, клієнт як окремий шар |
+| Багато запитів одночасно | — | [Чекати чи рахувати](https://nikoriakviktor.github.io/news_hub/04_async/concurrency_basics/)<br>[Паралельні запити](https://nikoriakviktor.github.io/news_hub/04_async/concurrency_patterns/) | коли async пришвидшує, `asyncio.gather`, обмеження паралельності |
+
+**Порядок читання після уроку:**
+
+1. [Частина I. HTTP і дизайн REST API](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/): перші три сторінки і «HTTP-клієнти»
+2. [Частина IV. Async](https://nikoriakviktor.github.io/news_hub/04_async/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| HTTP-клієнт до чужого API | Django сам не має HTTP-клієнта: у view або Celery-задачі беруть ті самі `requests`/`httpx` | [Async HTTP Clients](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_07_async_http_clients_full/) |
+| Багато запитів одночасно | async view + `httpx.AsyncClient`; у sync-коді — потоки або фонова задача | [Django Async Views](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_04_django_async_views_full/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#project) у книзі FastAPI.
+
+
 ## Пригадай
 
 1. Що поверне `json.loads('{"id": 1, "open": true}')` (урок 15)?
@@ -1083,6 +1110,7 @@ KeyError: 'name'
 
 ## Документація і джерела
 
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), частина I «HTTP і дизайн REST API»: [HTTP-запит і відповідь](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_anatomy/), [методи HTTP](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_methods/), [коди відповідей](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/status_codes/), [HTTP-клієнти](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/http_clients/); паралельні запити — частина IV, [паралельні запити](https://nikoriakviktor.github.io/news_hub/04_async/concurrency_patterns/)
 - Мережа: [MDN — How the web works](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works), [MDN — What is a URL?](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL), [MDN — What is a domain name?](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name); стандарт TCP — [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293)
 - HTTP: [MDN — Overview of HTTP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview), [методи](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods), [статус-коди](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status); стандарт [RFC 9110 — HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) (безпечні й ідемпотентні методи — розділ 9.2)
 - requests: [Quickstart](https://requests.readthedocs.io/en/latest/user/quickstart/), [Advanced Usage](https://requests.readthedocs.io/en/latest/user/advanced/) (Session, тайм-аути)

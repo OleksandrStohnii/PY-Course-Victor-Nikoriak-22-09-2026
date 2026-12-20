@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Патерн 2: Function Factory (Фабрика функцій)</title><style>
+:root{--ink:#1f2328;--muted:#6a737d;--line:#d0d7de}
+*{box-sizing:border-box}body{margin:0;background:#f7f7f5;color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.top{position:sticky;top:0;z-index:5;background:#1f2328;color:#fff;padding:8px 24px;font-size:14px;display:flex;gap:18px;flex-wrap:wrap}
+.top a{color:#fff;text-decoration:none;opacity:.9}.top a:hover{opacity:1;text-decoration:underline}
+main{max-width:1100px;margin:0 auto;padding:12px 28px 60px;background:#fff;border-left:1px solid var(--line);border-right:1px solid var(--line);min-height:100vh}
+h1{font-size:28px;margin:18px 0 10px}h2{font-size:22px;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line)}h3{font-size:18px;margin:22px 0 8px}
+a{color:#1c6ed6}code,pre{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.9em;background:#f1f3f5;padding:1px 5px;border-radius:5px}
+pre{background:#f6f8fa;border:1px solid #eaecef;border-radius:8px;padding:12px 14px;overflow:auto;font-size:14px;line-height:1.45}pre code{background:none;padding:0}
+blockquote{margin:12px 0;padding:6px 14px;border-left:4px solid #bac8ff;background:#f4f7ff;color:#334}
+table{border-collapse:collapse;margin:12px 0;font-size:14.5px;display:block;overflow:auto}th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top}th{background:#f6f8fa}
+.diagram{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:auto;text-align:center}.diagram svg{max-width:100%;height:auto}
+details.src{margin-top:6px;text-align:left;font-size:13px;color:var(--muted)}details.src pre{font-size:12.5px}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+.gen{color:var(--muted);font-size:12.5px;margin-top:30px}
+</style></head><body><nav class="top"><a href="../../class_diagrams_patterns.html">📐 Зміст: UML і патерни</a><a href="../lesson_20_classes_namespace/classes_object_map.html">🧭 Карта класів</a><a href="../lesson_20_classes_namespace/classes_object_map.html#arch">🏗️ Архітектура</a><a href="pattern_02_factory.md">Markdown-версія</a></nav><main><h1 id="патерн-2-function-factory-фабрика-функцій">Патерн 2: Function Factory (Фабрика функцій)</h1>
+<blockquote>
+<p><strong>Рівень:</strong> Beginner → Intermediate<br>
+<strong>Урок:</strong> 19 — Functions as First-Class Objects<br>
+<strong>Модуль:</strong> Module 2 — Python Intermediate</p>
+</blockquote>
+<hr />
+<blockquote>
+<p>🧭 <strong>Цей файл — не визначення. Це подорож.</strong><br>
+Ти сам відкриєш Function Factory через реальну проблему дублювання.</p>
+</blockquote>
+<hr />
+<blockquote>
+<p>🔗 <strong>Зв'язок з попереднім патерном:</strong><br>
+У Callback ти навчився <strong>передавати</strong> функцію. Тут ти навчишся <strong>створювати</strong> функцію.<br>
+<code>Callback → "передати функцію"</code> · <code>Factory → "створити функцію"</code></p>
+</blockquote>
+<hr />
+<h2 id="-крок-1--проблема-три-функції-близнюки">🔴 Крок 1 — Проблема: три функції-близнюки</h2>
+<p>Ти пишеш математичний модуль. Потрібно кілька операцій множення:</p>
+<pre><code class="language-python">def double(x):
+    return x * 2
+
+def triple(x):
+    return x * 3
+
+def times_ten(x):
+    return x * 10
+</code></pre>
+<p>Виглядає нормально. Але подивись уважно.</p>
+<hr />
+<p>❓ <strong>Питання до тебе:</strong>
+Що в цих трьох функціях однакове? Що різне?</p>
+<blockquote>
+<p>Відповідь: логіка <strong>однакова</strong> (<code>x * n</code>). Різне лише <strong>одне число</strong> — 2, 3, 10.<br>
+Ми написали один і той самий код тричі, змінивши одну цифру.</p>
+</blockquote>
+<hr />
+<h2 id="-крок-2--дублювання">🟡 Крок 2 — Дублювання</h2>
+<p>Тепер уяви, що треба ще <code>times_five</code>, <code>times_hundred</code>, <code>times_pi</code>...</p>
+<pre><code class="language-python">def times_five(x):    return x * 5
+def times_hundred(x): return x * 100
+def times_pi(x):      return x * 3.14159
+# ... ще 20 таких самих
+</code></pre>
+<p>І тут приходить баг: виявляється, треба округлювати результат до двох знаків.
+Тобі треба знайти і виправити <strong>кожну</strong> функцію окремо.</p>
+<pre><code>❌ Дублювання коду — одна зміна вимагає N правок
+❌ Легко пропустити одну функцію
+❌ Логіка розсипана по 20 місцях
+</code></pre>
+<hr />
+<p>❓ <strong>Питання:</strong>
+Яка частина коду є «спільною» для всіх цих функцій? Що ти хотів би написати лише раз?</p>
+<hr />
+<h2 id="-крок-3--перший-крок-параметр-замість-константи">💡 Крок 3 — Перший крок: параметр замість константи</h2>
+<p>Добре, зробимо очевидне — винесемо число в параметр:</p>
+<pre><code class="language-python">def multiply(x, n):
+    return x * n
+
+multiply(5, 2)   # 10
+multiply(5, 3)   # 15
+multiply(5, 10)  # 50
+</code></pre>
+<p>Одна функція замість двадцяти. Логіка — в одному місці.</p>
+<hr />
+<p>❓ <strong>Питання:</strong>
+Це рішення вирішує проблему дублювання. Але чи є ситуація, де воно не підходить?</p>
+<hr />
+<h2 id="-крок-4--але-є-одна-проблема">🤔 Крок 4 — Але є одна проблема</h2>
+<p>Подивись на цей код:</p>
+<pre><code class="language-python">data = [3, 1, 4, 1, 5, 9, 2, 6]
+
+# sorted очікує функцію з ОДНИМ аргументом
+sorted(data, key=???)
+</code></pre>
+<p>Або callback-патерн з минулого уроку:</p>
+<pre><code class="language-python">process_data(10, callback=???)
+</code></pre>
+<p>Тут потрібна функція <strong>з одним аргументом</strong>. <code>multiply(x, n)</code> приймає два. Ти не можеш просто передати <code>multiply</code> — бо хто передасть <code>n</code>?</p>
+<hr />
+<p>❓ <strong>Питання:</strong>
+Як отримати функцію з одним аргументом, яка вже «знає» конкретне число?</p>
+<hr />
+<h2 id="-крок-5--злом-функція-може-створювати-функцію">🤯 Крок 5 — Злом: функція може створювати функцію</h2>
+<p>Ось ключова ідея. З уроку 14 ти знаєш: функція — це об'єкт. Об'єкт можна <strong>повернути</strong>.</p>
+<blockquote>
+<p>❓ А що якщо функція <strong>повертає іншу функцію</strong>, вже налаштовану з конкретним числом?</p>
+</blockquote>
+<p>Спробуємо подумати вголос:</p>
+<pre><code>Я хочу: double = &quot;функція, яка множить на 2&quot;
+
+Ідея:
+1. Пишу функцію make_multiplier(n)
+2. Всередині визначаю функцію multiply(x): return x * n
+3. Повертаю multiply — не результат, а сам об'єкт
+
+Тоді: double = make_multiplier(2)
+       double — це тепер функція multiply з n=2 всередині
+</code></pre>
+<hr />
+<h2 id="-крок-6--фабрика">💥 Крок 6 — Фабрика</h2>
+<pre><code class="language-python">def make_multiplier(n):
+    def multiply(x):
+        return x * n      # n береться з зовнішнього scope!
+    return multiply       # повертаємо функцію, а не результат
+
+
+double    = make_multiplier(2)
+triple    = make_multiplier(3)
+times_ten = make_multiplier(10)
+
+print(double(5))     # 10
+print(triple(5))     # 15
+print(times_ten(5))  # 50
+</code></pre>
+<p>Зупинись. Перечитай рядок <code>return multiply</code>.</p>
+<p><code>make_multiplier</code> не виконує <code>multiply</code>. Вона <strong>повертає його як об'єкт</strong>. Ти отримуєш функцію, вже готову до роботи — з числом <code>n</code> всередині.</p>
+<hr />
+<p>❓ <strong>Питання:</strong>
+Скільки разів ти написав логіку <code>x * n</code>? Один раз. Скільки функцій ти створив? Три.</p>
+<hr />
+<p>🧩 <strong>Мінівправа:</strong>
+Створи <code>times_pi = make_multiplier(3.14159)</code> і перевір <code>times_pi(10)</code>. Фабрика працює з будь-яким числом без жодних змін у коді.</p>
+<hr />
+<h2 id="-крок-7--магія-замикання">🔒 Крок 7 — Магія замикання</h2>
+<p>Але виникає питання:</p>
+<blockquote>
+<p>❓ Коли ти викликаєш <code>double(5)</code>, функція <code>make_multiplier</code> вже давно завершила роботу. Звідки <code>multiply</code> знає, що <code>n = 2</code>?</p>
+</blockquote>
+<pre><code class="language-python">double = make_multiplier(2)   # make_multiplier виконалась і &quot;зникла&quot;
+print(double(5))               # але n=2 все ще відомо! Як?
+</code></pre>
+<p>Відповідь: <strong>замикання (closure)</strong>.</p>
+<p>Коли <code>multiply</code> створювалась всередині <code>make_multiplier</code>, вона «побачила» змінну <code>n</code> у зовнішньому scope і <strong>захопила її</strong>. Python буквально зберіг значення <code>n=2</code> всередині об'єкта <code>double</code>.</p>
+<p>Можеш перевірити:</p>
+<pre><code class="language-python">print(double.__closure__)                      # (&lt;cell at 0x...&gt;,)
+print(double.__closure__[0].cell_contents)     # 2 — ось воно!
+</code></pre>
+<hr />
+<p>❓ <strong>Питання:</strong>
+<code>double</code> і <code>triple</code> — це один і той самий об'єкт чи різні?</p>
+<pre><code class="language-python">print(double is triple)  # ?
+</code></pre>
+<blockquote>
+<p>Відповідь: <code>False</code>. Кожен виклик <code>make_multiplier</code> створює <strong>новий незалежний об'єкт</strong> зі своїм <code>n</code> у замиканні.</p>
+</blockquote>
+<hr />
+<h2 id="-крок-8--інтуїція-двома-словами">🧠 Крок 8 — Інтуїція двома словами</h2>
+<pre><code>Factory  = машина, що штампує функції
+Closure  = пам'ять, вбудована в кожну функцію
+</code></pre>
+<p>Аналогія: <strong>форма для печива</strong>. Форма — це <code>make_multiplier</code>. Кожне печиво — <code>double</code>, <code>triple</code>, <code>times_ten</code>. Вони всі зроблені за однією логікою, але кожне «пам'ятає» свою форму.</p>
+<pre><code>make_multiplier(2)
+       ↓
+   створюється multiply(x)
+   + в пам'яті заморожено n = 2
+       ↓
+   повертається як об'єкт
+       ↓
+double(5) → 5 * 2 → 10
+</code></pre>
+<hr />
+<h2 id="-крок-9--ще-один-приклад-html-тегер">⚙️ Крок 9 — Ще один приклад: HTML-тегер</h2>
+<pre><code class="language-python">def create_tagger(tag):
+    def tagger(text):
+        return f&quot;&lt;{tag}&gt;{text}&lt;/{tag}&gt;&quot;  # tag захоплено із зовнішнього scope
+    return tagger
+
+
+h1   = create_tagger(&quot;h1&quot;)
+bold = create_tagger(&quot;b&quot;)
+link = create_tagger(&quot;a&quot;)
+
+print(h1(&quot;Заголовок&quot;))    # &lt;h1&gt;Заголовок&lt;/h1&gt;
+print(bold(&quot;Важливо&quot;))    # &lt;b&gt;Важливо&lt;/b&gt;
+print(link(&quot;Клікни&quot;))     # &lt;a&gt;Клікни&lt;/a&gt;
+</code></pre>
+<p>Один шаблон — нескінченна кількість варіантів. Ти не пишеш окремо <code>make_h1</code>, <code>make_bold</code>, <code>make_link</code>. Ти пишеш одну фабрику.</p>
+<hr />
+<h2 id="-крок-10--звязок-з-callback">🔗 Крок 10 — Зв'язок з Callback</h2>
+<p>Тепер фабрика і callback разом:</p>
+<pre><code class="language-python"># Фабрика СТВОРЮЄ функцію з потрібною конфігурацією
+double = make_multiplier(2)
+
+# Callback ВИКОРИСТОВУЄ цю функцію
+data = [1, 2, 3, 4, 5]
+result = list(map(double, data))   # [2, 4, 6, 8, 10]
+
+# Або у sorted:
+words = [&quot;banana&quot;, &quot;fig&quot;, &quot;apple&quot;]
+sorted(words, key=make_multiplier(1))   # будь-яка налаштована функція
+</code></pre>
+<p>Це і є справжня сила:
+- <strong>Factory</strong> налаштовує поведінку один раз
+- <strong>Callback</strong> підключає цю поведінку куди треба</p>
+<pre><code>Factory → &quot;виготовити інструмент&quot;
+Callback → &quot;використати інструмент&quot;
+</code></pre>
+<hr />
+<h2 id="-крок-11--критична-помилка">⚠️ Крок 11 — Критична помилка</h2>
+<pre><code class="language-python">double = make_multiplier(2)   # ✅ double — це функція
+double = make_multiplier(2)() # ❌ double — це вже результат (число 0!)
+                               #    make_multiplier(2) → функція
+                               #    функція() → multiply(???) — немає аргументу!
+</code></pre>
+<p>Правило таке саме, як з callback: <strong>без дужок = об'єкт, з дужками = виклик</strong>.</p>
+<hr />
+<p>❓ <strong>Питання:</strong>
+Що поверне <code>make_multiplier(2)(5)</code>? Спробуй передбачити, потім перевір.</p>
+<blockquote>
+<p>Відповідь: <code>10</code>. Це ланцюжок: спочатку фабрика повертає функцію, потім функція одразу викликається з <code>5</code>.</p>
+</blockquote>
+<hr />
+<h2 id="-діаграма-фабрика-штампує-функції">📐 Діаграма: Фабрика штампує функції</h2>
+<div class="diagram"><svg id="m0" width="100%" xmlns="http://www.w3.org/2000/svg" class="flowchart" style="max-width: 785.734375px;" viewBox="25.13671875 0 785.734375 326" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#m0{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#333;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#m0 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#m0 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#m0 .error-icon{fill:#552222;}#m0 .error-text{fill:#552222;stroke:#552222;}#m0 .edge-thickness-normal{stroke-width:1px;}#m0 .edge-thickness-thick{stroke-width:3.5px;}#m0 .edge-pattern-solid{stroke-dasharray:0;}#m0 .edge-thickness-invisible{stroke-width:0;fill:none;}#m0 .edge-pattern-dashed{stroke-dasharray:3;}#m0 .edge-pattern-dotted{stroke-dasharray:2;}#m0 .marker{fill:#333333;stroke:#333333;}#m0 .marker.cross{stroke:#333333;}#m0 svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#m0 p{margin:0;}#m0 .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#333;}#m0 .cluster-label text{fill:#333;}#m0 .cluster-label span{color:#333;}#m0 .cluster-label span p{background-color:transparent;}#m0 .label text,#m0 span{fill:#333;color:#333;}#m0 .node rect,#m0 .node circle,#m0 .node ellipse,#m0 .node polygon,#m0 .node path{fill:#ECECFF;stroke:#9370DB;stroke-width:1px;}#m0 .rough-node .label text,#m0 .node .label text,#m0 .image-shape .label,#m0 .icon-shape .label{text-anchor:middle;}#m0 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#m0 .rough-node .label,#m0 .node .label,#m0 .image-shape .label,#m0 .icon-shape .label{text-align:center;}#m0 .node.clickable{cursor:pointer;}#m0 .root .anchor path{fill:#333333!important;stroke-width:0;stroke:#333333;}#m0 .arrowheadPath{fill:#333333;}#m0 .edgePaths .path{stroke:#333333;stroke-width:1px;}#m0 .flowchart-link{stroke:#333333;fill:none;}#m0 .edgeLabel{background-color:rgba(232,232,232, 0.8);text-align:center;}#m0 .edgeLabel p{background-color:rgba(232,232,232, 0.8);}#m0 .edgeLabel rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m0 .labelBkg{background-color:rgba(232, 232, 232, 0.5);}#m0 .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}#m0 .cluster text{fill:#333;}#m0 .cluster span{color:#333;}#m0 .node .collapsed-indicator{fill:#aaaa33;stroke:none;opacity:0.6;}#m0 .node .collapsed-separator{stroke:#aaaa33;stroke-width:0.75px;}#m0 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(80, 100%, 96.2745098039%);border:1px solid #aaaa33;border-radius:2px;pointer-events:none;z-index:100;}#m0 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#333;}#m0 rect.text{fill:none;stroke-width:0;}#m0 .icon-shape,#m0 .image-shape{background-color:rgba(232,232,232, 0.8);text-align:center;}#m0 .icon-shape p,#m0 .image-shape p{background-color:rgba(232,232,232, 0.8);padding:2px;}#m0 .icon-shape .label rect,#m0 .image-shape .label rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m0 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#m0 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#m0 .node .neo-node{stroke:#9370DB;}#m0 [data-look="neo"].node rect,#m0 [data-look="neo"].cluster rect,#m0 [data-look="neo"].node polygon{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m0 [data-look="neo"].swimlane.cluster rect{filter:none;}#m0 [data-look="neo"].node path{stroke:#9370DB;stroke-width:1px;}#m0 [data-look="neo"].node .outer-path{filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m0 [data-look="neo"].node .neo-line path{stroke:#9370DB;filter:none;}#m0 [data-look="neo"].node circle{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m0 [data-look="neo"].node circle .state-start{fill:#000000;}#m0 [data-look="neo"].icon-shape .icon{fill:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m0 [data-look="neo"].icon-shape .icon-neo path{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m0 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="m0_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m0_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m0_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></path></marker><marker id="m0_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></polygon></marker><marker id="m0_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m0_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m0_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m0_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m0_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m0_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m0_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"></path></marker><marker id="m0_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M209.831,62L188.772,68.167C167.713,74.333,125.595,86.667,108.054,98.435C90.514,110.204,97.552,121.409,101.071,127.011L104.59,132.613" id="m0-L_Factory_FA_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Factory_FA_0" data-points="W3sieCI6MjA5LjgzMDc0OTUxMTcxODc1LCJ5Ijo2Mn0seyJ4Ijo4My40NzY1NjI1LCJ5Ijo5OX0seyJ4IjoxMDYuNzE3NTY3ODQ1Mzk0NzQsInkiOjEzNn1d" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M302.035,62L302.035,68.167C302.035,74.333,302.035,86.667,310.482,98.623C318.929,110.58,335.823,122.159,344.269,127.949L352.716,133.739" id="m0-L_Factory_FB_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Factory_FB_0" data-points="W3sieCI6MzAyLjAzNTE1NjI1LCJ5Ijo2Mn0seyJ4IjozMDIuMDM1MTU2MjUsInkiOjk5fSx7IngiOjM1Ni4wMTU2NzYzOTgwMjYzLCJ5IjoxMzZ9XQ==" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M414.84,57.398L449.761,64.331C484.682,71.265,554.525,85.133,595.09,97.759C635.655,110.386,646.942,121.773,652.586,127.466L658.23,133.159" id="m0-L_Factory_FC_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Factory_FC_0" data-points="W3sieCI6NDE0LjgzOTg0Mzc1LCJ5Ijo1Ny4zOTc3MTE5ODY2MjA5M30seyJ4Ijo2MjQuMzY3MTg3NSwieSI6OTl9LHsieCI6NjYxLjA0NTc5NTY0MTQ0NzQsInkiOjEzNn1d" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M464.84,46.895L421.793,55.579C378.746,64.263,292.652,81.632,243.961,96.009C195.27,110.386,183.982,121.773,178.338,127.466L172.694,133.159" id="m0-L_Data_FA_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Data_FA_0" data-points="W3sieCI6NDY0LjgzOTg0Mzc1LCJ5Ijo0Ni44OTQ2OTc5NTg0ODAwNjZ9LHsieCI6MjA2LjU1ODU5Mzc1LCJ5Ijo5OX0seyJ4IjoxNjkuODc4MDgzODgxNTc4OTYsInkiOjEzNn1d" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M131.215,214L131.215,218.167C131.215,222.333,131.215,230.667,131.215,238.333C131.215,246,131.215,253,131.215,256.5L131.215,260" id="m0-L_FA_RA_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_FA_RA_0" data-points="W3sieCI6MTMxLjIxNDg0Mzc1LCJ5IjoyMTR9LHsieCI6MTMxLjIxNDg0Mzc1LCJ5IjoyMzl9LHsieCI6MTMxLjIxNDg0Mzc1LCJ5IjoyNjR9XQ==" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M523.799,62L523.799,68.167C523.798,74.333,523.798,86.667,515.35,98.623C506.903,110.58,490.008,122.159,481.561,127.949L473.114,133.739" id="m0-L_Data_FB_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Data_FB_0" data-points="W3sieCI6NTIzLjc5OTEzMzMwMDc4MTIsInkiOjYyfSx7IngiOjUyMy43OTY4NzUsInkiOjk5fSx7IngiOjQ2OS44MTQ0NTMxMjUsInkiOjEzNn1d" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M412.914,214L412.914,218.167C412.914,222.333,412.914,230.667,412.914,238.333C412.914,246,412.914,253,412.914,256.5L412.914,260" id="m0-L_FB_RB_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_FB_RB_0" data-points="W3sieCI6NDEyLjkxNDA2MjUsInkiOjIxNH0seyJ4Ijo0MTIuOTE0MDYyNSwieSI6MjM5fSx7IngiOjQxMi45MTQwNjI1LCJ5IjoyNjR9XQ==" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M582.762,51.683L610.633,59.569C638.505,67.455,694.249,83.228,718.408,96.724C742.568,110.221,735.143,121.443,731.431,127.053L727.718,132.664" id="m0-L_Data_FC_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Data_FC_0" data-points="W3sieCI6NTgyLjc2MTcxODc1LCJ5Ijo1MS42ODI3NzM1MDgzMzI2MTZ9LHsieCI6NzQ5Ljk5MjE4NzUsInkiOjk5fSx7IngiOjcyNS41MTEyNTYxNjc3NjMxLCJ5IjoxMzZ9XQ==" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path><path d="M699.707,214L699.707,218.167C699.707,222.333,699.707,230.667,699.707,238.333C699.707,246,699.707,253,699.707,256.5L699.707,260" id="m0-L_FC_RC_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_FC_RC_0" data-points="W3sieCI6Njk5LjcwNzAzMTI1LCJ5IjoyMTR9LHsieCI6Njk5LjcwNzAzMTI1LCJ5IjoyMzl9LHsieCI6Njk5LjcwNzAzMTI1LCJ5IjoyNjR9XQ==" data-look="classic" marker-end="url(#m0_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(125.68721, 86.63956)"><g class="label" data-id="L_Factory_FA_0" transform="translate(-75.4765625, -12)"><foreignObject width="150.953125" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>make_multiplier(2)</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(302.03515625, 99)"><g class="label" data-id="L_Factory_FB_0" transform="translate(-75.4765625, -12)"><foreignObject width="150.953125" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>make_multiplier(3)</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(545.15431, 83.27204)"><g class="label" data-id="L_Factory_FC_0" transform="translate(-80.5703125, -12)"><foreignObject width="161.140625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>make_multiplier(10)</p></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_Data_FA_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_FA_RA_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_Data_FB_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_FB_RB_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_Data_FC_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_FC_RC_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default" id="m0-flowchart-Factory-0" data-look="classic" transform="translate(302.03515625, 35)"><rect class="basic label-container" style="fill:#8e44ad !important" x="-112.8046875" y="-27" width="225.609375" height="54"></rect><g class="label" style="color:#fff !important" transform="translate(-82.8046875, -12)"><rect></rect><foreignObject width="165.609375" height="24"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>🏭 make_multiplier(n)</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-FA-1" data-look="classic" transform="translate(131.21484375, 175)"><rect class="basic label-container" style="fill:#e67e22 !important" x="-98.078125" y="-39" width="196.15625" height="78"></rect><g class="label" style="color:#fff !important" transform="translate(-68.078125, -24)"><rect></rect><foreignObject width="136.15625" height="48"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>⚙️ double<br>(n = 2 у пам'яті)</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-FB-2" data-look="classic" transform="translate(412.9140625, 175)"><rect class="basic label-container" style="fill:#e67e22 !important" x="-98.078125" y="-39" width="196.15625" height="78"></rect><g class="label" style="color:#fff !important" transform="translate(-68.078125, -24)"><rect></rect><foreignObject width="136.15625" height="48"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>⚙️ triple<br>(n = 3 у пам'яті)</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-FC-3" data-look="classic" transform="translate(699.70703125, 175)"><rect class="basic label-container" style="fill:#e67e22 !important" x="-103.1640625" y="-39" width="206.328125" height="78"></rect><g class="label" style="color:#fff !important" transform="translate(-73.1640625, -24)"><rect></rect><foreignObject width="146.328125" height="48"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>⚙️ times_ten<br>(n = 10 у пам'яті)</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-Data-4" data-look="classic" transform="translate(523.80078125, 35)"><rect class="basic label-container" style="" x="-58.9609375" y="-27" width="117.921875" height="54"></rect><g class="label" style="" transform="translate(-28.9609375, -12)"><rect></rect><foreignObject width="57.921875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>📦 x = 5</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-RA-5" data-look="classic" transform="translate(131.21484375, 291)"><rect class="basic label-container" style="" x="-47.5234375" y="-27" width="95.046875" height="54"></rect><g class="label" style="" transform="translate(-17.5234375, -12)"><rect></rect><foreignObject width="35.046875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>📊 10</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-RB-6" data-look="classic" transform="translate(412.9140625, 291)"><rect class="basic label-container" style="" x="-47.5234375" y="-27" width="95.046875" height="54"></rect><g class="label" style="" transform="translate(-17.5234375, -12)"><rect></rect><foreignObject width="35.046875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>📊 15</p></span></div></foreignObject></g></g><g class="node default" id="m0-flowchart-RC-7" data-look="classic" transform="translate(699.70703125, 291)"><rect class="basic label-container" style="" x="-47.5234375" y="-27" width="95.046875" height="54"></rect><g class="label" style="" transform="translate(-17.5234375, -12)"><rect></rect><foreignObject width="35.046875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>📊 50</p></span></div></foreignObject></g></g></g></g></g><defs><filter id="m0-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><defs><filter id="m0-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs></svg><details class="src"><summary>код діаграми (Mermaid)</summary><pre><code>flowchart TD
+    Factory[&quot;🏭 make_multiplier(n)&quot;]
+    FA[&quot;⚙️ double\n(n = 2 у пам&#x27;яті)&quot;]
+    FB[&quot;⚙️ triple\n(n = 3 у пам&#x27;яті)&quot;]
+    FC[&quot;⚙️ times_ten\n(n = 10 у пам&#x27;яті)&quot;]
+    Data[&quot;📦 x = 5&quot;]
+    RA[&quot;📊 10&quot;]
+    RB[&quot;📊 15&quot;]
+    RC[&quot;📊 50&quot;]
+
+    Factory --&gt;|&quot;make_multiplier(2)&quot;| FA
+    Factory --&gt;|&quot;make_multiplier(3)&quot;| FB
+    Factory --&gt;|&quot;make_multiplier(10)&quot;| FC
+    Data --&gt; FA --&gt; RA
+    Data --&gt; FB --&gt; RB
+    Data --&gt; FC --&gt; RC
+
+    style Factory fill:#8e44ad,color:#fff
+    style FA fill:#e67e22,color:#fff
+    style FB fill:#e67e22,color:#fff
+    style FC fill:#e67e22,color:#fff
+</code></pre></details></div>
+<hr />
+<h2 id="-діаграма-замикання-всередині">📐 Діаграма: Замикання всередині</h2>
+<div class="diagram"><svg id="m1" width="100%" xmlns="http://www.w3.org/2000/svg" class="flowchart" style="max-width: 276px;" viewBox="0 0 276 758" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#m1{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#333;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#m1 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#m1 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#m1 .error-icon{fill:#552222;}#m1 .error-text{fill:#552222;stroke:#552222;}#m1 .edge-thickness-normal{stroke-width:1px;}#m1 .edge-thickness-thick{stroke-width:3.5px;}#m1 .edge-pattern-solid{stroke-dasharray:0;}#m1 .edge-thickness-invisible{stroke-width:0;fill:none;}#m1 .edge-pattern-dashed{stroke-dasharray:3;}#m1 .edge-pattern-dotted{stroke-dasharray:2;}#m1 .marker{fill:#333333;stroke:#333333;}#m1 .marker.cross{stroke:#333333;}#m1 svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#m1 p{margin:0;}#m1 .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#333;}#m1 .cluster-label text{fill:#333;}#m1 .cluster-label span{color:#333;}#m1 .cluster-label span p{background-color:transparent;}#m1 .label text,#m1 span{fill:#333;color:#333;}#m1 .node rect,#m1 .node circle,#m1 .node ellipse,#m1 .node polygon,#m1 .node path{fill:#ECECFF;stroke:#9370DB;stroke-width:1px;}#m1 .rough-node .label text,#m1 .node .label text,#m1 .image-shape .label,#m1 .icon-shape .label{text-anchor:middle;}#m1 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#m1 .rough-node .label,#m1 .node .label,#m1 .image-shape .label,#m1 .icon-shape .label{text-align:center;}#m1 .node.clickable{cursor:pointer;}#m1 .root .anchor path{fill:#333333!important;stroke-width:0;stroke:#333333;}#m1 .arrowheadPath{fill:#333333;}#m1 .edgePaths .path{stroke:#333333;stroke-width:1px;}#m1 .flowchart-link{stroke:#333333;fill:none;}#m1 .edgeLabel{background-color:rgba(232,232,232, 0.8);text-align:center;}#m1 .edgeLabel p{background-color:rgba(232,232,232, 0.8);}#m1 .edgeLabel rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m1 .labelBkg{background-color:rgba(232, 232, 232, 0.5);}#m1 .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}#m1 .cluster text{fill:#333;}#m1 .cluster span{color:#333;}#m1 .node .collapsed-indicator{fill:#aaaa33;stroke:none;opacity:0.6;}#m1 .node .collapsed-separator{stroke:#aaaa33;stroke-width:0.75px;}#m1 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(80, 100%, 96.2745098039%);border:1px solid #aaaa33;border-radius:2px;pointer-events:none;z-index:100;}#m1 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#333;}#m1 rect.text{fill:none;stroke-width:0;}#m1 .icon-shape,#m1 .image-shape{background-color:rgba(232,232,232, 0.8);text-align:center;}#m1 .icon-shape p,#m1 .image-shape p{background-color:rgba(232,232,232, 0.8);padding:2px;}#m1 .icon-shape .label rect,#m1 .image-shape .label rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m1 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#m1 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#m1 .node .neo-node{stroke:#9370DB;}#m1 [data-look="neo"].node rect,#m1 [data-look="neo"].cluster rect,#m1 [data-look="neo"].node polygon{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m1 [data-look="neo"].swimlane.cluster rect{filter:none;}#m1 [data-look="neo"].node path{stroke:#9370DB;stroke-width:1px;}#m1 [data-look="neo"].node .outer-path{filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m1 [data-look="neo"].node .neo-line path{stroke:#9370DB;filter:none;}#m1 [data-look="neo"].node circle{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m1 [data-look="neo"].node circle .state-start{fill:#000000;}#m1 [data-look="neo"].icon-shape .icon{fill:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m1 [data-look="neo"].icon-shape .icon-neo path{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m1 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="m1_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m1_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m1_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></path></marker><marker id="m1_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></polygon></marker><marker id="m1_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m1_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m1_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m1_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m1_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m1_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m1_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"></path></marker><marker id="m1_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M138,62L138,68.167C138,74.333,138,86.667,138,98.333C138,110,138,121,138,126.5L138,132" id="m1-L_Call_Closure_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Call_Closure_0" data-points="W3sieCI6MTM4LCJ5Ijo2Mn0seyJ4IjoxMzgsInkiOjk5fSx7IngiOjEzOCwieSI6MTM2fV0=" data-look="classic" marker-end="url(#m1_flowchart-v2-pointEnd)"></path><path d="M138,262L138,268.167C138,274.333,138,286.667,138,298.333C138,310,138,321,138,326.5L138,332" id="m1-L_Closure_Var_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Closure_Var_0" data-points="W3sieCI6MTM4LCJ5IjoyNjJ9LHsieCI6MTM4LCJ5IjoyOTl9LHsieCI6MTM4LCJ5IjozMzZ9XQ==" data-look="classic" marker-end="url(#m1_flowchart-v2-pointEnd)"></path><path d="M138,414L138,420.167C138,426.333,138,438.667,138,450.333C138,462,138,473,138,478.5L138,484" id="m1-L_Var_Invoke_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Var_Invoke_0" data-points="W3sieCI6MTM4LCJ5Ijo0MTR9LHsieCI6MTM4LCJ5Ijo0NTF9LHsieCI6MTM4LCJ5Ijo0ODh9XQ==" data-look="classic" marker-end="url(#m1_flowchart-v2-pointEnd)"></path><path d="M138,542L138,546.167C138,550.333,138,558.667,138,566.333C138,574,138,581,138,584.5L138,588" id="m1-L_Invoke_Calc_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Invoke_Calc_0" data-points="W3sieCI6MTM4LCJ5Ijo1NDJ9LHsieCI6MTM4LCJ5Ijo1Njd9LHsieCI6MTM4LCJ5Ijo1OTJ9XQ==" data-look="classic" marker-end="url(#m1_flowchart-v2-pointEnd)"></path><path d="M138,646L138,650.167C138,654.333,138,662.667,138,670.333C138,678,138,685,138,688.5L138,692" id="m1-L_Calc_Result_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_Calc_Result_0" data-points="W3sieCI6MTM4LCJ5Ijo2NDZ9LHsieCI6MTM4LCJ5Ijo2NzF9LHsieCI6MTM4LCJ5Ijo2OTZ9XQ==" data-look="classic" marker-end="url(#m1_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(138, 99)"><g class="label" data-id="L_Call_Closure_0" transform="translate(-34.875, -12)"><foreignObject width="69.75" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>створює</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(138, 299)"><g class="label" data-id="L_Closure_Var_0" transform="translate(-69.5703125, -12)"><foreignObject width="139.140625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>повертається як</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(138, 451)"><g class="label" data-id="L_Var_Invoke_0" transform="translate(-29.890625, -12)"><foreignObject width="59.78125" height="24"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"><p>виклик</p></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_Invoke_Calc_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_Calc_Result_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default" id="m1-flowchart-Call-0" data-look="classic" transform="translate(138, 35)"><rect class="basic label-container" style="" x="-105.4765625" y="-27" width="210.953125" height="54"></rect><g class="label" style="" transform="translate(-75.4765625, -12)"><rect></rect><foreignObject width="150.953125" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>make_multiplier(3)</p></span></div></foreignObject></g></g><g class="node default" id="m1-flowchart-Closure-1" data-look="classic" transform="translate(138, 199)"><rect class="basic label-container" style="fill:#2c3e50 !important" x="-107.0625" y="-63" width="214.125" height="126"></rect><g class="label" style="color:#fff !important" transform="translate(-77.0625, -48)"><rect></rect><foreignObject width="154.125" height="96"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>🔒 Об'єкт у пам'яті<br>────────────────<br>logic: multiply(x)<br>frozen: n = 3</p></span></div></foreignObject></g></g><g class="node default" id="m1-flowchart-Var-2" data-look="classic" transform="translate(138, 375)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>triple = &lt;той самий об'єкт&gt;</p></span></div></foreignObject></g></g><g class="node default" id="m1-flowchart-Invoke-3" data-look="classic" transform="translate(138, 515)"><rect class="basic label-container" style="" x="-62.203125" y="-27" width="124.40625" height="54"></rect><g class="label" style="" transform="translate(-32.203125, -12)"><rect></rect><foreignObject width="64.40625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>triple(5)</p></span></div></foreignObject></g></g><g class="node default" id="m1-flowchart-Calc-4" data-look="classic" transform="translate(138, 619)"><rect class="basic label-container" style="" x="-65.3046875" y="-27" width="130.609375" height="54"></rect><g class="label" style="" transform="translate(-35.3046875, -12)"><rect></rect><foreignObject width="70.609375" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>5 * 3 = ?</p></span></div></foreignObject></g></g><g class="node default" id="m1-flowchart-Result-5" data-look="classic" transform="translate(138, 723)"><rect class="basic label-container" style="fill:#27ae60 !important" x="-40.1796875" y="-27" width="80.359375" height="54"></rect><g class="label" style="color:#fff !important" transform="translate(-10.1796875, -12)"><rect></rect><foreignObject width="20.359375" height="24"><div style="color: rgb(255, 255, 255) !important; display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span style="color:#fff !important" class="nodeLabel"><p>15</p></span></div></foreignObject></g></g></g></g></g><defs><filter id="m1-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><defs><filter id="m1-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs></svg><details class="src"><summary>код діаграми (Mermaid)</summary><pre><code>flowchart TD
+    Call[&quot;make_multiplier(3)&quot;]
+    Closure[&quot;🔒 Об&#x27;єкт у пам&#x27;яті\n────────────────\nlogic: multiply(x)\nfrozen: n = 3&quot;]
+    Var[&quot;triple = &lt;той самий об&#x27;єкт&gt;&quot;]
+    Invoke[&quot;triple(5)&quot;]
+    Calc[&quot;5 * 3 = ?&quot;]
+    Result[&quot;15&quot;]
+
+    Call --&gt;|&quot;створює&quot;| Closure
+    Closure --&gt;|&quot;повертається як&quot;| Var
+    Var --&gt;|&quot;виклик&quot;| Invoke
+    Invoke --&gt; Calc --&gt; Result
+
+    style Closure fill:#2c3e50,color:#fff
+    style Result fill:#27ae60,color:#fff
+</code></pre></details></div>
+<hr />
+<h2 id="-діаграма-дублювання-vs-dry">📐 Діаграма: Дублювання vs DRY</h2>
+<div class="diagram"><svg id="m2" width="100%" xmlns="http://www.w3.org/2000/svg" class="flowchart" style="max-width: 1276px;" viewBox="0 0 1276 573" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#m2{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#333;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#m2 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#m2 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#m2 .error-icon{fill:#552222;}#m2 .error-text{fill:#552222;stroke:#552222;}#m2 .edge-thickness-normal{stroke-width:1px;}#m2 .edge-thickness-thick{stroke-width:3.5px;}#m2 .edge-pattern-solid{stroke-dasharray:0;}#m2 .edge-thickness-invisible{stroke-width:0;fill:none;}#m2 .edge-pattern-dashed{stroke-dasharray:3;}#m2 .edge-pattern-dotted{stroke-dasharray:2;}#m2 .marker{fill:#333333;stroke:#333333;}#m2 .marker.cross{stroke:#333333;}#m2 svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#m2 p{margin:0;}#m2 .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#333;}#m2 .cluster-label text{fill:#333;}#m2 .cluster-label span{color:#333;}#m2 .cluster-label span p{background-color:transparent;}#m2 .label text,#m2 span{fill:#333;color:#333;}#m2 .node rect,#m2 .node circle,#m2 .node ellipse,#m2 .node polygon,#m2 .node path{fill:#ECECFF;stroke:#9370DB;stroke-width:1px;}#m2 .rough-node .label text,#m2 .node .label text,#m2 .image-shape .label,#m2 .icon-shape .label{text-anchor:middle;}#m2 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#m2 .rough-node .label,#m2 .node .label,#m2 .image-shape .label,#m2 .icon-shape .label{text-align:center;}#m2 .node.clickable{cursor:pointer;}#m2 .root .anchor path{fill:#333333!important;stroke-width:0;stroke:#333333;}#m2 .arrowheadPath{fill:#333333;}#m2 .edgePaths .path{stroke:#333333;stroke-width:1px;}#m2 .flowchart-link{stroke:#333333;fill:none;}#m2 .edgeLabel{background-color:rgba(232,232,232, 0.8);text-align:center;}#m2 .edgeLabel p{background-color:rgba(232,232,232, 0.8);}#m2 .edgeLabel rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m2 .labelBkg{background-color:rgba(232, 232, 232, 0.5);}#m2 .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}#m2 .cluster text{fill:#333;}#m2 .cluster span{color:#333;}#m2 .node .collapsed-indicator{fill:#aaaa33;stroke:none;opacity:0.6;}#m2 .node .collapsed-separator{stroke:#aaaa33;stroke-width:0.75px;}#m2 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(80, 100%, 96.2745098039%);border:1px solid #aaaa33;border-radius:2px;pointer-events:none;z-index:100;}#m2 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#333;}#m2 rect.text{fill:none;stroke-width:0;}#m2 .icon-shape,#m2 .image-shape{background-color:rgba(232,232,232, 0.8);text-align:center;}#m2 .icon-shape p,#m2 .image-shape p{background-color:rgba(232,232,232, 0.8);padding:2px;}#m2 .icon-shape .label rect,#m2 .image-shape .label rect{opacity:0.5;background-color:rgba(232,232,232, 0.8);fill:rgba(232,232,232, 0.8);}#m2 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#m2 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#m2 .node .neo-node{stroke:#9370DB;}#m2 [data-look="neo"].node rect,#m2 [data-look="neo"].cluster rect,#m2 [data-look="neo"].node polygon{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m2 [data-look="neo"].swimlane.cluster rect{filter:none;}#m2 [data-look="neo"].node path{stroke:#9370DB;stroke-width:1px;}#m2 [data-look="neo"].node .outer-path{filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m2 [data-look="neo"].node .neo-line path{stroke:#9370DB;filter:none;}#m2 [data-look="neo"].node circle{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m2 [data-look="neo"].node circle .state-start{fill:#000000;}#m2 [data-look="neo"].icon-shape .icon{fill:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m2 [data-look="neo"].icon-shape .icon-neo path{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgba(185, 185, 185, 1));}#m2 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="m2_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m2_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="m2_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></path></marker><marker id="m2_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></polygon></marker><marker id="m2_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m2_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="m2_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m2_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="m2_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m2_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="m2_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"></path></marker><marker id="m2_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"></g><g class="edgeLabels"></g><g class="nodes"><g class="root" transform="translate(0, 0)"><g class="clusters"><g class="cluster" id="m2-subGraph1" data-look="classic"><rect style="" x="8" y="8" width="1260" height="354"></rect><g class="cluster-label" transform="translate(579.5703125, 8)"><foreignObject width="116.859375" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5;"><span class="nodeLabel"><p>✅ З фабрикою</p></span></div></foreignObject></g></g></g><g class="edgePaths"><path d="M353,150.645L323,160.371C293,170.097,233,189.548,203,204.858C173,220.167,173,231.333,173,236.917L173,242.5" id="m2-L_F_D2_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_F_D2_0" data-points="W3sieCI6MzUzLCJ5IjoxNTAuNjQ1MTYxMjkwMzIyNn0seyJ4IjoxNzMsInkiOjIwOX0seyJ4IjoxNzMsInkiOjI0Ni41fV0=" data-look="classic" marker-end="url(#m2_flowchart-v2-pointEnd)"></path><path d="M483,171.5L483,177.75C483,184,483,196.5,483,208.333C483,220.167,483,231.333,483,236.917L483,242.5" id="m2-L_F_T2_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_F_T2_0" data-points="W3sieCI6NDgzLCJ5IjoxNzEuNX0seyJ4Ijo0ODMsInkiOjIwOX0seyJ4Ijo0ODMsInkiOjI0Ni41fV0=" data-look="classic" marker-end="url(#m2_flowchart-v2-pointEnd)"></path><path d="M613,150.645L643,160.371C673,170.097,733,189.548,763,204.858C793,220.167,793,231.333,793,236.917L793,242.5" id="m2-L_F_TEN2_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_F_TEN2_0" data-points="W3sieCI6NjEzLCJ5IjoxNTAuNjQ1MTYxMjkwMzIyNn0seyJ4Ijo3OTMsInkiOjIwOX0seyJ4Ijo3OTMsInkiOjI0Ni41fV0=" data-look="classic" marker-end="url(#m2_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" data-id="L_F_D2_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_F_T2_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g><g class="edgeLabel"><g class="label" data-id="L_F_TEN2_0" transform="translate(0, 0)"><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel"></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default" id="m2-flowchart-F-4" data-look="classic" transform="translate(483, 108.5)"><rect class="basic label-container" style="" x="-130" y="-63" width="260" height="126"></rect><g class="label" style="" transform="translate(-100, -48)"><rect></rect><foreignObject width="200" height="96"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>def make_multiplier(n):<br>  def multiply(x): return x * n<br>  return multiply</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-D2-5" data-look="classic" transform="translate(173, 285.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>double = make_multiplier(2)</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-T2-6" data-look="classic" transform="translate(483, 285.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>triple = make_multiplier(3)</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-TEN2-7" data-look="classic" transform="translate(793, 285.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>times_ten = make_multiplier(10)</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-NOTE2-8" data-look="classic" transform="translate(1103, 285.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>Зміна логіки = правка 1 місця</p></span></div></foreignObject></g></g></g></g><g class="root" transform="translate(1.640625, 404)"><g class="clusters"><g class="cluster" id="m2-subGraph0" data-look="classic"><rect style="" x="8" y="8" width="1256.71875" height="153"></rect><g class="cluster-label" transform="translate(575.125, 8)"><foreignObject width="122.46875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5;"><span class="nodeLabel"><p>❌ Без фабрики</p></span></div></foreignObject></g></g></g><g class="edgePaths"></g><g class="edgeLabels"></g><g class="nodes"><g class="node default" id="m2-flowchart-D-0" data-look="classic" transform="translate(173, 84.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>def double(x): return x * 2</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-T-1" data-look="classic" transform="translate(481.359375, 84.5)"><rect class="basic label-container" style="" x="-128.359375" y="-27" width="256.71875" height="54"></rect><g class="label" style="" transform="translate(-98.359375, -12)"><rect></rect><foreignObject width="196.71875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>def triple(x): return x * 3</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-TEN-2" data-look="classic" transform="translate(789.71875, 84.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>def times_ten(x): return x * 10</p></span></div></foreignObject></g></g><g class="node default" id="m2-flowchart-NOTE-3" data-look="classic" transform="translate(1099.71875, 84.5)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>Зміна логіки = правка 3+ функцій</p></span></div></foreignObject></g></g></g></g></g></g></g><defs><filter id="m2-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><defs><filter id="m2-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs></svg><details class="src"><summary>код діаграми (Mermaid)</summary><pre><code>flowchart LR
+    subgraph &quot;❌ Без фабрики&quot;
+        D[&quot;def double(x): return x * 2&quot;]
+        T[&quot;def triple(x): return x * 3&quot;]
+        TEN[&quot;def times_ten(x): return x * 10&quot;]
+        NOTE[&quot;Зміна логіки = правка 3+ функцій&quot;]
+    end
+
+    subgraph &quot;✅ З фабрикою&quot;
+        F[&quot;def make_multiplier(n):\n  def multiply(x): return x * n\n  return multiply&quot;]
+        D2[&quot;double = make_multiplier(2)&quot;]
+        T2[&quot;triple = make_multiplier(3)&quot;]
+        TEN2[&quot;times_ten = make_multiplier(10)&quot;]
+        NOTE2[&quot;Зміна логіки = правка 1 місця&quot;]
+        F --&gt; D2
+        F --&gt; T2
+        F --&gt; TEN2
+    end
+</code></pre></details></div>
+<hr />
+<h2 id="-де-це-в-реальному-світі">🌍 Де це в реальному світі</h2>
+<h3 id="functoolspartial--вбудована-фабрика"><code>functools.partial</code> — вбудована фабрика</h3>
+<pre><code class="language-python">from functools import partial
+
+def power(base, exp):
+    return base ** exp
+
+# partial створює нову функцію з зафіксованим аргументом
+square = partial(power, exp=2)
+cube   = partial(power, exp=3)
+
+print(square(4))  # 16
+print(cube(3))    # 27
+</code></pre>
+<p><code>functools.partial</code> — це стандартна бібліотечна фабрика. Ти уже зрозумів, як вона влаштована.</p>
+<h3 id="генерація-валідаторів">Генерація валідаторів</h3>
+<pre><code class="language-python">def make_range_validator(min_val, max_val):
+    def validate(value):
+        if not (min_val &lt;= value &lt;= max_val):
+            raise ValueError(f&quot;Має бути від {min_val} до {max_val}&quot;)
+        return value
+    return validate
+
+validate_age    = make_range_validator(0, 120)
+validate_score  = make_range_validator(0, 100)
+validate_rating = make_range_validator(1, 5)
+
+validate_age(25)     # ок
+validate_score(150)  # ValueError: Має бути від 0 до 100
+</code></pre>
+<h3 id="конфігурація-логерів">Конфігурація логерів</h3>
+<pre><code class="language-python">def make_logger(prefix):
+    def log(message):
+        print(f&quot;[{prefix}] {message}&quot;)
+    return log
+
+info_log  = make_logger(&quot;INFO&quot;)
+error_log = make_logger(&quot;ERROR&quot;)
+
+info_log(&quot;Сервер запущено&quot;)     # [INFO] Сервер запущено
+error_log(&quot;З'єднання втрачено&quot;) # [ERROR] З'єднання втрачено
+</code></pre>
+<hr />
+<h2 id="-фінальне-завдання">🧩 Фінальне завдання</h2>
+<p>Напиши фабрику <code>make_power(n)</code>, яка повертає функцію для піднесення до степеня <code>n</code>:</p>
+<pre><code class="language-python">def make_power(n):
+    # TODO
+
+square = make_power(2)
+cube   = make_power(3)
+
+print(square(4))  # 16
+print(cube(3))    # 27
+
+# Бонус: використай make_power як callback у map
+numbers = [1, 2, 3, 4, 5]
+# squares = list(map(???, numbers))  # [1, 4, 9, 16, 25]
+</code></pre>
+<hr />
+<h2 id="-ключові-правила">📋 Ключові правила</h2>
+<table>
+<thead>
+<tr>
+<th>Правило</th>
+<th>Чому важливо</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>return multiply</code> — без дужок</td>
+<td>Повертаємо функцію-об'єкт, а не результат</td>
+</tr>
+<tr>
+<td>Замикання захоплює <code>n</code></td>
+<td>Кожна створена функція «пам'ятає» свою конфігурацію</td>
+</tr>
+<tr>
+<td>Кожен виклик фабрики → новий об'єкт</td>
+<td><code>double is triple</code> → <code>False</code></td>
+</tr>
+<tr>
+<td>Factory + Callback = пара</td>
+<td>Factory виготовляє, Callback використовує</td>
+</tr>
+<tr>
+<td><code>functools.partial</code></td>
+<td>Вбудована фабрика — використовуй замість власної, де достатньо</td>
+</tr>
+</tbody>
+</table><p class="gen">HTML згенеровано з <code>pattern_02_factory.md</code> скриптом <code>classes/build_uml_html.py</code>; діаграми намальовано Mermaid заздалегідь, інтернет не потрібен.</p></main></body></html>

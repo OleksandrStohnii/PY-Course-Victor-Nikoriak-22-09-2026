@@ -1,15 +1,16 @@
-"""Команди бота агрегатора. Урок 47.
+"""Команди бота агрегатора. Крок 9.
 
-Основа — `app/handlers/commands.py` зі стартового `ai_bot`: `Router`, `CommandStart()`, `Command(...)`,
+Основа — `app/handlers/commands.py` стартового шаблону бота: `Router`, `CommandStart()`, `Command(...)`,
 залежності в параметрах handler (з `InjectMiddleware`). Рефакторинг:
 - замість розмови з LLM — команди новинного агрегатора над тим самим `NewsRepository`, що в API;
 - кожен рядок, що прийшов ззовні (ім'я, заголовок, слово), — через `esc` / `link` (formatting.py);
 - `/scrape` — лише для `BOT_ADMIN_IDS`: бот — ще один вхід у застосунок, і правило «хто може
-  змінювати» (урок 46) діє й тут.
+  змінювати» (крок 8) діє й тут. Список адмінів — з `AdminSettings` (security.py), ліміт збору — з тієї ж
+  таблиці `LIMITS`, що й для `POST /api/scrape*` (ключ — `tg<id>` замість адреси).
 
 Порядок у роутері важливий: aiogram перевіряє handlers згори донизу, тому «будь-який текст» — останній.
 Роутер будує функція `build_router()`, а не змінна модуля: aiogram прив'язує Router лише до одного
-Dispatcher, а диспетчерів у процесі буває кілька (API, тести, ноутбук).
+Dispatcher, а диспетчерів у процесі буває кілька (API, тести).
 """
 import logging
 
@@ -20,6 +21,7 @@ from redis.asyncio import Redis
 
 from ..analysis import AnalysisCache, analyze_news
 from ..llm import LLMClient, LLMError
+from ..middleware import LIMITS, RateLimiter
 from ..models import validate_news
 from ..notify import notify_subscribers
 from ..repository import NewsRepository, SubscriptionRepository
@@ -61,7 +63,7 @@ async def cmd_help(message: Message) -> None:
 async def cmd_news(message: Message, command: CommandObject, news: NewsRepository) -> None:
     count = NEWS_DEFAULT
     if command.args:
-        if not command.args.strip().isdigit():
+        if not command.args.strip().isdecimal():      # не isdigit(): "²".isdigit() — True, а int("²") падає
             await message.answer(f"Використання: /news [1–{NEWS_MAX}]")
             return
         count = max(1, min(int(command.args), NEWS_MAX))
@@ -88,7 +90,7 @@ async def cmd_digest(message: Message, news: NewsRepository, llm: LLMClient | No
         try:
             result = await analyze_news(row.title, llm, AnalysisCache(redis))
         except LLMError as error:
-            note = f"Частину новин не проаналізовано: {esc(str(error))[:200]}"
+            note = f"Частину новин не проаналізовано: {esc(str(error)[:200])}"
             break
         await news.save_analysis(row, result.analysis)
     analyzed = [row for row in rows if row.analyzed_at is not None]
@@ -133,11 +135,16 @@ async def cmd_subscriptions(message: Message, subscriptions: SubscriptionReposit
 
 
 async def cmd_scrape(message: Message, command: CommandObject, bot: Bot, news: NewsRepository,
-                     subscriptions: SubscriptionRepository, admin_ids: frozenset[int]) -> None:
+                     subscriptions: SubscriptionRepository, admin_ids: frozenset[int], redis: Redis) -> None:
     """Адмін-команда: зібрати новини (`/scrape snapshot` — зі знімка) і сповістити підписників."""
     if message.from_user is None or message.from_user.id not in admin_ids:
         logger.warning("/scrape від не-адміна %s", message.from_user.id if message.from_user else None)
         await message.answer("Ця команда — лише для адміністратора.")
+        return
+    limit, window = LIMITS["scrape"]
+    allowed, _, ttl = await RateLimiter(redis, limit=limit, window=window).hit(f"tg{message.from_user.id}", "scrape")
+    if not allowed:
+        await message.answer(f"Забагато зборів: {limit} за {window} с; спробуй через {ttl} с.")
         return
     raw = load_snapshot() if (command.args or "").strip() == "snapshot" else (await scrape_all_async()).news
     valid, rejected = validate_news(raw)

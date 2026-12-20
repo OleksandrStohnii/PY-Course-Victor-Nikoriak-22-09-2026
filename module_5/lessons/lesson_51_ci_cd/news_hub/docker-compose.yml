@@ -1,5 +1,5 @@
-# news_hub повністю: nginx → api → PostgreSQL + Redis; міграції — окремим кроком перед API. Урок 49.
-# Основа — docker-compose.yml стартового production_bot (bot, nginx, postgres, redis, migrate).
+# news_hub повністю: nginx → api → PostgreSQL + Redis; міграції — окремим кроком перед API. Крок 11.
+# Основа — docker-compose.yml стартового шаблону бекенду (bot, nginx, postgres, redis, migrate).
 #
 #   cp .env.example .env            # і заповнити
 #   docker compose up -d --build --wait
@@ -12,10 +12,10 @@ name: news_hub
 
 x-app: &app
   build: .
-  image: news_hub:49
+  image: news_hub:12
   env_file: .env
   environment: &app-env
-    # Адреси сервісів — за іменами в мережі Compose, не localhost (урок 48)
+    # Адреси сервісів — за іменами в мережі Compose, не localhost (крок 10)
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-news}:${POSTGRES_PASSWORD:?задай POSTGRES_PASSWORD у .env}@postgres:5432/${POSTGRES_DB:-news_hub}
     REDIS_URL: redis://redis:6379/0
   networks: [backend]
@@ -62,7 +62,9 @@ services:
     environment:
       <<: *app-env
       # Кому вірити в X-Forwarded-For: лише nginx (фіксована адреса нижче). Інакше IP клієнта підробляється.
-      FORWARDED_ALLOW_IPS: 172.28.0.10
+      FORWARDED_ALLOW_IPS: ${NGINX_IP:-172.28.0.10}
+      # /docs і /openapi.json на сервері — карта всіх ендпоінтів для будь-кого; увімкнути: DOCS_ENABLED=true у .env
+      DOCS_ENABLED: ${DOCS_ENABLED:-false}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -96,7 +98,7 @@ services:
     restart: unless-stopped
     networks:
       edge:
-        ipv4_address: 172.28.0.10
+        ipv4_address: ${NGINX_IP:-172.28.0.10}    # та сама змінна, що й FORWARDED_ALLOW_IPS в api
 
   bot:
     <<: *app
@@ -111,16 +113,16 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Двійник Telegram Bot API (урок 47) — лише для заняття: docker compose --profile twin up -d
+  # Двійник Telegram Bot API (крок 9) — лише для розробки й перевірки: docker compose --profile twin up -d
   # і в .env: BOT_TOKEN=123456:TEST-TOKEN, TELEGRAM_API_URL=http://twin:8081
   twin:
-    image: news_hub:49
+    image: news_hub:12
     profiles: [twin]
     command: ["python", "-m", "tests.telegram_twin", "--host", "0.0.0.0", "--port", "8081"]
     healthcheck:
       disable: true
     volumes:
-      - ./tests:/app/tests:ro      # тестів в образі немає (.dockerignore) — підключаємо на час заняття
+      - ./tests:/app/tests:ro      # тестів в образі немає (.dockerignore) — підключаємо, щоб запускати pytest у контейнері
     ports:
       - "127.0.0.1:8081:8081"      # керування двійником з твого комп'ютера (лише localhost)
     networks: [backend, edge]      # backend — бот ходить до «Telegram»; edge — «Telegram» надсилає webhook на nginx
@@ -133,4 +135,5 @@ networks:
   edge:                            # nginx ↔ api
     ipam:
       config:
-        - subnet: 172.28.0.0/24
+        # Зайнята на машині (Pool overlaps…) — EDGE_SUBNET і NGINX_IP у .env, файли не правити
+        - subnet: ${EDGE_SUBNET:-172.28.0.0/24}

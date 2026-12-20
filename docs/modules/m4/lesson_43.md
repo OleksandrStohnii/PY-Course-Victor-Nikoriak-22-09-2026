@@ -9,15 +9,15 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36–39 | парсер і модель, FastAPI, база, Redis |
-| 41 | тести: unit / integration, мок і фейк мережі, покриття |
-| **42** | **Claude Code у проєкті: CLAUDE.md, дозволи, hook; друге джерело (RSS) — написане AI за тестами** |
-| 43 | Gemini: підсумок, категорія, тональність |
-| 47 | Telegram-бот |
+| 37–40 | парсер і модель, FastAPI, база, Redis |
+| 42 | тести: unit / integration, мок і фейк мережі, покриття |
+| **43** | **Claude Code у проєкті: CLAUDE.md, дозволи, hook; друге джерело (RSS) — написане AI за тестами** |
+| 44 | Gemini: підсумок, категорія, тональність |
+| 48 | Telegram-бот |
 
 Проєкти: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_43_ai_dev_tools/news_hub), [`depression_dashboard`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_43_ai_dev_tools/depression_dashboard). Довідник: [Claude Code](ai/claude_code.md) — встановлення, CLAUDE.md, skills, MCP, hooks, дозволи.
 
-**Що потрібно з попередніх уроків:** чекліст валідації AI-коду й тести властивостей (урок 26); тест конвеєра, мок і фейк, покриття, мінімальні версії (41); Pydantic (36); FastAPI, `Depends` (37).
+**Що потрібно з попередніх уроків:** чекліст валідації AI-коду й тести властивостей (урок 26); тест конвеєра, мок і фейк, покриття, мінімальні версії (42); Pydantic (37); FastAPI, `Depends` (38).
 
 **Після уроку ти зможеш:**
 
@@ -27,6 +27,34 @@
 - знаходити в «робочому» AI-коді вади, яких не видно на скриншоті.
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_43_ai_dev_tools/note_lesson_43_ai_review_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_43_ai_dev_tools/note_lesson_43_ai_review.ipynb){ .solutions-link } — ключ AI не потрібен: вправи на справжньому результаті агента.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працювати з AI-асистентом.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_43_ai_dev_tools). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: що асистент знає і чого ні, сім видів упевнено хибного коду, карта шарів перевірки (тести, хук, права) і шлях зміни агента крок за кроком, межа довіри, «знайди ваду» в згенерованому коді, робочий процес і чекліст рев'ю.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 6 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Проєкт, у якому AI може працювати | [6 · Проєкт для AI-агента](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/ai_ready_project/) | [AI-агент у проєкті](https://nikoriakviktor.github.io/news_hub/09_integrations/ai_dev_tools/) | інструкції для агента, тести як рамка |
+| Одне завдання — два запити | [6 · Одне завдання — два запити](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/two_prompts/) | — | як формулювання запиту змінює результат |
+| Рецензія AI-коду тестами | [6 · Рецензія AI-коду тестами](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/review_with_tests/) | [Якість тестів](https://nikoriakviktor.github.io/news_hub/07_testing/quality/) | перевірка згенерованого коду, а не віра йому |
+
+**Порядок читання після уроку:**
+
+1. [Крок 6. AI-інструменти розробника](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/checkpoint/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| AI-агент у проєкті | від фреймворку не залежить: ті самі правила — інструкції агенту, тести як рамка | [Основи тестування](https://nikoriakviktor.github.io/notes_chat_app/08_testing_and_quality/testing_foundations_full/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#choose) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -554,6 +582,7 @@ def test_pravda_rss_broken_xml_is_empty_list() -> None:
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_43_ai_dev_tools/news_hub) — `rss.py` і зміни `models.py` написав Claude Code за специфікацією, правки рецензента позначено; ідея RSS-джерела — скрипт аналізу тональності `analysis_tonality_2.py`. [`depression_dashboard`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_43_ai_dev_tools/depression_dashboard) — проєкт, який згенерував AI, разом з промптами (`prompts/`).
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 6 Zero to Hero: [проєкт для AI-агента](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/ai_ready_project/), [одне завдання — два запити](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/two_prompts/), [рецензія AI-коду тестами](https://nikoriakviktor.github.io/news_hub/tutorials/06_ai_dev_tools/review_with_tests/); теорія — [AI-агент у проєкті](https://nikoriakviktor.github.io/news_hub/09_integrations/ai_dev_tools/)
 - [Довідник: Claude Code](ai/claude_code.md) — звірений з установленим `claude` і з документацією.
 - Урок 26 — [валідація AI-коду](../m2/lesson_26.md); урок 42 — [тест конвеєра, мок і фейк, мінімальні версії](lesson_42.md).
 - Claude Code: [Best practices](https://code.claude.com/docs/en/best-practices), [Memory (CLAUDE.md)](https://code.claude.com/docs/en/memory), [Permissions](https://code.claude.com/docs/en/permissions), [Hooks](https://code.claude.com/docs/en/hooks), [Headless (`-p`)](https://code.claude.com/docs/en/headless), [Security](https://code.claude.com/docs/en/security).

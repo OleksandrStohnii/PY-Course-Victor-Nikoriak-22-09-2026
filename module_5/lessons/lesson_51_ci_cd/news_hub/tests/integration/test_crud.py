@@ -39,6 +39,9 @@ def test_patch_changes_only_given_fields_and_persists(client: TestClient) -> Non
     assert (patched["category"], patched["title"]) == ("Економіка", NEW["title"])
     assert client.get(f"/api/news/{created['id']}").json()["category"] == "Економіка"   # новий запит — нова сесія
     assert client.patch(f"/api/news/{created['id']}", json={"title": "Коротко"}).status_code == 422
+    for field in ("title", "category"):                    # явний null — 422, а не 500 з відповіді
+        assert client.patch(f"/api/news/{created['id']}", json={field: None}).status_code == 422
+    assert client.get(f"/api/news/{created['id']}").json()["title"] == NEW["title"]
 
 
 def test_delete_one(client: TestClient) -> None:
@@ -74,7 +77,7 @@ def test_failed_commit_is_500_not_200(client: TestClient) -> None:
             raise RuntimeError("COMMIT не вдався")    # як обрив з'єднання з базою під час COMMIT
 
     app.dependency_overrides[get_db] = broken_commit_db
-    quiet = TestClient(app, raise_server_exceptions=False, headers=client.headers)   # урок 46: запис — з токеном
+    quiet = TestClient(app, raise_server_exceptions=False, headers=client.headers)   # крок 8: запис — з токеном
     assert quiet.post("/api/news", json=NEW).status_code == 500
     app.dependency_overrides[get_db] = working_db
 

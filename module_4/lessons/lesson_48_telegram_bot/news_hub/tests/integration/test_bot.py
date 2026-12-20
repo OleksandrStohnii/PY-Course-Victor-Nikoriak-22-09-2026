@@ -1,10 +1,11 @@
-"""Урок 47: команди бота — aiogram по-справжньому, «Telegram» — двійник (tests/telegram_twin.py).
+"""Крок 9: команди бота — aiogram по-справжньому, «Telegram» — двійник (tests/telegram_twin.py).
 
 Кожен тест надсилає update через `dp.feed_update` (як це робить webhook чи polling) і дивиться, що бот
 надіслав у «Telegram». Двійник перевіряє HTML за правилами Bot API: невалідна розмітка = бот мовчить.
 """
 import pytest
 
+from news_hub.middleware import LIMITS
 from news_hub.models import NewsItem
 from news_hub.repository import NewsRepository, SubscriptionRepository
 from news_hub.snapshot import load_snapshot
@@ -39,6 +40,7 @@ async def test_news_newest_first(telegram: BotHarness) -> None:
     assert "про &lt;теги&gt; &amp; знаки" in reply                      # двійник прийняв — HTML валідний
     assert '<a href="https://www.rbc.ua/ukr/news/test-3.html">' in reply
     assert await telegram.say("/news багато") == ["Використання: /news [1–10]"]
+    assert await telegram.say("/news ²") == ["Використання: /news [1–10]"]      # isdigit() пропустив би
 
 
 async def test_subscriptions(telegram: BotHarness) -> None:
@@ -91,6 +93,15 @@ async def test_scrape_is_admin_only(telegram: BotHarness) -> None:
     assert reply == f"Зібрано: 168, нових: {len(valid)}, відхилено: {len(rejected)}; сповіщено чатів: 1"
     [notice] = telegram.twin.sent(2002)[-1:]
     assert notice.startswith("🔔 Нові новини за підписками (зеленський):")
+
+
+async def test_scrape_uses_the_same_rate_limit_as_api(telegram: BotHarness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Збір — дорога дія, з якого б входу він не прийшов: бот бере ліміт з тієї ж таблиці LIMITS, що й API."""
+    monkeypatch.setitem(LIMITS, "scrape", (1, 60))
+    [first] = await telegram.say("/scrape snapshot")
+    assert first.startswith("Зібрано: 168")
+    [second] = await telegram.say("/scrape snapshot")
+    assert second.startswith("Забагато зборів: 1 за 60 с")
 
 
 async def test_unknown_text(telegram: BotHarness) -> None:

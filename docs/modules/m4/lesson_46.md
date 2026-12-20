@@ -11,15 +11,15 @@ HTTP так не вміє: розмову завжди починає брауз
 
 | Урок | Django-гілка: застосунок нотаток | Проєкт |
 |---|---|---|
-| 33–35 | MVT, форми, DRF API | `crispy_notes_project` |
-| 40 | групи, паролі, JWT | + групи |
-| 44 | архітектура: правила доступу в selectors, CBV, PostgreSQL | + `tests_architecture.py` |
-| **45** | **груповий чат на WebSocket: ASGI, Channels, consumer, channel layer (Redis)** | **+ `consumers.py`, `asgi.py`, `ChatMessage`** |
-| 48–49 | Docker, деплой | — |
+| 34–36 | MVT, форми, DRF API | `crispy_notes_project` |
+| 41 | групи, паролі, JWT | + групи |
+| 45 | архітектура: правила доступу в selectors, CBV, PostgreSQL | + `tests_architecture.py` |
+| **46** | **груповий чат на WebSocket: ASGI, Channels, consumer, channel layer (Redis)** | **+ `consumers.py`, `asgi.py`, `ChatMessage`** |
+| 49–50 | Docker, деплой | — |
 
 Проєкт: [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_46_websocket_chat/crispy_notes_project).
 
-**Що потрібно з попередніх уроків:** `asyncio`, `await`, цикл подій (урок 28); WebSocket і SSE серед типів API (32); Redis (30, 39); групи й правило «бачить група, змінює автор» (40); selectors / services і тест архітектури (44).
+**Що потрібно з попередніх уроків:** `asyncio`, `await`, цикл подій (урок 28); WebSocket і SSE серед типів API (33); Redis (31, 40); групи й правило «бачить група, змінює автор» (41); selectors / services і тест архітектури (45).
 
 **Після уроку ти зможеш:**
 
@@ -30,7 +30,30 @@ HTTP так не вміє: розмову завжди починає брауз
 - захистити WebSocket: автентифікація, права на кожне повідомлення, перевірка `Origin`;
 - тестувати consumer без браузера і сервера — `WebsocketCommunicator`.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_46_websocket_chat/note_lesson_46_chat_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_46_websocket_chat/note_lesson_46_chat.ipynb){ .solutions-link } — чат з кількома «браузерами» прямо в ноутбуці, без сервера.
+**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_46_websocket_chat/note_lesson_46_chat_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_46_websocket_chat/note_lesson_46_chat.ipynb){ .solutions-link } — чат з кількома «браузерами» прямо в ноутбуці, без сервера: ASGI `scope`, стек `websocket_application()`, історія й `database_sync_to_async`, channel layer і групи, події після COMMIT і код 4403, `Origin`, екранування; 37 розібраних прикладів з повним кодом (визначення й запуск — в окремих клітинках) і 3 задачі з перевірками.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працює чат на WebSocket.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_46_websocket_chat). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 30 екранів: чому HTTP не вміє «штовхати», polling проти WebSocket, handshake і ASGI, карта архітектури і шлях повідомлення крок за кроком (підключення, «Привіт», відмова, видалення з групи → 4403), симулятор чату у двох браузерах, channel layer, безпека.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях Django веде книга [Notes Chat App: Zero to Hero](https://nikoriakviktor.github.io/notes_chat_app/tutorials/) — для цього уроку це крок 7 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| HTTP проти WebSocket | [7B · WebSocket протокол](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_protocol/) | [Sync vs Async](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_01_sync_vs_async_full/)<br>[asyncio](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_02_asyncio_full/) | чому HTTP не підходить для чату, постійне з'єднання, event loop |
+| ASGI і Channels | [7B · ASGI stack](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_asgi_stack/)<br>[7B · Channels settings](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_channels_settings/) | [ASGI](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_03_asgi_full/)<br>[WSGI vs ASGI](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/wsgi_vs_asgi/) | `asgi.py`, `AuthMiddlewareStack`, `routing.py`, Daphne першим в `INSTALLED_APPS` |
+| Consumer, життєвий цикл повідомлення | [7B · Consumer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_consumer/)<br>[7B · WebSocket клієнт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_client/) | [Channels and WebSocket](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/channels_websocket/)<br>[sync_to_async](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_06_sync_to_async_full/) | `connect`/`receive`/`disconnect`, `group_send`, `database_sync_to_async`, JS-клієнт і захист від XSS |
+| Права на кожне повідомлення, `Origin` | [7B · Consumer: що перевіряти у connect()](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_consumer/)<br>[5 · Security Settings](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/security_settings/) | — | перевірка користувача й членства в групі при підключенні, довірені джерела з'єднань |
+| Channel layer: пам'ять чи Redis | [9 · Redis і Channel Layer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/) | — | `InMemoryChannelLayer` vs `RedisChannelLayer`, як Redis розсилає повідомлення всім процесам |
+| Тести consumer | [6 · Тестування consumers](https://nikoriakviktor.github.io/notes_chat_app/tutorials/06_testing/test_consumers/) | — | `WebsocketCommunicator`, чому `TransactionTestCase` |
+| Async views і async ORM (поглиблення) | [7A · Sync vs Async](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7a_sync_vs_async/)<br>[7A · Async Views та ORM](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7a_async_views/) | [Django Async Views](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_04_django_async_views_full/)<br>[Async ORM](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/async_05_async_orm_full/) | коли async виправданий, а коли ні; async-методи ORM |
+
+**Порядок читання після уроку:**
+
+1. [Крок 7. Async Django](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/): спершу частина 7B (чат), потім 7A
+2. [Контрольна точка кроку 7](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/checkpoint/)
+3. [Notes Chat App: Async та Chat](https://nikoriakviktor.github.io/notes_chat_app/12_final_project/async_and_chat/) — як чат влаштовано в готовому проєкті
 
 ## Пригадай
 
@@ -687,4 +710,4 @@ async def test_non_member_rejected(self):
 - Django-книга, крок 7B: [огляд кроку](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/), [WebSocket-протокол](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_protocol/), [ASGI-стек](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_asgi_stack/), [налаштування Channels](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_channels_settings/), [consumer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_consumer/), [JS-клієнт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_client/), [чекпоінт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/checkpoint/); [тести consumers](https://nikoriakviktor.github.io/notes_chat_app/tutorials/06_testing/test_consumers/); [Redis і Channel Layer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/).
 - Django Channels: [tutorial](https://channels.readthedocs.io/en/latest/tutorial/index.html), [consumers](https://channels.readthedocs.io/en/latest/topics/consumers.html), [channel layers](https://channels.readthedocs.io/en/latest/topics/channel_layers.html), [security — `AllowedHostsOriginValidator`](https://channels.readthedocs.io/en/latest/topics/security.html), [testing — `WebsocketCommunicator`](https://channels.readthedocs.io/en/latest/topics/testing.html), [database access](https://channels.readthedocs.io/en/latest/topics/databases.html).
 - Протокол: [RFC 6455 — The WebSocket Protocol](https://www.rfc-editor.org/rfc/rfc6455) (коди закриття — §7.4; 4000–4999 — для застосунків); [MDN — WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket); [OWASP — Cross-Site WebSocket Hijacking](https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/11-Client-side_Testing/10-Testing_WebSockets).
-- Урок 28 курсу — [asyncio](../m2/lesson_28.md); урок 33 — [типи API: WebSocket і SSE](lesson_33.md); урок 45 — [архітектура](lesson_45.md).
+- Урок 28 курсу — [asyncio](../m2/lesson_28.md); урок 33 — [типи API: WebSocket і SSE](lesson_33_deep.md); урок 45 — [архітектура](lesson_45.md).

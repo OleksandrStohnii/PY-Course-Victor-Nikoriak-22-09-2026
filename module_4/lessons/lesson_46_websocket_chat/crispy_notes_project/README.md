@@ -1,3 +1,196 @@
+# crispy_notes_project — урок 46. WebSockets + практика: чат
+
+Менеджер нотаток на Django (сторінки + DRF API + JWT) з уроку 45, до якого додано **груповий чат на WebSocket**:
+учасники групи пишуть одне одному в реальному часі, історія зберігається в базі. Чат — ще один «транспорт»
+над тими самими selectors і services, що й сторінки та API: право писати перевіряється на кожне повідомлення.
+
+## Що змінилось порівняно з уроком 45
+
+Порівняння з копією [`lesson_45_architecture_patterns/crispy_notes_project`](../../lesson_45_architecture_patterns/crispy_notes_project/):
+
+| Файл | Що змінилось | Навіщо |
+|---|---|---|
+| `hello_app/models.py`, `migrations/0004_chatmessage.py` | нова модель `ChatMessage` (група, автор, текст, час; індекс `group, timestamp`) | історія чату переживає перезавантаження сторінки |
+| `hello_app/consumers.py` (новий) | `GroupChatConsumer`: підключення лише учасника групи, історія — 50 останніх повідомлень, кожне повідомлення — через `services.post_chat_message`; події `member.removed` / `group.deleted` закривають з'єднання кодом 4403 | WebSocket-обробник без власних правил доступу |
+| `hello_project/routing.py` (новий), `hello_project/asgi.py` | `ProtocolTypeRouter`: HTTP → Django, WebSocket → `AllowedHostsOriginValidator` → `AuthMiddlewareStack` → `URLRouter` | `ws/groups/<pk>/chat/` і захист від підключення з чужих сайтів |
+| `hello_project/settings.py` | `daphne` першим у `INSTALLED_APPS`, `channels`, `ASGI_APPLICATION`, `CHANNEL_LAYERS` (Redis за `REDIS_URL`, без нього — у пам'яті процесу) | `runserver` обслуговує WebSocket; кілька процесів сервера бачать одні повідомлення через Redis |
+| `hello_app/selectors.py` | `is_group_member`, `recent_chat_messages` (повертає список, а не QuerySet) | consumer працює в циклі подій, ORM — синхронний |
+| `hello_app/services.py` | `post_chat_message` (порожнє, довше 2000 символів, не учасник → помилка), `notify_chat` після COMMIT; `remove_user_from_group` і `delete_group` надсилають подію чату | одне правило для будь-якого транспорту |
+| `hello_app/views.py`, `hello_app/urls.py` | сторінка `groups/<pk>/chat/` (`group_chat`, не учасник — 404) | HTML + JS чату |
+| `templates/hello_app/group_chat.html`, `group_detail.html`, `static/hello_app/js/group_chat.js` | сторінка чату, кнопка «Чат» на сторінці групи, клієнт WebSocket | інтерфейс чату |
+| `hello_app/tests_consumers.py`, `tests_chat.py` (нові), `tests_architecture.py` | тести consumer і правил чату; `consumers.py` теж перевіряється на «без ORM» | 76 тестів замість 49 |
+| `requirements.txt` | `channels`, `daphne`, `channels-redis` | WebSocket і channel layer |
+| `docker-compose.yml` | сервіс `redis` поруч із `db` | channel layer для кількох процесів |
+
+## Карта коду
+
+| Файл | Роль |
+|---|---|
+| `manage.py` | команди Django: `runserver`, `migrate`, `test`, `createsuperuser` |
+| `requirements.txt` | залежності: Django, crispy-forms, DRF, drf-spectacular, simplejwt, psycopg, channels, daphne, channels-redis |
+| `hello_project/settings.py` | налаштування; з оточення — `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL`, `REDIS_URL` |
+| `hello_project/database.py` | `DATABASE_URL` → налаштування бази (PostgreSQL); без змінної — SQLite |
+| `hello_project/urls.py` | адмінка, `accounts/` (вхід, паролі), `api/token/`, `api/notes/`, `api/schema/`, `api/docs/`, `api/redoc/`, сторінки `hello_app` |
+| `hello_project/asgi.py` | точка входу ASGI: HTTP → Django, WebSocket → `AllowedHostsOriginValidator` → `AuthMiddlewareStack` → `URLRouter` |
+| `hello_project/routing.py` | WebSocket-маршрут `ws/groups/<pk>/chat/` → `GroupChatConsumer` |
+| `hello_app/models.py` | `Note`, `Notebook`, `Tag`, списки справ і покупок, `Reminder`, `ChatMessage` |
+| `hello_app/selectors.py` | **читання**: хто що бачить (`*_visible_to`, `*_owned_by`), `is_group_member`, `recent_chat_messages` |
+| `hello_app/services.py` | **зміни**: створити/змінити/видалити, групи, `post_chat_message`, `notify_chat` |
+| `hello_app/views.py`, `hello_app/urls.py` | HTML-сторінки (class-based views для нотаток, функції для списків і груп), `group_chat` |
+| `hello_app/api.py` | DRF `NoteViewSet` + серіалізатори; `extend_schema` — опис кожного ендпоінта для Swagger |
+| `hello_app/auth_api.py` | `POST /api/token/` з обмеженням 5 спроб/хв і `POST /api/token/refresh/` (з описом для Swagger) |
+| `hello_app/consumers.py` | `GroupChatConsumer` — тонкий транспорт над selectors і services |
+| `hello_app/forms.py` | форми з crispy-forms |
+| `hello_app/static/hello_app/js/group_chat.js` | клієнт чату в браузері (не перепідключається після закриття 4xxx) |
+| `hello_app/templates/`, `templates/` | шаблони: `base.html`, `layouts/dashboard.html`, `registration/`, сторінки застосунку |
+| `hello_app/migrations/` | міграції, `0004_chatmessage.py` — таблиця чату |
+| `hello_app/tests*.py` | тести: сторінки (`tests.py`), API (`tests_api.py`), вхід і безпека (`tests_auth.py`), архітектура (`tests_architecture.py`), чат (`tests_chat.py`, `tests_consumers.py`) |
+| `docker-compose.yml` | PostgreSQL 16 і Redis 7 для розробки (`docker compose up -d db redis`) |
+
+## Книга
+
+- [Урок 46 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_46/) — розбір змін цього уроку
+- [Крок 7. Async Django](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/) — звідки чат: [ASGI стек](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_asgi_stack/),
+  [Channel Layers і Daphne](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_channels_settings/),
+  [Consumer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_consumer/), [WebSocket JS клієнт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_client/)
+- [test_consumers.py — WebSocket тести](https://nikoriakviktor.github.io/notes_chat_app/tutorials/06_testing/test_consumers/)
+- [Services і Selectors](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/services_and_selectors/) — правила доступу, якими користуються і сторінки, і API, і consumer
+- [Django REST Framework — REST API на Django](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) і [Що далі: JWT і кеш](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/jwt_and_cache/) — API нотаток і токени
+- [Redis і Channel Layer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/), [Channels and WebSocket](https://nikoriakviktor.github.io/notes_chat_app/09_async_and_realtime/channels_websocket/)
+- FastAPI-гілка: [WebSockets у книзі news_hub](https://nikoriakviktor.github.io/news_hub/09_integrations/websockets/)
+
+## Запуск крок за кроком
+
+### 1. Відкрий термінал у папці проєкту
+
+```bash
+cd module_4/lessons/lesson_46_websocket_chat/crispy_notes_project
+```
+
+### 2. Створи віртуальне середовище
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+```
+
+Linux / macOS:
+
+```bash
+python3 -m venv .venv
+```
+
+### 3. Активуй його
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+### 4. Встанови залежності
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 5. Створи таблиці в базі (SQLite — файл `db.sqlite3` поруч)
+
+```bash
+python manage.py migrate
+```
+
+### 6. Створи адміністратора
+
+```bash
+python manage.py createsuperuser
+```
+
+### 7. Запусти сервер
+
+`runserver` тут запускає **daphne** (він першим у `INSTALLED_APPS`) — сервер відповідає і на HTTP, і на WebSocket чату.
+
+```bash
+python manage.py runserver
+```
+
+Сайт — <http://127.0.0.1:8000/>. Зупинити — `Ctrl+C`.
+
+### 8. Запусти тести (в іншому терміналі, з активованим `.venv`)
+
+```bash
+python manage.py test
+```
+
+Очікувано: `Ran 76 tests … OK (skipped=3)`. Три пропущені тести перевіряють `group_chat.js` і потребують
+Node.js — якщо `node` встановлено, вони теж виконаються.
+
+### 9. (За бажанням) PostgreSQL і Redis замість SQLite і пам'яті процесу
+
+Потрібен Docker. Підніми базу й Redis:
+
+```bash
+docker compose up -d db redis
+```
+
+Задай змінні оточення в тому терміналі, де запускатимеш Django.
+
+Windows (PowerShell):
+
+```powershell
+$env:DATABASE_URL = "postgres://notes_user:notes_pass@localhost:5432/notes_db"
+```
+
+```powershell
+$env:REDIS_URL = "redis://localhost:6379/0"
+```
+
+Linux / macOS:
+
+```bash
+export DATABASE_URL=postgres://notes_user:notes_pass@localhost:5432/notes_db
+```
+
+```bash
+export REDIS_URL=redis://localhost:6379/0
+```
+
+Далі ті самі кроки 5–8: `migrate`, `createsuperuser`, `runserver`, `test` — тепер на PostgreSQL і Redis.
+Зупинити контейнери:
+
+```bash
+docker compose down
+```
+
+## Що відкрити
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| `http://127.0.0.1:8000/` | головна сторінка | зареєструйся на `/register/` або увійди адміністратором |
+| `http://127.0.0.1:8000/accounts/login/` | вхід | після входу — список нотаток `/notes/` |
+| `http://127.0.0.1:8000/notes/` | нотатки | створи нотатку, записник (`/notebooks/`), тег; закріпи нотатку |
+| `http://127.0.0.1:8000/groups/` | групи | створи групу (`/groups/new/`), на сторінці групи додай другого користувача |
+| `http://127.0.0.1:8000/groups/<pk>/chat/` | чат групи (WebSocket `ws://…/ws/groups/<pk>/chat/`) | відкрий чат у двох браузерах (один — у режимі інкогніто) під двома учасниками групи й пиши по черзі; вилучи учасника зі сторінки групи — його чат закриється |
+| `http://127.0.0.1:8000/admin/` | адмін-панель | подивись моделі, зокрема «Повідомлення чату» |
+| `http://127.0.0.1:8000/api/notes/` | DRF API нотаток (Browsable API) | після входу на сайті — список; `?search=` і `?notebook=<id>` |
+| `http://127.0.0.1:8000/api/docs/` | **Swagger UI** | у кожного ендпоінта є опис, параметри й коди відповідей. Отримай токен: `POST /api/token/` → **Try it out** → `username` і `password` → **Execute** → скопіюй `access`; натисни **Authorize** і встав лише сам токен (без `Bearer`); тепер виконай `GET /api/notes/`, `POST /api/notes/`, `PATCH`, `DELETE`. Без токена — 401, чужа нотатка — 404, нотатка групи не твоя — 403 на зміну |
+| `http://127.0.0.1:8000/api/redoc/` | ReDoc — та сама схема для читання | порівняй опис `POST /api/token/` (коди 400 / 401 / 429) |
+| `http://127.0.0.1:8000/api/schema/` | OpenAPI-схема (YAML) | її імпортують у Postman: **Import → Link** |
+
+Токен access живе 5 хвилин: коли API знову відповідає 401, візьми новий через `POST /api/token/refresh/`
+з `refresh` або повтори `POST /api/token/`. Більше 5 спроб входу за хвилину — 429.
+
+## Історія проєкту по уроках
+
+Що додавав кожен урок — від найновішого до уроку 41. Команди тут короткі; повний порядок запуску — вище.
+
 > **Урок 46 курсу — рефакторинг 6: груповий чат на WebSocket (крок 7B Django-книги).** Це `crispy_notes_project`
 > з уроку 45 плюс чат із прототипу `notes_chat_app`: модель `ChatMessage`,
 > `hello_app/consumers.py` (`GroupChatConsumer`), `hello_project/routing.py` і `asgi.py`, сторінка
@@ -5,7 +198,7 @@
 > самими selectors і services (урок 45): право писати перевіряється на кожне повідомлення, вилученого з групи
 > від'єднує, WebSocket приймається лише з наших сторінок (`AllowedHostsOriginValidator`).
 > Channel layer — Redis за `REDIS_URL`, без нього — у пам'яті процесу.
-> Розбір: [урок 46 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/).
+> Розбір: [урок 46 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_46/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -29,7 +222,7 @@
 > - база — з `DATABASE_URL` (`hello_project/database.py`): PostgreSQL 16 у `docker-compose.yml`, без змінної — SQLite.
 >
 > Розбір змін і каталог патернів (разом з `news_hub` FastAPI-гілки):
-> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_44/).
+> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -44,6 +237,8 @@
 > ```
 >
 > Нижче — стартовий туторіал автентифікації без змін (урок 41).
+
+---
 
 # CrispyNotes — Django Автентифікація та Безпека
 
@@ -1533,16 +1728,16 @@ crispy_notes_project/
 
 ## Документація уроку
 
-| Файл | Тема |
+| Сторінка Django-книги | Тема |
 |------|------|
-| [`../AUTH_BASICS.md`](../AUTH_BASICS.md) | authenticate(), @login_required, middleware — детально |
-| [`../SESSIONS_FLOW.md`](../SESSIONS_FLOW.md) | cookies, sessions, login/logout, password reset |
-| [`../PERMISSIONS.md`](../PERMISSIONS.md) | IDOR, object-level permissions, Q-filter для груп |
-| [`../SECURITY_FOUNDATIONS.md`](../SECURITY_FOUNDATIONS.md) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
-| [`../SECURITY_MISCONCEPTIONS.md`](../SECURITY_MISCONCEPTIONS.md) | 6 типових помилок безпеки |
-| [`../DJANGO_ADMIN.md`](../DJANGO_ADMIN.md) | is_staff, is_superuser, ModelAdmin |
-| [`../DJANGO_SECURITY_ARCHITECTURE.md`](../DJANGO_SECURITY_ARCHITECTURE.md) | middleware pipeline, ORM, CSRF/XSS |
-| [`../OWASP_TOP_10.md`](../OWASP_TOP_10.md) | 10 вразливостей та Django захист |
-| [`../ZERO_TRUST.md`](../ZERO_TRUST.md) | Zero Trust архітектура з Django кодом |
-| [`../SIEM.md`](../SIEM.md) | логування, rsyslog, ELK Stack |
-| [`../INDEX.md`](../INDEX.md) | навігація по всіх файлах |
+| [Автентифікація vs Авторизація — Основи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/) | authenticate(), @login_required, middleware — детально |
+| [Сесії, Login/Logout та Власність даних](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) | cookies, sessions, login/logout, password reset |
+| [Дозволи та Групи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | IDOR, object-level permissions, Q-filter для груп |
+| [Основи безпеки вебзастосунків](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_foundations_full/) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
+| [Типові помилки безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/) | 6 типових помилок безпеки |
+| [Django Admin — Адміністрування](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_admin_full/) | is_staff, is_superuser, ModelAdmin |
+| [Архітектура безпеки Django](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/) | middleware pipeline, ORM, CSRF/XSS |
+| [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) | 10 вразливостей та Django захист |
+| [Zero Trust Architecture](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/zero_trust_full/) | Zero Trust архітектура з Django кодом |
+| [SIEM — системи управління подіями безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/siem_full/) | логування, rsyslog, ELK Stack |
+| [Частина VII. Authentication і Security](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/) | навігація по всіх сторінках розділу |

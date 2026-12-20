@@ -1,9 +1,9 @@
 """
 models.py — Персональний менеджер записів
 
-Скопійовано з notes_project.
+Модель Note з уроку 34, розширена записниками, тегами й власником.
 У цьому проєкті акцент на Templates + Crispy Forms, а не на ORM.
-Детальні коментарі до ORM — у hello_app/models.py стартового notes_project.
+Основи моделей і ORM — урок 34 (hello_project).
 
 Архітектура (зв'язки між моделями):
     User ──1:1──► UserProfile

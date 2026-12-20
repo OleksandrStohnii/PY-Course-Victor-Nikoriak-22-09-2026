@@ -1,4 +1,4 @@
-"""Тести REST API (урок 35). Тести HTML-частини з уроку 34 — у tests.py — теж мають проходити:
+"""Тести REST API (урок 36). Тести HTML-частини з уроку 35 — у tests.py — теж мають проходити:
 рефакторинг додав API, не змінивши сторінок.
 
     python manage.py test
@@ -34,6 +34,10 @@ class NoteApiTests(APITestCase):
         self.assertEqual(self.client.delete(f"/api/notes/{self.bob_note.pk}/").status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(Note.objects.filter(pk=self.bob_note.pk).exists())
 
+    def test_non_numeric_id_is_404(self):
+        # pk у DRF — рядок; без lookup_value_regex "abc" дійшов би до ORM → ValueError → 500
+        self.assertEqual(self.client.get("/api/notes/abc/").status_code, status.HTTP_404_NOT_FOUND)
+
     def test_create_sets_owner_from_request(self):
         response = self.client.post("/api/notes/", {"title": "Нова", "priority": 4, "user": self.bob.pk}, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -59,6 +63,16 @@ class NoteApiTests(APITestCase):
         self.note.refresh_from_db()
         self.assertEqual((self.note.title, self.note.priority), ("Вивчити DRF і FastAPI", 3))
         self.assertGreater(self.note.updated_at, before)
+
+    def test_patch_notebook_null_clears_it(self):
+        study = Notebook.objects.create(user=self.olena, title="Навчання")
+        self.client.patch(f"/api/notes/{self.note.pk}/", {"notebook": study.pk}, format="json")
+        response = self.client.patch(f"/api/notes/{self.note.pk}/", {"priority": 4}, format="json")
+        self.assertEqual(response.data["notebook"], "Навчання")      # не надіслали — не чіпаємо
+        response = self.client.patch(f"/api/notes/{self.note.pk}/", {"notebook": None}, format="json")
+        self.assertIsNone(response.data["notebook"])                 # null — прибираємо
+        self.note.refresh_from_db()
+        self.assertIsNone(self.note.notebook)
 
     def test_delete_and_pin(self):
         pinned = self.client.post(f"/api/notes/{self.note.pk}/pin/")

@@ -1,4 +1,4 @@
-"""Тести REST API (урок 35). Тести HTML-частини з уроку 34 — у tests.py — теж мають проходити:
+"""Тести REST API (урок 36). Тести HTML-частини з уроку 35 — у tests.py — теж мають проходити:
 рефакторинг додав API, не змінивши сторінок.
 
     python manage.py test
@@ -22,7 +22,7 @@ class NoteApiTests(APITestCase):
         self.client.force_authenticate(self.olena)
 
     def test_anonymous_gets_401(self):
-        # Урок 35: 403 (першою була SessionAuthentication). Урок 40: JWT першим → 401 + WWW-Authenticate
+        # Урок 36: 403 (першою була SessionAuthentication). Урок 41: JWT першим → 401 + WWW-Authenticate
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get("/api/notes/").status_code, status.HTTP_401_UNAUTHORIZED)
 
@@ -60,6 +60,16 @@ class NoteApiTests(APITestCase):
         self.note.refresh_from_db()
         self.assertEqual((self.note.title, self.note.priority), ("Вивчити DRF і FastAPI", 3))
         self.assertGreater(self.note.updated_at, before)
+
+    def test_patch_notebook_null_clears_it(self):
+        study = Notebook.objects.create(user=self.olena, title="Навчання")
+        self.client.patch(f"/api/notes/{self.note.pk}/", {"notebook": study.pk}, format="json")
+        response = self.client.patch(f"/api/notes/{self.note.pk}/", {"priority": 4}, format="json")
+        self.assertEqual(response.data["notebook"], "Навчання")      # не надіслали — не чіпаємо
+        response = self.client.patch(f"/api/notes/{self.note.pk}/", {"notebook": None}, format="json")
+        self.assertIsNone(response.data["notebook"])                 # null — прибираємо
+        self.note.refresh_from_db()
+        self.assertIsNone(self.note.notebook)
 
     def test_delete_and_pin(self):
         pinned = self.client.post(f"/api/notes/{self.note.pk}/pin/")

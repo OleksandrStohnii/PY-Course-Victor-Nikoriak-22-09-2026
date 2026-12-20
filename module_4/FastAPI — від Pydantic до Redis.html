@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastAPI: від Pydantic до Redis</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32) і «Як працює Django» (урок 34): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працює FastAPI» --- */
+.arch { display: flex; flex-direction: column; gap: 10px; }
+.arow { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: stretch; }
+.arow .al { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; }
+.arow .ac { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.arow .fn { padding: 6px 8px; }
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.brow { display: grid; grid-template-columns: 70px 1fr 64px; gap: 8px; align-items: center; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.btrack { position: relative; height: 14px; background: #ECE8DC; border-radius: 4px; overflow: hidden; }
+.bwait { position: absolute; top: 0; height: 14px; background: #D8D1BF; }
+.brun { position: absolute; top: 0; height: 14px; background: var(--signal); border-radius: 3px; }
+.brun.bad { background: var(--bad); }
+.brun.ok { background: var(--ok); }
+.zones { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 8px; align-items: stretch; }
+.zone { border: 2px dashed var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.zone.raw { border-color: var(--hot); background: var(--hot-soft); }
+.zone.clean { border-color: var(--ok); background: var(--ok-soft); }
+.zone .zt { font-weight: 800; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; }
+.gate { display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.card code, .pill code, .caption code { overflow-wrap: anywhere; }
+.text .log, .text .code { max-width: 100%; }
+@media (max-width: 900px) { .zones { grid-template-columns: 1fr; } .gate { transform: rotate(90deg); } .arow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">FastAPI: від Pydantic до Redis</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/news_hub/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const DJ = 'https://nikoriakviktor.github.io/notes_chat_app/';
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+const STATE = { stage: 37 };
+
+/* =================== ОГЛЯД FastAPI-гілки: уроки 37–40 =================== */
+const STAGES = {
+  37: { v: '—', t: 'Типи і Pydantic', step: 1, stepUrl: 'tutorials/01_typing_pydantic/', part: '02_typing_and_pydantic/', partName: 'Частина II. Типи і Pydantic',
+        add: ['models.py', 'parser.py', 'snapshot.py'], idea: 'Сирий <code>dict</code> з парсера → перевірений <code>NewsItem</code>. HTTP ще немає.',
+        layers: ['source', 'parser', 'model'], deck: 'lesson_37_typing_pydantic/Як Pydantic перевіряє дані.html' },
+  38: { v: '0.38.0', t: 'Перший API на FastAPI', step: 2, stepUrl: 'tutorials/02_fastapi_basics/', part: '03_fastapi_core/', partName: 'Частина III. Ядро FastAPI',
+        add: ['api.py', 'scraper.py', 'store.py', 'postman/…json'], idea: 'Ендпоінти над <code>NewsItem</code>, <code>Depends</code>, <code>lifespan</code>, <code>/docs</code>. Дані — у пам’яті (<code>NewsStore</code>).',
+        layers: ['client', 'server', 'http', 'source', 'parser', 'model', 'memory'], deck: 'lesson_38_fastapi_basics/Як працює FastAPI.html' },
+  39: { v: '0.39.0', t: 'SQLAlchemy і Alembic', step: 3, stepUrl: 'tutorials/03_sqlalchemy_alembic/', part: '05_databases/', partName: 'Частина V. Бази даних',
+        add: ['db.py', 'tables.py', 'repository.py', 'migrations/', 'docker-compose.yml'], idea: '<code>NewsStore</code> → <code>NewsRepository</code> над базою; сесія на запит; повний CRUD; міграції.',
+        layers: ['client', 'server', 'http', 'source', 'parser', 'model', 'repo', 'db'], deck: 'lesson_39_fastapi_sqlalchemy/Як FastAPI працює з базою.html' },
+  40: { v: '0.40.0', t: 'Middleware, кеш і Redis', step: 4, stepUrl: 'tutorials/04_middleware_redis/', part: '06_middleware_cache_jobs/', partName: 'Частина VI. Middleware, кеш і фонові задачі',
+        add: ['middleware.py', 'cache.py', 'jobs.py', 'tests/test_redis.py'], idea: 'Код навколо кожного запиту (X-Request-ID, 429), кеш стрічки в Redis (HIT/MISS), фоновий збір (202).',
+        layers: ['client', 'server', 'mw', 'http', 'source', 'parser', 'model', 'repo', 'db', 'redis'], deck: 'lesson_40_middleware_redis/Як працюють middleware і кеш.html' },
+};
+const LAYERS = {
+  client: ['🧑‍💻', 'Клієнт', 'httpx · Postman · /docs'],
+  server: ['🦄', 'uvicorn', 'ASGI-сервер'],
+  mw: ['🧅', 'Middleware', 'request_context · rate_limit · invalidate_cache'],
+  http: ['🚀', 'FastAPI: ендпоінти', 'api.py · Depends · response_model'],
+  model: ['🧾', 'NewsItem', 'models.py · правила даних'],
+  memory: ['🗄️', 'NewsStore', 'store.py · словник у пам’яті'],
+  repo: ['📚', 'NewsRepository', 'repository.py · SQL через SQLAlchemy'],
+  db: ['🐘', 'База', 'SQLite / PostgreSQL · tables.py'],
+  redis: ['🟥', 'Redis', 'кеш · лічильники 429 · статус задач'],
+  parser: ['🔍', 'Парсер', 'parser.py · HTML → RawNews'],
+  source: ['🌍', 'rbc.ua / знімок', 'чужі дані'],
+};
+
+/* 1. Старт: чотири уроки — одна книга */
+add('start', 'FastAPI-гілка: огляд', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уроки 37–40 · одна програма</p>
+    <h1>FastAPI: від Pydantic до Redis</h1>
+    <p class="lead">Чотири уроки будують <b>один</b> застосунок — новинний агрегатор <code>news_hub</code>. Кожен урок додає шар і не ламає попередні. Книга <b>News Hub: FastAPI Zero to Hero</b> проходить той самий шлях кроками 1–4.</p>
+    <p class="tip">Ця презентація — карта: як росте проєкт, як тече один запит на кожному етапі і де що читати в книзі. Деталі кожного уроку — у його власній презентації.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Урок → крок книги (натисни)</span>
+    <div class="cards" id="cs">${Object.entries(STAGES).map(([n, s]) => `<button type="button" class="card pickable" data-n="${n}"><span class="pill hot">Урок ${n} · крок ${s.step}</span><h3>${s.t}</h3><p class="note">${s.idea}</p></button>`).join('')}</div>
+    <p class="note">Книга: ${book('tutorials/', 'Zero to Hero')} · довідник ${book('', 'News Hub')}. Порівняння з Django — ${book('reference/django_to_fastapi/', 'Від Django до FastAPI')}.</p>
+  </div>`;
+  $$('.card', el).forEach(c => c.onclick = () => { STATE.stage = +c.dataset.n; go(S.findIndex(s => s.id === 'grow')); });
+});
+
+/* 2. Міст: з Django (урок 36) у FastAPI */
+add('bridge', 'FastAPI-гілка: огляд', (el) => {
+  const R = [
+    ['Опис полів', 'class NoteSerializer(ModelSerializer)', 'class NoteIn(BaseModel)', 'Ті самі поля й обмеження, але без моделі Django і без бази.'],
+    ['Перевірка', 'serializer.is_valid()', 'NoteIn.model_validate(data)', 'Pydantic перевіряє будь-який dict — не лише тіло HTTP-запиту.'],
+    ['Помилки', 'serializer.errors → 400', 'ValidationError → 422', 'FastAPI сам перетворює ValidationError на відповідь 422 з loc і msg.'],
+    ['Чисті дані', 'serializer.validated_data', 'об’єкт моделі: note.title', 'Не dict, а об’єкт з типами: IDE і mypy підказують поля.'],
+    ['Маршрут', 'urls.py + view', '@app.get("/api/notes/")', 'Маршрут і обробник в одному місці; тип параметра — з анотації.'],
+    ['Документація', 'drf-spectacular (пакет)', '/docs з коробки', 'Схему OpenAPI FastAPI будує з анотацій і моделей Pydantic.'],
+  ];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Міст з уроку 36</p>
+    <h2>Ти вже бачив FastAPI — у <code>fastapi_notes.py</code></h2>
+    <p class="lead">В уроці 36 той самий API нотаток написано двічі: DRF і FastAPI. Головна деталь FastAPI-версії — <code>class NoteIn(BaseModel)</code>. Це <b>Pydantic</b>: він робить роботу серіалізатора DRF. Тому FastAPI-гілка починається не з FastAPI, а з Pydantic (урок 37).</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">DRF (урок 36) ↔ FastAPI + Pydantic (уроки 37–38) — натисни рядок</span>
+      <table class="tbl"><thead><tr><th>Що</th><th>DRF</th><th>FastAPI + Pydantic</th></tr></thead>
+      <tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td><code>${esc(r[1])}</code></td><td><code>${esc(r[2])}</code></td></tr>`).join('')}</tbody></table>
+    </div>
+    <div class="widget">
+      <span class="wlabel">Пояснення</span>
+      <p id="bx" class="tip blue"></p>
+      <pre class="log" style="min-height:0">POST /api/notes/  {"title": "", "priority": 9}
+→ 422 Unprocessable Content
+{"detail": [
+  {"loc": ["body", "title"],    "msg": "String should have at least 1 character"},
+  {"loc": ["body", "priority"], "msg": "Input should be less than or equal to 4"}
+]}</pre>
+      <p class="note">Хто це перевірив? Не FastAPI — <b>Pydantic</b>. FastAPI лише прочитав анотацію <code>note: NoteIn</code>. Книга: ${book('reference/django_to_fastapi/#serializers', 'Від Django до FastAPI · серіалізатори')}, ${book('03_fastapi_core/fastapi_vs_drf/', 'FastAPI і DRF')}.</p>
+    </div>
+  </div>`;
+  const pick = i => { $$('tr.click', el).forEach(t => t.classList.toggle('sel', +t.dataset.i === i)); $('#bx', el).textContent = R[i][3]; };
+  $$('tr.click', el).forEach(t => t.onclick = () => pick(+t.dataset.i));
+  pick(1);
+});
+
+/* 3. Як росте news_hub */
+add('grow', 'Як росте news_hub', (el) => {
+  const ORDER = ['client', 'server', 'mw', 'http', 'model', 'memory', 'repo', 'db', 'redis', 'parser', 'source'];
+  const NEW = { 37: ['source', 'parser', 'model'], 38: ['client', 'server', 'http', 'memory'], 39: ['repo', 'db'], 40: ['mw', 'redis'] };
+  const GONE = { 39: ['memory'], 40: [] };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура по уроках</p>
+    <h2>Як росте news_hub: 37 → 38 → 39 → 40</h2>
+    <p class="lead">Перемикай урок. Помаранчеве — <b>нове</b> в цьому уроці, зелене — було й лишилось, закреслене — замінено. Модель <code>NewsItem</code> з уроку 37 живе до кінця.</p>
+    <div class="tabs">${Object.keys(STAGES).map(n => `<button class="btn ghost sc" data-n="${n}" type="button">Урок ${n}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Шари застосунку (зверху — клієнт)</span>
+      <div class="fgrid" id="g" style="grid-template-columns:1fr"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="tt"></h3>
+      <p id="ti"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:150px"><span class="pill hot">Нові файли</span></td><td id="tf"></td></tr>
+        <tr><td><span class="pill info">Версія API</span></td><td id="tv"></td></tr>
+        <tr><td><span class="pill ok">Книга: практика</span></td><td id="tb"></td></tr>
+        <tr><td><span class="pill warn">Книга: довідник</span></td><td id="tr"></td></tr>
+        <tr><td><span class="pill wait">Презентація</span></td><td id="td"></td></tr>
+      </tbody></table>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<div class="fn" data-k="${k}"><span class="ic">${LAYERS[k][0]}</span><span><b>${esc(LAYERS[k][1])}</b><br><span class="nd">${esc(LAYERS[k][2])}</span></span></div>`).join('');
+  const show = n => {
+    STATE.stage = n;
+    const s = STAGES[n];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', +b.dataset.n === n));
+    $$('.fn', el).forEach(b => {
+      const k = b.dataset.k, has = s.layers.includes(k), isNew = (NEW[n] || []).includes(k), gone = (GONE[n] || []).includes(k);
+      b.classList.toggle('off', !has && !gone); b.classList.toggle('on', isNew); b.classList.toggle('done', has && !isNew);
+      b.style.textDecoration = gone ? 'line-through' : '';
+      b.style.opacity = gone ? '.55' : '';
+    });
+    $('#wl', el).textContent = `Урок ${n} · крок ${s.step} книги`;
+    $('#tt', el).textContent = s.t;
+    $('#ti', el).innerHTML = s.idea;
+    $('#tf', el).innerHTML = s.add.map(f => `<code>${esc(f)}</code>`).join(' ');
+    $('#tv', el).innerHTML = s.v === '—' ? 'API ще немає' : `<code>version="${s.v}"</code>`;
+    $('#tb', el).innerHTML = book(s.stepUrl, `Крок ${s.step}. ${s.t}`) + ' → ' + book(s.stepUrl + 'checkpoint/', 'контрольна точка');
+    $('#tr', el).innerHTML = book(s.part, s.partName);
+    $('#td', el).innerHTML = `<code>${esc(s.deck)}</code>`;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(+b.dataset.n));
+  show(STATE.stage || 37);
+});
+
+/* 4. Серце огляду: один запит на кожному етапі */
+add('flow', 'Один запит крізь уроки', (el, ctx) => {
+  const B = (p, t) => [p, t];
+  const N = {
+    raw: ['🌍', 'HTML rbc.ua', 'чужі дані', 'c-e', 'Парсер отримав сторінку стрічки. Тут ще немає жодних гарантій.', ['<a href="https://www.rbc.ua/ukr/news/…">Зеленський …</a>', '<span class="time">14:19</span>'], 'Усе, що прийшло з інтернету, — <b>недовірені</b> дані.', B('02_typing_and_pydantic/trust_boundary/', 'Межа довіри')],
+    parse: ['🔍', 'parse_rbc_news()', 'HTML → RawNews', 'c-e', 'BeautifulSoup дістає заголовок, посилання, час. Результат — <code>TypedDict</code>: ключі відомі, значення — будь-які рядки.', ["{'title': 'Зеленський …', 'url': 'https://www.rbc.ua/ukr/news/…',", " 'category': '', 'datetime': '14:19'}"], '<code>TypedDict</code> підказує IDE і mypy, але <b>нічого не перевіряє</b> під час роботи.', B('02_typing_and_pydantic/type_hints/', 'Анотації типів')],
+    item: ['🧾', 'NewsItem.from_raw()', 'перевірка Pydantic', 'c-s', '<code>model_validator</code> виводить з URL <code>source</code>, <code>lang</code>, <code>category</code>; <code>field_validator</code> пропускає лише rbc.ua; <code>Field(min_length=10)</code> відсікає короткі заголовки.', ["NewsItem(title='Зеленський …', url=HttpUrl('https://www.rbc.ua/ukr/news/…'),", "         source='rbc.ua', lang='uk', category='Новини',", "         published_time=datetime.time(14, 19))"], 'Або перевірений об’єкт, або <code>ValidationError</code> — третього не буде. Відхилені не губляться: <code>Rejected(raw, errors)</code>.', B('02_typing_and_pydantic/pydantic_models/', 'Моделі Pydantic 2')],
+    req: ['🧑‍💻', 'GET /api/news?lang=uk&limit=5', 'клієнт', 'c-g', 'Клієнт (Postman, /docs, httpx) надсилає запит.', ['GET /api/news?lang=uk&limit=5 HTTP/1.1', 'Host: 127.0.0.1:8000'], 'Рядок запиту — це завжди <b>текст</b>: <code>"5"</code>, а не <code>5</code>.', B('01_http_and_rest/', 'HTTP і REST')],
+    mw: ['🧅', 'Middleware', 'request_context → rate_limit → invalidate_cache', 'c-m', 'Перед ендпоінтом запит проходить «цибулю»: <code>request_context</code> ставить <code>X-Request-ID</code> і засікає час; <code>rate_limit</code> і <code>invalidate_cache</code> пропускають GET без змін.', ['request_id = "a3f9c210"', 'start = time.perf_counter()', 'rate_limit: GET → пропустити', 'invalidate_cache: GET → пропустити'], 'Останній зареєстрований middleware — зовнішній: <code>request_context</code> бачить і запит, і готову відповідь.', B('06_middleware_cache_jobs/middleware/', 'Middleware')],
+    route: ['🚀', 'FastAPI: list_news()', 'маршрут + перевірка параметрів', 'c-m', 'FastAPI знаходить функцію за методом і шляхом і перевіряє параметри за анотаціями.', ['limit: int = Query(50, ge=1, le=1000)   "5" → 5 ✓', 'lang: Literal["uk", "ru"] | None       "uk" ✓', 'skip=0, category="", source=""'], 'Анотація — це правило: <code>?limit=abc</code> або <code>?lang=en</code> → <b>422</b> ще до твого коду.', B('03_fastapi_core/routes_and_validation/', 'Маршрути і валідація')],
+    dep: ['🔌', 'Depends', 'що потрібно функції', 'c-m', 'Параметри з <code>Annotated[…, Depends(…)]</code> FastAPI готує сам.', [], 'Залежність можна підмінити в тестах — ендпоінт не знає, звідки сховище.', B('03_fastapi_core/dependencies/', 'Залежності і lifespan')],
+    cache: ['🟥', 'Redis: cache.get(key)', 'cache-aside', 'c-e', '', [], '', B('06_middleware_cache_jobs/caching/', 'Стратегії кешу')],
+    mem: ['🗄️', 'NewsStore.find()', 'словник у пам’яті', 'c-s', 'Фільтр по списку в пам’яті процесу.', ['[item for item in self._items.values() if item.lang == "uk"][0:5]'], 'Перезапуск сервера — і даних немає. Тому урок 39 підставить базу через той самий <code>Depends</code>.', B('tutorials/02_fastapi_basics/depends_and_lifespan/', '2 · Depends і lifespan')],
+    sql: ['📚', 'NewsRepository.find()', 'SQL через SQLAlchemy', 'c-s', 'Репозиторій будує запит; сесія — одна на HTTP-запит (<code>get_db</code>: COMMIT або ROLLBACK).', ['SELECT news.id, news.url, news.title, news.source, news.lang, …', 'FROM news WHERE news.lang = ? ORDER BY news.id', 'LIMIT ? OFFSET ?   (\'uk\', 5, 0)'], 'Ендпоінт не пише SQL — лише <code>repo.find(...)</code>. Сховище змінилось, сигнатура — ні.', B('05_databases/repository_pattern/', 'Патерн Repository')],
+    resp: ['📐', 'response_model', 'Python → JSON', 'c-s', 'FastAPI проганяє результат через модель відповіді — у JSON потрапляють лише поля моделі.', [], 'Модель відповіді — контракт: зайве поле з бази не «витече» назовні.', B('03_fastapi_core/routes_and_validation/', 'Маршрути і валідація')],
+    out: ['📤', '200 OK', 'JSON у відповідь', 'c-s', '', [], '', B('03_fastapi_core/openapi/', 'OpenAPI')],
+    e429: ['⛔', '429 Too Many Requests', 'rate_limit зупинив', 'c-e', '6-й <code>POST /api/scrape</code> за хвилину з однієї адреси: лічильник у Redis перевищив ліміт, ендпоінт <b>навіть не викликався</b>.', ['INCR rate:scrape:127.0.0.1 → 6   (ліміт 5 за 60 с)', 'HTTP/1.1 429 Too Many Requests', 'Retry-After: 41', 'X-RateLimit-Limit: 5', 'X-RateLimit-Remaining: 0', '{"detail": "забагато запитів: 5 за 60 с; спробуй через 41 с"}'], 'Middleware може відповісти сам, не пускаючи запит далі.', B('06_middleware_cache_jobs/rate_limiting/', 'Rate limit')],
+  };
+  const SC = {
+    s37: ['37 · NewsItem без HTTP', ['raw', 'parse', 'item'], 37],
+    s38: ['38 · пам’ять', ['req', 'route', 'dep', 'mem', 'resp', 'out'], 38],
+    s39: ['39 · база', ['req', 'route', 'dep', 'sql', 'resp', 'out'], 39],
+    miss: ['40 · кеш MISS', ['req', 'mw', 'route', 'dep', 'cache', 'sql', 'out'], 40],
+    hit: ['40 · кеш HIT', ['req', 'mw', 'route', 'dep', 'cache', 'out'], 40],
+    lim: ['40 · POST /api/scrape → 429', ['req', 'mw', 'e429'], 40],
+  };
+  const ORDER = ['raw', 'parse', 'item', 'req', 'mw', 'route', 'dep', 'cache', 'mem', 'sql', 'resp', 'out', 'e429'];
+  let sc = 's38', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце огляду</p>
+    <h2>Один запит — чотири версії застосунку</h2>
+    <p class="lead">Той самий <code>GET /api/news?lang=uk&amp;limit=5</code> на кожному етапі. Обери вкладку і йди кроками: що додається між уроками і що лишається тим самим. На кожному кроці — розділ книги, де це пояснено.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Вузли (натисни)</span>
+      <div class="fgrid" id="g" style="grid-template-columns:1fr"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <p class="note" id="nb"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${N[k][3]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const dyn = (k) => {
+    const st = SC[sc][2];
+    if (k === 'dep') return st === 38
+      ? ['<code>store: StoreDep</code> — FastAPI викликає <code>get_store(request)</code> і дає сховище з <code>app.state</code>, створене в <code>lifespan</code>.', ['StoreDep = Annotated[NewsStore, Depends(get_store)]', 'get_store(request) → request.app.state.store']]
+      : st === 39
+      ? ['<code>repo: RepoDep</code> → <code>get_repo(session)</code> → <code>get_db()</code>: ланцюжок залежностей, одна сесія на запит.', ['RepoDep = Annotated[NewsRepository, Depends(get_repo)]', 'SessionDep = Annotated[AsyncSession, Depends(get_db, scope="function")]']]
+      : ['Тепер ендпоінту потрібні дві речі: репозиторій і кеш. Обидва — через <code>Depends</code>.', ['repo: RepoDep        → NewsRepository(session)', 'cache: CacheDep      → NewsCache(app.state.redis)']];
+    if (k === 'cache') return sc === 'hit'
+      ? ['Ключ є в Redis — відповідь береться звідти. <b>База не потрібна.</b>', ['key = "news:v3:list:7c1e04b2a9d3"', 'GET news:v3:list:7c1e04b2a9d3 → \'[{"id": 1, "title": "Зеленський …"}, …]\'', 'return cached_json(cached, "HIT")'], 'Повторний запит за 60 с (TTL) — у кілька разів швидше. Після <code>POST</code>/<code>DELETE</code> <code>invalidate_cache</code> робить <code>INCR news:version</code> — старі ключі просто перестають читатися.']
+      : ['Ключа немає (MISS): спершу база, потім результат кладеться в Redis на 60 с.', ['key = "news:v3:list:7c1e04b2a9d3"', 'GET news:v3:list:7c1e04b2a9d3 → None', '… repo.find(...) …', 'SET news:v3:list:7c1e04b2a9d3 <json> EX 60'], 'Cache-aside: застосунок сам вирішує, коли читати з кешу і коли його наповнювати.'];
+    if (k === 'resp') return [null, SC[sc][2] === 38 ? ['response_model=list[NewsItem]', '→ [{"title": "Зеленський …", "url": "https://www.rbc.ua/ukr/news/…",', '    "source": "rbc.ua", "lang": "uk", "category": "Новини", "published_time": "14:19:00"}, …]'] : ['response_model=list[NewsOut]      # NewsItem + id + scraped_at', 'NewsOut.model_validate(row)        # from_attributes=True: з об’єкта NewsRow']];
+    if (k === 'out') return sc === 'hit' || sc === 'miss'
+      ? ['Відповідь іде назад крізь middleware: <code>request_context</code> дописує заголовки.', ['HTTP/1.1 200 OK', `X-Cache: ${sc === 'hit' ? 'HIT' : 'MISS'}`, 'X-Request-ID: a3f9c210', `X-Process-Time: ${sc === 'hit' ? '1.8' : '14.6'}ms`, 'content-type: application/json', '', '[{"id": 1, "title": "Зеленський …", "lang": "uk", …}, … 5 шт.]'], 'Заголовок <code>X-Cache</code> видно в Postman — так перевіряють, що кеш працює.']
+      : ['JSON — клієнту.', ['HTTP/1.1 200 OK', 'content-type: application/json', '', '[{…}, {…}, {…}, {…}, {…}]   # 5 новин українською'], 'Ендпоінт однаковий для пам’яті й бази — змінилося лише те, що прийшло через <code>Depends</code>.'];
+    return null;
+  };
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k], d = dyn(k);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = (d && d[0]) || n[4];
+    const lines = (d && d[1]) || n[5];
+    $('#nc', el).style.display = lines.length ? '' : 'none';
+    $('#nc', el).textContent = lines.join('\n');
+    $('#nn', el).innerHTML = (d && d[2]) || n[6];
+    $('#nb', el).innerHTML = '📖 У книзі: ' + book(n[7][0], n[7][1]);
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1800); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 5. Шлях у коді: list_news на 38 / 39 / 40 */
+add('code', 'Один запит крізь уроки', (el) => {
+  const V = {
+    38: [['@app.get("/api/news", response_model=list[NewsItem], tags=["news"])', ''], ['async def list_news(', ''], ['    store: StoreDep,', 'warn'], ['    skip: int = Query(0, ge=0),', ''], ['    limit: int = Query(50, ge=1, le=1000),', ''], ['    category: str = Query(""), source: str = Query(""),', ''], ['    lang: Literal["uk", "ru"] | None = Query(None),', ''], [') -> list[NewsItem]:', ''], ['    return store.find(skip=skip, limit=limit, category=category,', 'warn'], ['                      source=source, lang=lang or "")', 'warn']],
+    39: [['@app.get("/api/news", response_model=list[NewsOut], tags=["news"])', 'ok'], ['async def list_news(', ''], ['    repo: RepoDep,', 'ok'], ['    skip: int = Query(0, ge=0),', ''], ['    limit: int = Query(50, ge=1, le=1000),', ''], ['    category: str = Query(""), source: str = Query(""),', ''], ['    lang: Literal["uk", "ru"] | None = Query(None),', ''], [') -> list[NewsRow]:', 'ok'], ['    return await repo.find(skip=skip, limit=limit, category=category,', 'ok'], ['                           source=source, lang=lang or "")', 'ok']],
+    40: [['@app.get("/api/news", response_model=list[NewsOut], tags=["news"])', ''], ['async def list_news(', ''], ['    repo: RepoDep,', ''], ['    cache: CacheDep,', 'ok'], ['    skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=1000),', ''], ['    category: str = Query(""), source: str = Query(""),', ''], ['    lang: Literal["uk", "ru"] | None = Query(None),', ''], [') -> Response:', 'ok'], ['    key = await cache.key("list", {"skip": skip, "limit": limit, ...})', 'ok'], ['    if (cached := await cache.get(key)) is not None:', 'ok'], ['        return cached_json(cached, "HIT")', 'ok'], ['    rows = await repo.find(skip=skip, limit=limit, ...)', ''], ['    payload = NEWS_LIST.dump_json([NewsOut.model_validate(r) for r in rows]).decode()', 'ok'], ['    await cache.set(key, payload)', 'ok'], ['    return cached_json(payload, "MISS")', 'ok']],
+  };
+  const C = {
+    38: ['Дані — у <code>NewsStore</code> (пам’ять). Параметри запиту перевіряє FastAPI за анотаціями. Помаранчеве — те, що зміниться в уроці 39.', 'tutorials/02_fastapi_basics/fastapi_app/', '2 · FastAPI над NewsItem'],
+    39: ['Змінились <b>три рядки</b>: залежність (<code>RepoDep</code>), тип відповіді (<code>NewsOut</code> = NewsItem + id + scraped_at) і <code>await</code> перед репозиторієм. Параметри й фільтри — ті самі.', 'tutorials/03_sqlalchemy_alembic/repository/', '3 · Репозиторій замість NewsStore'],
+    40: ['Додано кеш: ключ з параметрів запиту → <code>HIT</code> одразу з Redis, <code>MISS</code> — база, потім <code>SET</code> з TTL 60 с. Ендпоінт повертає готовий JSON (<code>Response</code>) із заголовком <code>X-Cache</code>.', 'tutorials/04_middleware_redis/cache/', '4 · Кеш стрічки в Redis'],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Шлях у коді</p>
+    <h2>Той самий ендпоінт <code>list_news</code> у трьох уроках</h2>
+    <p class="lead">Зелене — змінилося в цьому уроці. Рефакторинг, а не переписування: сигнатура параметрів не змінюється з 38 по 40.</p>
+    <div class="tabs">${Object.keys(V).map(n => `<button class="btn ghost sc" data-n="${n}" type="button">Урок ${n}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:28px;align-items:start">
+    <div class="widget"><span class="wlabel" id="fl"></span><div id="cd"></div></div>
+    <div class="widget"><span class="wlabel">Що змінилося</span><p id="cc"></p><p class="note" id="cb"></p></div>
+  </div>`;
+  const show = n => {
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', +b.dataset.n === n));
+    $('#fl', el).textContent = `news_hub/api.py · урок ${n}`;
+    $('#cd', el).innerHTML = codeLines(V[n]);
+    $('#cc', el).innerHTML = C[n][0];
+    $('#cb', el).innerHTML = '📖 У книзі: ' + book(C[n][1], C[n][2]);
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(+b.dataset.n));
+  show(39);
+});
+
+/* 6. Межі довіри: де дані перевіряються */
+add('trust', 'Один запит крізь уроки', (el) => {
+  const T = [
+    ['37', 'HTML rbc.ua → NewsItem', 'Pydantic', 'title < 10 символів, чужий домен, порожній URL', 'Rejected(raw, errors) — у звіті, не мовчки', '02_typing_and_pydantic/trust_boundary/', 'Межа довіри'],
+    ['38', 'HTTP-запит → параметри й тіло', 'FastAPI + Pydantic', '?limit=abc, ?lang=en, pages з чужого домену', '422 з loc і msg', '03_fastapi_core/routes_and_validation/', 'Маршрути і валідація'],
+    ['39', 'Застосунок → база', 'SQLAlchemy + обмеження таблиці', 'та сама новина двічі (url unique)', 'ON CONFLICT DO NOTHING; 404 для чужого id', '05_databases/transactions_and_uow/', 'Транзакції й Unit of Work'],
+    ['40', 'Клієнт → дорогі операції', 'middleware + Redis', '6-й POST /api/scrape за 60 с', '429 + Retry-After', '06_middleware_cache_jobs/rate_limiting/', 'Rate limit'],
+  ];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Межі довіри</p>
+    <h2>Кожен урок додає одну межу</h2>
+    <p class="lead">Межа довіри — місце, де недовірені дані стають перевіреними. Натисни межу: хто перевіряє, що відсікає і що отримує клієнт.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Урок</th><th>Межа</th><th>Хто перевіряє</th><th>Що відсікає</th><th>Результат</th><th>Книга</th></tr></thead>
+    <tbody>${T.map((r, i) => `<tr class="click" data-i="${i}"><td><span class="pill hot">${r[0]}</span></td><td><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td><code>${esc(r[4])}</code></td><td>${book(r[5], r[6])}</td></tr>`).join('')}</tbody></table>
+    <p class="tip green" id="tt"></p>
+  </div>`;
+  const X = [
+    'Перша межа — найважливіша: усе з інтернету проходить через <code>NewsItem</code>. Далі в застосунку немає «сирих» словників.',
+    'FastAPI читає анотації параметрів і моделі тіла запиту. Твоя функція отримує вже перевірені типи — або не викликається взагалі.',
+    'Деякі правила може гарантувати лише база: два процеси одночасно зберігають ту саму новину — унікальний <code>url</code> не дасть дубля.',
+    'Захист від зловживань — до ендпоінта: middleware рахує запити в Redis і відповідає 429, не запускаючи скрапер.',
+  ];
+  const pick = i => { $$('tr.click', el).forEach(t => t.classList.toggle('sel', +t.dataset.i === i)); $('#tt', el).innerHTML = X[i]; };
+  $$('tr.click', el).forEach(t => t.onclick = () => pick(+t.dataset.i));
+  pick(0);
+});
+
+/* 7. Карта книги: урок → крок → довідник */
+add('bookmap', 'Де читати в книзі', (el) => {
+  const M = {
+    37: [['Анотації типів і TypedDict', 'tutorials/01_typing_pydantic/type_hints_typeddict/', '1 · Анотації і TypedDict', [['02_typing_and_pydantic/type_hints/', 'Анотації типів']], 'що дають анотації, TypedDict, mypy'],
+         ['Модель NewsItem', 'tutorials/01_typing_pydantic/newsitem_model/', '1 · Модель NewsItem', [['02_typing_and_pydantic/pydantic_models/', 'Моделі Pydantic 2'], ['02_typing_and_pydantic/validators/', 'Валідатори і computed_field']], 'Field, валідатори, frozen'],
+         ['Межа довіри, ValidationError', 'tutorials/01_typing_pydantic/trust_boundary/', '1 · Межа довіри', [['02_typing_and_pydantic/trust_boundary/', 'Межа довіри'], ['02_typing_and_pydantic/validation_error/', 'ValidationError']], 'де сирі дані стають перевіреними'],
+         ['Налаштування з .env', null, '—', [['02_typing_and_pydantic/settings/', 'pydantic-settings і .env']], 'конфіг через змінні середовища']],
+    38: [['FastAPI над NewsItem', 'tutorials/02_fastapi_basics/fastapi_app/', '2 · FastAPI над NewsItem', [['03_fastapi_core/what_is_fastapi/', 'Що таке FastAPI'], ['03_fastapi_core/routes_and_validation/', 'Маршрути і валідація']], 'маршрути, query, тіло, response_model'],
+         ['Depends і lifespan', 'tutorials/02_fastapi_basics/depends_and_lifespan/', '2 · Depends і lifespan', [['03_fastapi_core/dependencies/', 'Залежності і lifespan']], 'впровадження залежностей'],
+         ['POST /api/scrape', 'tutorials/02_fastapi_basics/scrape_endpoint/', '2 · POST /api/scrape', [], 'ендпоінт, що запускає парсер'],
+         ['OpenAPI, /docs, Postman', 'tutorials/02_fastapi_basics/openapi_and_postman/', '2 · OpenAPI і Postman', [['03_fastapi_core/openapi/', 'OpenAPI']], 'схема, Swagger UI, колекція'],
+         ['async чи blocking', 'tutorials/02_fastapi_basics/async_measurements/', '2 · Async чи blocking', [['04_async/endpoint_types/', 'Три типи ендпоінтів'], ['04_async/blocking_code/', 'Блокуючий код']], 'коли async def, коли def']],
+    39: [['Engine, сесії й таблиця', 'tutorials/03_sqlalchemy_alembic/engine_and_table/', '3 · Engine, сесії й таблиця', [['05_databases/sqlalchemy_async/', 'SQLAlchemy async']], 'async engine, Mapped, mapped_column'],
+         ['Репозиторій', 'tutorials/03_sqlalchemy_alembic/repository/', '3 · Репозиторій замість NewsStore', [['05_databases/repository_pattern/', 'Патерн Repository']], 'один інтерфейс доступу до даних'],
+         ['Сесія на запит і COMMIT', 'tutorials/03_sqlalchemy_alembic/session_per_request/', '3 · Сесія на запит і COMMIT', [['05_databases/transactions_and_uow/', 'Транзакції й Unit of Work'], ['05_databases/connection_pool/', 'Пул з’єднань']], 'COMMIT / ROLLBACK, пул'],
+         ['Повний CRUD', 'tutorials/03_sqlalchemy_alembic/crud/', '3 · Повний CRUD', [['01_http_and_rest/collections/', 'Колекції і пагінація']], '201, 204, 404, PATCH'],
+         ['Міграції Alembic', 'tutorials/03_sqlalchemy_alembic/alembic/', '3 · Міграції Alembic', [['05_databases/migrations/', 'Міграції Alembic']], 'autogenerate, upgrade/downgrade']],
+    40: [['Middleware', 'tutorials/04_middleware_redis/middleware/', '4 · Middleware', [['06_middleware_cache_jobs/middleware/', 'Middleware'], ['06_middleware_cache_jobs/cors/', 'CORS']], 'код навколо запиту, порядок'],
+         ['Кеш у Redis', 'tutorials/04_middleware_redis/cache/', '4 · Кеш стрічки в Redis', [['06_middleware_cache_jobs/redis_basics/', 'Redis для API'], ['06_middleware_cache_jobs/caching/', 'Стратегії кешу']], 'cache-aside, TTL, інвалідація'],
+         ['Rate limit', 'tutorials/04_middleware_redis/rate_limit/', '4 · Rate limit', [['06_middleware_cache_jobs/rate_limiting/', 'Rate limit']], '429 і Retry-After'],
+         ['Фоновий збір', 'tutorials/04_middleware_redis/background_jobs/', '4 · Фоновий збір', [['06_middleware_cache_jobs/background_jobs/', 'Фонові задачі й черги']], '202 Accepted, статус задачі']],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Прив’язка до книги</p>
+    <h2>Урок → крок Zero to Hero → розділ довідника</h2>
+    <p class="lead"><b>Практика</b> — крок книги, де збираєш той самий код. <b>Як працює</b> — розділ довідника, де пояснено, що відбувається всередині. Посилання відкриваються в новій вкладці.</p>
+    <div class="tabs">${Object.keys(M).map(n => `<button class="btn ghost sc" data-n="${n}" type="button">Урок ${n} · крок ${STAGES[n].step}</button>`).join('')}</div>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Тема уроку</th><th>Практика: Zero to Hero</th><th>Як працює: довідник</th><th>Що там</th></tr></thead><tbody id="tb"></tbody></table>
+    <p class="note" id="tn"></p>
+  </div>`;
+  const show = n => {
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', +b.dataset.n === n));
+    $('#tb', el).innerHTML = M[n].map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${r[1] ? book(r[1], r[2]) : '—'}</td><td>${r[3].length ? r[3].map(x => book(x[0], x[1])).join('<br>') : '—'}</td><td>${esc(r[4])}</td></tr>`).join('');
+    const s = STAGES[n];
+    $('#tn', el).innerHTML = `Після уроку: ${book(s.stepUrl, 'Крок ' + s.step)} від початку до ${book(s.stepUrl + 'checkpoint/', 'контрольної точки')} → ${book(s.part, s.partName)}.`;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(+b.dataset.n));
+  show(STATE.stage || 37);
+});
+
+/* 8. Як читати книгу */
+add('route', 'Де читати в книзі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Як читати книгу паралельно з уроками</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>Перед уроком</b> — 10 хв: вступ кроку (що будуємо і навіщо).</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>На уроці</b> — презентація уроку й проєкт <code>news_hub</code> у папці уроку.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>Після уроку</b> — крок книги до <b>контрольної точки</b>: тести мають пройти.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span><b>Якщо «чому так?»</b> — розділ довідника з таблиці попереднього екрана.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span><b>Перед співбесідою</b> — шпаргалки і «Від Django до FastAPI».</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Книга News Hub: FastAPI Zero to Hero</span>
+    <table class="tbl"><tbody>
+      <tr><td>Увесь маршрут</td><td>${book('tutorials/', 'Zero to Hero')}</td></tr>
+      <tr><td>Крок 1 · урок 37</td><td>${book('tutorials/01_typing_pydantic/', 'Типи і Pydantic')} → ${book('tutorials/01_typing_pydantic/checkpoint/', 'контрольна точка')}</td></tr>
+      <tr><td>Крок 2 · урок 38</td><td>${book('tutorials/02_fastapi_basics/', 'Перший API на FastAPI')} → ${book('tutorials/02_fastapi_basics/checkpoint/', 'контрольна точка')}</td></tr>
+      <tr><td>Крок 3 · урок 39</td><td>${book('tutorials/03_sqlalchemy_alembic/', 'SQLAlchemy і Alembic')} → ${book('tutorials/03_sqlalchemy_alembic/checkpoint/', 'контрольна точка')}</td></tr>
+      <tr><td>Крок 4 · урок 40</td><td>${book('tutorials/04_middleware_redis/', 'Middleware, кеш і Redis')} → ${book('tutorials/04_middleware_redis/checkpoint/', 'контрольна точка')}</td></tr>
+      <tr><td>Шпаргалки</td><td>${book('reference/pydantic_cheatsheet/', 'Pydantic')} · ${book('reference/fastapi_cheatsheet/', 'FastAPI')}</td></tr>
+      <tr><td>Якщо знаєш Django</td><td>${book('reference/django_to_fastapi/', 'Від Django до FastAPI')} · ${book('03_fastapi_core/fastapi_vs_drf/', 'FastAPI і DRF')}</td></tr>
+    </tbody></table>
+    <p class="note">Django-книга для порівняння: <a href="${DJ}tutorials/" target="_blank" rel="noopener">Notes Chat App · Zero to Hero</a>.</p>
+  </div>`;
+});
+
+/* 9. Перевір себе */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Чому FastAPI-гілка починається з Pydantic, а не з FastAPI?', ['так склалося історично', 'FastAPI перевіряє дані моделями Pydantic: без них незрозуміло, звідки 422', 'Pydantic швидший за FastAPI', 'FastAPI не працює без mypy'], 1, 'FastAPI читає анотації і моделі Pydantic. Хто розуміє <code>NewsItem</code>, той розуміє і <code>response_model</code>, і 422.'],
+    ['Що змінилося в <code>list_news</code> між уроками 38 і 39?', ['усі параметри запиту', '<code>StoreDep</code> → <code>RepoDep</code>, <code>NewsItem</code> → <code>NewsOut</code>, з’явився <code>await</code>', 'маршрут <code>/api/news</code>', 'нічого'], 1, 'Залежність підмінили — ендпоінт майже не змінився. Для цього й потрібен <code>Depends</code>.'],
+    ['<code>X-Cache: HIT</code> у відповіді означає…', ['запит пішов у базу', 'відповідь узята з Redis, база не потрібна', 'спрацював rate limit', 'помилка кешу'], 1, 'HIT — ключ знайдено в Redis. MISS — пішли в базу й поклали результат у кеш на 60 с.'],
+    ['6-й <code>POST /api/scrape</code> за хвилину. Хто відповідає 429?', ['ендпоінт scrape', 'middleware <code>rate_limit</code>, до ендпоінта', 'база', 'uvicorn'], 1, 'Middleware рахує запити в Redis і відповідає сам — скрапер навіть не запускається.'],
+    ['Де в книзі збираєш той самий код, що й на уроці 39?', ['Частина V. Бази даних', 'Крок 3 Zero to Hero', 'Шпаргалка FastAPI', 'Notes Chat App'], 1, 'Zero to Hero — практика (крок 3), довідник (Частина V) — пояснення «як працює».'],
+    ['<code>?limit=abc</code> на <code>GET /api/news</code> — що поверне API?', ['500', '200 з порожнім списком', '422: limit має бути цілим числом', '404'], 2, 'FastAPI перевіряє параметри за анотацією <code>limit: int = Query(…)</code> до виклику твоєї функції.'],
+  ];
+  let i = 0, score = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Шість питань про всю гілку</h2>
+    <p class="lead">Правильно: <b id="qs">0</b> / ${Q.length}</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="nx" type="button">Наступне →</button></div>
+  </div>`;
+  const show = () => {
+    const q = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).innerHTML = q[0];
+    $('#fb', el).innerHTML = '';
+    $('#qo', el).innerHTML = q[1].map((o, j) => `<button type="button" class="opt" data-j="${j}">${o}</button>`).join('');
+    $('#nx', el).disabled = true;
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if ($('.opt.right', el)) return;
+      const j = +b.dataset.j, ok = j === q[2];
+      $$('.opt', el)[q[2]].classList.add('right');
+      if (!ok) b.classList.add('wrong'); else score++;
+      $('#qs', el).textContent = score;
+      $('#fb', el).innerHTML = (ok ? '✅ ' : '❌ ') + q[3];
+      $('#nx', el).disabled = i === Q.length - 1;
+    });
+  };
+  $('#nx', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 10. Підсумок */
+add('summary', 'Перевір себе', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Підсумок</p>
+    <h2>П’ять речень про FastAPI-гілку</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>37</b>: сирі дані з інтернету → <code>NewsItem</code>. Модель — хребет усього застосунку.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>38</b>: FastAPI читає анотації й моделі — перевірка, 422 і <code>/docs</code> безкоштовно.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>39</b>: <code>Depends</code> підмінив пам’ять на базу — ендпоінти майже не змінились.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span><b>40</b>: код навколо запиту (middleware) і пам’ять між запитами (Redis).</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Урок — огляд, книга — повний шлях: крок Zero to Hero до контрольної точки.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Презентації уроків</span>
+    <table class="tbl"><tbody>${Object.entries(STAGES).map(([n, s]) => `<tr><td>Урок ${n}</td><td><code>${esc(s.deck)}</code></td><td>${book(s.stepUrl, 'крок ' + s.step)}</td></tr>`).join('')}</tbody></table>
+    <p class="note">Далі в гілці: тести API (урок 42), Gemini (44), Telegram-бот (48), Docker і CI/CD (49–51) — кроки 5+ книги.</p>
+    <div class="controls"><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  $('#home', el).onclick = () => go(0);
+});
+
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

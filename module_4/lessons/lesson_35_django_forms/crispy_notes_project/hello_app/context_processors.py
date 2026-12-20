@@ -7,9 +7,7 @@ Sidebar data (notebooks + tags) available in every template.
 Детальна документація: ADVANCED_TEMPLATES.md §1
 """
 from django.db import OperationalError
-from django.db.models import Q
-from .selectors import get_user_notebooks, get_user_tags
-from .models import TodoList, ShoppingList
+from .selectors import get_user_notebooks, get_user_tags, get_sidebar_counts
 
 
 def sidebar_context(request):
@@ -24,12 +22,8 @@ def sidebar_context(request):
 
     user = request.user
     try:
-        todo_count = TodoList.objects.filter(
-            Q(user=user) | Q(shared_with=user), is_completed=False
-        ).distinct().count()
-        shopping_count = ShoppingList.objects.filter(
-            Q(user=user) | Q(shared_with=user)
-        ).distinct().count()
+        counts = get_sidebar_counts(user)
+        todo_count, shopping_count = counts['todo'], counts['shopping']
     except OperationalError:
         todo_count = 0
         shopping_count = 0

@@ -1,6 +1,6 @@
 # Урок 41. Автентифікація та security basics (JWT, hashing, OWASP)
 
-Django-гілка курсу веде той самий застосунок нотаток з уроку 34: сторінки з формами (34), JSON API на DRF (35). Вхід на сайт і правило «кожен бачить лише свої нотатки» вже є — `login_required`, `user=request.user`, чужа нотатка → `404`. Сьогодні **рефакторинг 4** — безпека:
+Django-гілка курсу веде той самий застосунок нотаток з уроку 34: сторінки з формами (35), JSON API на DRF (36). Вхід на сайт і правило «кожен бачить лише свої нотатки» вже є — `login_required`, `user=request.user`, чужа нотатка → `404`. Сьогодні **рефакторинг 4** — безпека:
 
 - **спільний доступ**: нотатка належить групі («Сім'я», «Команда») — і тоді вже не можна просто писати `user=request.user`;
 - **паролі**: як Django їх зберігає, зміна й скидання пароля листом;
@@ -11,16 +11,16 @@ Django-гілка курсу веде той самий застосунок н�
 
 | Урок | Django-гілка: застосунок нотаток | Проєкт |
 |---|---|---|
-| 33 | MVT, ORM, admin | `hello_project` |
-| 34 | форми, Bootstrap, crispy | `crispy_notes_project` |
-| 35 | REST API на DRF | + `api.py` |
-| **40** | **групи, паролі, JWT, налаштування безпеки** | **+ групи, `/api/token/`** |
-| 44 | архітектура: services і selectors | — |
-| 45 | чат на WebSocket | — |
+| 34 | MVT, ORM, admin | `hello_project` |
+| 35 | форми, Bootstrap, crispy | `crispy_notes_project` |
+| 36 | REST API на DRF | + `api.py` |
+| **41** | **групи, паролі, JWT, налаштування безпеки** | **+ групи, `/api/token/`** |
+| 45 | архітектура: services і selectors | — |
+| 46 | чат на WebSocket | — |
 
 Проєкт: [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_41_auth_security/crispy_notes_project).
 
-**Що потрібно з попередніх уроків:** застосунок нотаток і його `services`/`selectors` (33–35), DRF-серіалізатори й `ViewSet` (35), HTTP-заголовки й статус-коди (31–32), хеш-функції (урок 17).
+**Що потрібно з попередніх уроків:** застосунок нотаток і його `services`/`selectors` (34–36), DRF-серіалізатори й `ViewSet` (36), HTTP-заголовки й статус-коди (32–33), хеш-функції (урок 17).
 
 **Після уроку ти зможеш:**
 
@@ -31,6 +31,31 @@ Django-гілка курсу веде той самий застосунок н�
 - прочитати `manage.py check --deploy` і зв'язати знахідки з OWASP Top 10.
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_41_auth_security/note_lesson_41_auth_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_41_auth_security/note_lesson_41_auth.ipynb){ .solutions-link } — хеші паролів, JWT по частинах, групи й права в API.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працює вхід і захист.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_41_auth_security). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: як зберігають паролі, сесії крок за кроком, IDOR і фільтр `Q(user) | Q(group__in)`, карта архітектури і шлях запиту в чотирьох сценаріях (200, 404, 403, 401), CSRF, JWT для API, `check --deploy` і OWASP на нашому коді.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях Django веде книга [Notes Chat App: Zero to Hero](https://nikoriakviktor.github.io/notes_chat_app/tutorials/) — для цього уроку це крок 5 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Нотатки групи, спільний доступ | [5 · Group Sharing](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/group_sharing/)<br>[5 · Object-Level Permissions](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/object_permissions/) | [Дозволи та групи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | вбудована `Group`, `Q(user=…) | Q(group__in=…)`, патерн «власник АБО член групи», захист від IDOR |
+| Паролі: хешування, зміна, скидання | [5 · Password Security](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/password_security/) | [Автентифікація vs Авторизація](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/)<br>[Архітектура безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/) | PBKDF2 і сіль, `django.contrib.auth.urls`, password reset flow у 5 кроків |
+| Сесії й вхід | [5 · Auth Basics та Sessions](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/auth_basics/) | [Сесії, Login/Logout](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) | cookie + `django_session`, хто ставить `request.user`, власність даних |
+| JWT і throttle для API | — | [DRF: автентифікація і throttling](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) | де в конвеєрі DRF стоять автентифікація, права і throttling; сесії vs токени |
+| Налаштування безпеки, `check --deploy` | [5 · Security Settings](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/security_settings/)<br>[9 · Production Checklist](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/production_checklist/) | [Settings Reference](https://nikoriakviktor.github.io/notes_chat_app/reference/settings_reference/) | що захищає кожна настройка, `DEBUG`, `ALLOWED_HOSTS`, `SECRET_KEY`, HTTPS-налаштування |
+| OWASP Top 10 | — | [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/)<br>[Типові помилки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/)<br>[Основи безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_foundations_full/) | кожна з 10 вразливостей з прикладом у Django і захистом |
+
+**Порядок читання після уроку:**
+
+1. [Крок 5. Auth і безпека](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/) від початку до [контрольної точки](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/checkpoint/)
+2. [Частина VII. Authentication і Security](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/) — теорія
+3. [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/)
+
+!!! note "Чого в книзі немає"
+    JWT у книзі лише згадано (місце в конвеєрі DRF, сесії vs токени); покроковий розбір JWT — у цьому уроці й у документації `djangorestframework-simplejwt`.
 
 ## Пригадай
 
@@ -434,7 +459,7 @@ Too Many Requests: /api/token/
 
 Після 5 спроб за хвилину — `429`, навіть з правильним паролем: зловмисник не може перебирати швидко, а справжній користувач чекає хвилину. Той самий принцип, що rate limit агрегатора в уроці 40, — тут готовий `ScopedRateThrottle` DRF.
 
-Поглиблено: [DRF: автентифікація й permissions у Django-книзі](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/).
+Поглиблено: [DRF: автентифікація й permissions у Django-книзі](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/); FastAPI-книга — [автентифікація: сесії і JWT](https://nikoriakviktor.github.io/news_hub/08_security/authentication/).
 
 ## Налаштування безпеки і `check --deploy` { #settings }
 
@@ -493,7 +518,7 @@ System check identified 4 issues (0 silenced).
 
 | Ризик | Де в проєкті | Що захищає |
 |---|---|---|
-| **A01** Broken Access Control | чужа нотатка; нотатка групи в API | `404` для чужих (35), `_get_own_note` → `403` для учасників (40), групи у формі — лише свої |
+| **A01** Broken Access Control | чужа нотатка; нотатка групи в API | `404` для чужих (36), `_get_own_note` → `403` для учасників (41), групи у формі — лише свої |
 | **A02** Cryptographic Failures | паролі, `SECRET_KEY` | PBKDF2 з сіллю; ключ зі змінної середовища |
 | **A03** Injection | фільтри й пошук | ORM передає значення параметрами (урок 30); автоекранування шаблонів |
 | **A05** Security Misconfiguration | `DEBUG`, `ALLOWED_HOSTS`, заголовки | `check --deploy`, блок налаштувань безпеки |
@@ -668,6 +693,7 @@ print("підроблений токен →", response.status_code, [note["titl
 
 - Код: [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_41_auth_security/crispy_notes_project) — проєкт уроку 36 + групи, скидання пароля й налаштування безпеки зі стартового `crispy_notes_project`.
 - Django-книга, частина VII: [огляд](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/), [автентифікація](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/), [сесії](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/), [права доступу](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/), [архітектура безпеки Django](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/), [типові помилки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/), [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/).
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), частина VIII «Безпека API» — ті самі ідеї без Django: [паролі: хеш, сіль, вартість](https://nikoriakviktor.github.io/news_hub/08_security/passwords/), [автентифікація: сесії і JWT](https://nikoriakviktor.github.io/news_hub/08_security/authentication/), [авторизація: ролі, scopes, об'єкти](https://nikoriakviktor.github.io/news_hub/08_security/authorization/), [OWASP API Top 10](https://nikoriakviktor.github.io/news_hub/08_security/owasp_api_top10/).
 - Django: [Password management](https://docs.djangoproject.com/en/5.2/topics/auth/passwords/), [Using the authentication system](https://docs.djangoproject.com/en/5.2/topics/auth/default/), [Deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/), [Security in Django](https://docs.djangoproject.com/en/5.2/topics/security/)
 - DRF: [Authentication](https://www.django-rest-framework.org/api-guide/authentication/), [Permissions](https://www.django-rest-framework.org/api-guide/permissions/), [Throttling](https://www.django-rest-framework.org/api-guide/throttling/); [Simple JWT](https://django-rest-framework-simplejwt.readthedocs.io/)
 - [RFC 7519 — JSON Web Token](https://datatracker.ietf.org/doc/html/rfc7519), [jwt.io](https://jwt.io/) — розібрати токен

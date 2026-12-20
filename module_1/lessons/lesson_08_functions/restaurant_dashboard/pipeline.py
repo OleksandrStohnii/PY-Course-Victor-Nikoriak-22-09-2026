@@ -227,7 +227,7 @@ def group_by_day(orders: list[RichOrder]) -> list[dict]:
          "orders":   cnt[d],
          "avg_bill": round(rev[d] / cnt[d], 2)}
         for d in rev
-    ], key=lambda x: x["revenue"], reverse=True)
+    ], key = lambda x: x["revenue"], reverse=True)
 
 
 def group_by_time(orders: list[RichOrder]) -> list[dict]:

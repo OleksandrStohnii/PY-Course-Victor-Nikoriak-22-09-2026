@@ -10,18 +10,18 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36 | парсер з типами; `NewsItem` на Pydantic |
-| 37 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
-| 38 | SQLAlchemy: новини в базі, повний CRUD, Alembic |
-| **39** | **middleware, кеш і rate limit на Redis, фоновий збір** |
-| 41 | тести API |
-| 43 | Gemini: підсумок, категорія, тональність |
-| 47 | Telegram-бот |
-| 48–50 | Docker, Compose, CI/CD |
+| 37 | парсер з типами; `NewsItem` на Pydantic |
+| 38 | FastAPI: `GET /api/news`, `POST /api/scrape`, `/docs`, Postman |
+| 39 | SQLAlchemy: новини в базі, повний CRUD, Alembic |
+| **40** | **middleware, кеш і rate limit на Redis, фоновий збір** |
+| 42 | тести API |
+| 44 | Gemini: підсумок, категорія, тональність |
+| 48 | Telegram-бот |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_40_middleware_redis/news_hub).
 
-**Що потрібно з попередніх уроків:** Redis — ключі, `INCR`, `EXPIRE`/`TTL`, hash, pipeline, cache-aside (урок 31); декоратори й функції як значення (9, 18); FastAPI, `Depends`, `lifespan` (37); `get_db` і COMMIT до відповіді (38).
+**Що потрібно з попередніх уроків:** Redis — ключі, `INCR`, `EXPIRE`/`TTL`, hash, pipeline, cache-aside (урок 31); декоратори й функції як значення (10, 19); FastAPI, `Depends`, `lifespan` (38); `get_db` і COMMIT до відповіді (39).
 
 **Після уроку ти зможеш:**
 
@@ -32,6 +32,41 @@
 - відрізнити фіксоване вікно rate limit від ковзного.
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_40_middleware_redis/note_lesson_40_redis_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_40_middleware_redis/note_lesson_40_redis.ipynb){ .solutions-link } — без сервера Redis: `fakeredis` у пам'яті.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працюють middleware і кеш.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_40_middleware_redis). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 31 екран: middleware як цибулина, кеш у Redis (MISS / HIT, ключі, інвалідація), rate limit, фонові задачі. Карта архітектури і шлях запиту крок за кроком (MISS, HIT, POST зі скиданням кешу, 429) з реальними ключами й командами Redis.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 4 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Middleware | [4 · Middleware](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/middleware/) | [Middleware](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/middleware/)<br>[CORS](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/cors/) | код навколо кожного запиту, порядок middleware, CORS |
+| Кеш стрічки в Redis | [4 · Кеш стрічки в Redis](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/cache/) | [Redis для API](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/redis_basics/)<br>[Стратегії кешу](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/caching/) | cache-aside, TTL, інвалідація |
+| Rate limit: 429 і `Retry-After` | [4 · Rate limit](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/rate_limit/) | [Rate limit](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/rate_limiting/) | алгоритми обмеження частоти, відповідь 429 |
+| Фоновий збір: 202 і статус задачі | [4 · Фоновий збір](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/background_jobs/) | [Фонові задачі й черги](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/background_jobs/) | `BackgroundTasks` vs черга, 202 Accepted, статус задачі |
+
+**Оглядова презентація FastAPI-гілки:** [`module_4/FastAPI — від Pydantic до Redis.html`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/FastAPI%20%E2%80%94%20%D0%B2%D1%96%D0%B4%20Pydantic%20%D0%B4%D0%BE%20Redis.html) (завантаж і відкрий у браузері): як `news_hub` росте в уроках 37 → 40, один запит на кожному етапі, межі довіри і карта «урок → крок книги → розділ довідника».
+
+**Порядок читання після уроку:**
+
+1. [Крок 4. Middleware, кеш і Redis](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/checkpoint/)
+2. [Частина VI. Middleware, кеш і фонові задачі](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Middleware | `MIDDLEWARE = [...]` у `settings.py`; порядок — зверху вниз на запит | [Порядок Middleware](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/)<br>[Request Lifecycle](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/request_lifecycle/) |
+| Кеш у Redis | вбудований cache framework (`CACHES`, `cache_page`, `cache.get/set`) з Redis-бекендом — у книзі Django немає окремого розділу | — |
+| Rate limit | DRF throttling (`DEFAULT_THROTTLE_RATES`) → `429` | [DRF: throttling](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) |
+| Фонові задачі | Celery + Redis (або `django-tasks`), а не `BackgroundTasks` | [Крок 8. Background Tasks](https://nikoriakviktor.github.io/notes_chat_app/tutorials/08_background_tasks/)<br>[Celery Tasks](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_tasks_full/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#middleware) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -150,7 +185,7 @@ for headers in ({}, {"X-Request-ID": "lesson-39"}):
 
 `GET /api/news` і `/api/news/stats` читають однакові дані сотні разів, а змінюються вони лише під час збору. Це cache-aside з уроку 31:
 
-```diff title="news_hub/api.py: GET /api/news, було (38) → стало (39)"
+```diff title="news_hub/api.py: GET /api/news, було (39) → стало (40)"
 -async def list_news(repo: RepoDep, skip: int = ..., ...) -> list[NewsRow]:
 -    return await repo.find(skip=skip, limit=limit, category=category, source=source, lang=lang or "")
 +async def list_news(repo: RepoDep, cache: CacheDep, skip: int = ..., ...) -> Response:
@@ -625,6 +660,7 @@ with TestClient(app) as client:
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_40_middleware_redis/news_hub) — Redis-клієнт з `production_bot/backend/core/redis.py`, rate limit з `ai_bot/app/middlewares/rate_limit.py` і `repositories/rate_limit_repo.py` (стартовий код), фоновий збір — з `news_dashboard/app/main.py`.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 4 Zero to Hero: [middleware](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/middleware/), [кеш стрічки в Redis](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/cache/), [rate limit: 429 і Retry-After](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/rate_limit/), [фоновий збір: 202 і статус](https://nikoriakviktor.github.io/news_hub/tutorials/04_middleware_redis/background_jobs/); частина VI «Middleware, кеш і фонові задачі»: [middleware](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/middleware/), [CORS](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/cors/), [Redis для API](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/redis_basics/), [стратегії кешу](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/caching/), [rate limit](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/rate_limiting/), [фонові задачі й черги](https://nikoriakviktor.github.io/news_hub/06_middleware_cache_jobs/background_jobs/)
 - Урок 31 курсу — [Redis overview](../m3/lesson_31.md): cache-aside, `INCR`/`EXPIRE`, pipeline, sorted set.
 - FastAPI: [Middleware](https://fastapi.tiangolo.com/tutorial/middleware/), [Background Tasks](https://fastapi.tiangolo.com/tutorial/background-tasks/), [Custom Response](https://fastapi.tiangolo.com/advanced/custom-response/)
 - Redis: [INCR — pattern: rate limiter](https://redis.io/docs/latest/commands/incr/), [EXPIRE (опції NX/XX/GT/LT)](https://redis.io/docs/latest/commands/expire/), [Transactions](https://redis.io/docs/latest/develop/interact/transactions/), [KEYS — не для продакшену](https://redis.io/docs/latest/commands/keys/)

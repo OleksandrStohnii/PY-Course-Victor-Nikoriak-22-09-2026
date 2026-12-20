@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як Django і FastAPI віддають JSON</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як Django і FastAPI віддають JSON» --- */
+.split { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 28px; align-items: start; }
+.arch { display: flex; flex-direction: column; gap: 10px; }
+.arow { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; }
+.alab { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.agrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.duo .code { font-size: 13px; }
+@media (max-width: 900px) { .split, .duo { grid-template-columns: 1fr; } .arow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як Django і FastAPI віддають JSON</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* Дані уроку 36: користувачі olena і bob, записник «Навчання», нотатки — як у docs/modules/m4/lesson_36.md */
+const fnode = (n, cls, k) => `<button type="button" class="fn ${cls || ''}" data-k="${k}"><span class="ic">${n[0]}</span><span><b>${esc(n[1])}</b><br><span class="nd">${esc(n[2])}</span></span></button>`;
+const playNodes = async (el, ctx, ms) => {
+  const my = ++ctx.run, nodes = $$('.node', el);
+  nodes.forEach(n => n.classList.remove('on', 'done'));
+  for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(ms); if (my !== ctx.run) return; }
+  nodes[nodes.length - 1].classList.replace('on', 'done');
+};
+
+/* 1. Титул */
+add('start', 'Навіщо API', (el, ctx) => {
+  const P = {
+    html: [
+      ['🌐', 'Браузер Олени', 'GET /notes/  · Accept: text/html'],
+      ['🧭', 'hello_app/urls.py', 'адреса сторінки → views.note_list'],
+      ['🖥️', 'views.py', 'сторінка: координує, не пише SQL'],
+      ['📚', 'selectors.get_user_notes', 'нотатки Олени з бази'],
+      ['🧾', 'шаблон → HTML', '<li>Вивчити DRF</li> … — для людини'],
+    ],
+    json: [
+      ['🤖', 'Бот / Streamlit / curl', 'GET /api/notes/  · Accept: */*'],
+      ['🧭', 'router (hello_project/urls.py)', '/api/notes/ → NoteViewSet.list'],
+      ['🔌', 'api.py · NoteViewSet', 'API: теж лише координує'],
+      ['📚', 'selectors.get_user_notes', 'ТА САМА функція, ті самі нотатки'],
+      ['📦', 'NoteOutputSerializer → JSON', '[{"id": 1, "title": "Вивчити DRF", …}] — для програми'],
+    ],
+  };
+  const C = {
+    html: ['Людина відкриває сторінку.', 'Маршрут сторінки веде у <code>views.py</code>.', 'View сторінки нічого не рахує сама — кличе ядро.', '<b>selectors</b> — ядро з уроку 35: «нотатки цього користувача».', 'Шаблон загортає дані в HTML. Людині — зручно, програмі — сміття з тегами.'],
+    json: ['Програма просить ті самі нотатки.', '<b>Роутер DRF</b> сам створив адресу <code>/api/notes/</code>.', '<b>ViewSet</b> — другий «вхід» у застосунок.', 'Ядро <b>не змінилось</b>: та сама функція, що й для сторінки.', '<b>Серіалізатор</b> перетворює об’єкти Note на JSON. Програмі — саме те.'],
+  };
+  let k = 'json';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 36 · DRF overview + Django vs FastAPI</p>
+    <h1>Як Django і FastAPI віддають JSON</h1>
+    <p class="lead">Сайт нотаток уже вміє все для <b>людей</b>. Сьогодні нотатки знадобились <b>програмам</b> — боту, дашборду, мобільному застосунку. Їм потрібен не HTML, а JSON.</p>
+    <p>Ми додамо REST API на <b>Django REST Framework</b> до <code>crispy_notes_project</code> — не змінюючи ні моделей, ні сторінок. А потім напишемо той самий API на <b>FastAPI</b> і порівняємо.</p>
+    <p class="tip">Головне речення: <span class="key">API — це другий вхід до того самого ядра</span>. Сторінки й API кличуть ті самі <code>services</code> і <code>selectors</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Два входи — одне ядро</span>
+    <div class="tabs"><button class="btn ghost t" data-k="html" type="button">🌐 Сторінка (урок 35)</button><button class="btn ghost t" data-k="json" type="button">🤖 API (урок 36)</button></div>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Обери вхід і натисни «Пустити запит».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Пустити запит</button></div>
+  </div>`;
+  const draw = () => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#fl', el).innerHTML = P[k].map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${esc(n[1])}</span><br><span class="nd">${esc(n[2])}</span></span></div>`).join('');
+  };
+  $$('.t', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; draw(); $('#cap', el).innerHTML = 'Натисни «Пустити запит».'; });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = C[k][i];
+      await sleep(1300); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+  draw();
+});
+
+/* 2. Проблема: програмі потрібен JSON */
+add('problem', 'Навіщо API', (el) => {
+  const V = {
+    html: [`<span class="dim">&lt;!-- GET /notes/ — для людини (спрощено) --&gt;</span>
+&lt;div class="card"&gt;
+  &lt;h5&gt;Вивчити DRF&lt;/h5&gt;
+  &lt;span class="badge"&gt;🟠 Високий&lt;/span&gt;
+  &lt;p&gt;serializers, viewsets&lt;/p&gt;
+&lt;/div&gt;
+<span class="dim">… меню, sidebar, кнопки, Bootstrap …</span>`, 'Щоб дістати назву нотатки з HTML, бот мусить <b>парсити розмітку</b>. Дизайнер перейменував клас <code>card</code> — бот зламався. HTML — договір про <b>вигляд</b>, а не про дані.'],
+    json: [`<span class="dim">// GET /api/notes/ — для програми</span>
+[
+  {
+    "id": 1,
+    "title": <span class="ok">"Вивчити DRF"</span>,
+    "content": "serializers, viewsets",
+    "priority": 3,
+    "priority_label": "🟠 Високий",
+    "is_pinned": false,
+    "notebook": "Навчання",
+    "tags": [],
+    "updated_at": "…"
+  },
+  …
+]`, 'JSON — договір про <b>дані</b>: поля з назвами й типами. Бот читає <code>note["title"]</code> — і йому байдуже, як виглядає сайт.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>Нотатки потрібні не лише людям</h2>
+    <p class="lead">Олена хоче бачити нотатки в Telegram-боті (урок 48), у Streamlit-дашборді й у телефоні. Сайт уже має всі дані — але віддає їх як HTML.</p>
+    <p>Пригадай метео-сервіс з уроку 33: ресурси, методи, коди, JSON. Нашим нотаткам потрібно те саме — <b>REST API</b>.</p>
+    <p class="tip blue">🔮 Подумай: як би ти віддав нотатки у JSON, знаючи лише Django з уроків 34–35? Наступний екран — саме ця «наївна» версія.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Одні дані — два формати</span>
+    <div class="tabs"><button class="btn ghost t" data-k="html" type="button">HTML для людини</button><button class="btn ghost t" data-k="json" type="button">JSON для програми</button></div>
+    <pre class="raw" id="r"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][0]; $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('html');
+});
+
+/* 3. Наївна версія: JsonResponse руками */
+add('naive', 'Навіщо API', (el) => {
+  const F = [
+    [4, '<code>safe=False</code> тут не випадково: без нього <code>TypeError</code>, бо <code>JsonResponse</code> за замовчуванням приймає лише <b>dict</b>, а в нас список.'],
+    [3, '<code>.values()</code> віддає <b>усі колонки</b>: <code>user_id</code>, <code>is_archived</code>, <code>created_at</code>… Додав колонку в модель — вона сама поїхала клієнтам.'],
+    [4, 'Кирилиця приходить як <code>"\\u0412\\u0438\\u0432…"</code>: <code>json.dumps</code> екранує не-ASCII, поки не передаси <code>json_dumps_params={"ensure_ascii": False}</code>.'],
+    [0, '<code>@login_required</code> для програми — пастка: анонім отримує не <code>401/403</code>, а <b>302 на сторінку входу</b> і HTML форми логіну.'],
+    [5, 'А створення? Розібрати <code>json.loads(request.body)</code>, перевірити кожне поле руками, повернути помилки, обійти CSRF… — і так для кожного ресурсу.'],
+    [6, 'Ні опису API, ні документації: клієнт вгадує поля й коди відповіді.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наївна версія</p>
+    <h2>«Просто поверну JsonResponse»</h2>
+    <p class="lead">Django вміє віддавати JSON і без DRF — <code>django.http.JsonResponse</code>. Перша спроба виглядає так. Вона навіть працює… на одному запиті.</p>
+    <p>Натискай рядки коду — побачиш, де кожен рядок «стріляє» в продакшні.</p>
+    <p class="tip">Це не «поганий код». Це код, у якому <b>кожну</b> річ API ти пишеш руками — і забуваєш одну з десяти.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">views.py — API своїми руками (так НЕ робимо)</span>
+    ${codeLines([
+      ['@login_required', 'warn'],
+      ['def notes_json(request):', ''],
+      ['    notes = Note.objects.filter(user=request.user)', ''],
+      ['    data = list(notes.values())', 'warn'],
+      ['    return JsonResponse(data, safe=False)', 'warn'],
+      ['# POST? json.loads(request.body) + перевірки руками…', 'bad'],
+      ['# документація? немає', 'bad'],
+    ], 'nc')}
+    <div class="caption" id="cap">Натисни рядок коду.</div>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати всі вади (${F.length})</button></div>
+  </div>`;
+  const lines = $$('#nc .ln', el);
+  const pick = j => {
+    lines.forEach((l, n) => l.classList.toggle('pick', n === j));
+    const f = F.filter(x => x[0] === j);
+    $('#cap', el).innerHTML = f.length ? f.map(x => '⚠️ ' + x[1]).join('<br>') : 'Тут усе гаразд — рядок просто оголошує функцію.';
+  };
+  lines.forEach((l, j) => l.onclick = () => pick(j));
+  $('#all', el).onclick = () => { lines.forEach(l => l.classList.remove('pick')); $('#cap', el).innerHTML = F.map((x, n) => `${n + 1}. ${x[1]}`).join('<br>'); };
+});
+
+/* 4. Вади → що дає DRF */
+add('flaws', 'Навіщо API', (el) => {
+  const P = [
+    ['Які поля бачить клієнт?', '«усе з .values()»', '<code>NoteOutputSerializer</code>: явний список <code>fields</code>'],
+    ['Що клієнт може надіслати?', 'json.loads + if-и', '<code>NoteInputSerializer</code> + <code>is_valid()</code>'],
+    ['Помилки валідації', 'збирати словник руками', '<code>400</code> з помилками за полями — сам'],
+    ['Хто робить запит?', '302 на сторінку входу', 'автентифікація → <code>403</code>/<code>401</code> у JSON'],
+    ['Чужі нотатки', 'не забути filter(user=…)', 'шукати через selectors → <code>404</code>'],
+    ['Шість адрес CRUD', 'шість функцій і шість path()', '<code>ViewSet</code> + <code>DefaultRouter</code>'],
+    ['Документація', 'немає', 'OpenAPI-схема (drf-spectacular)'],
+    ['Подивитись у браузері', 'сирий текст', 'Browsable API — HTML-сторінка з відповіддю'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Концепція</p>
+    <h2>Що бере на себе Django REST Framework</h2>
+    <p class="lead"><b>DRF</b> — пакет поверх Django, який робить із «JSON руками» систему: серіалізатори, ViewSet-и, роутер, автентифікація, права, схема.</p>
+    <p>Натискай рядки: ліворуч — питання, яке має вирішити будь-який API, посередині — наївна відповідь, праворуч — відповідь DRF.</p>
+    <p class="tip blue">Аналогія з уроку 35: <b>серіалізатор для API — те саме, що форма для сторінки</b>. Перетворює дані й перевіряє їх.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Питання API → наївно → DRF</span>
+    <table class="tbl"><thead><tr><th>Питання</th><th>Руками</th><th>У DRF</th></tr></thead>
+    <tbody>${P.map((p, i) => `<tr class="click" data-i="${i}"><td>${p[0]}</td><td class="note">${p[1]}</td><td><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { tr.lastElementChild.innerHTML = `<span class="pill ok pop">${P[+tr.dataset.i][2]}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 5. Звідки взялись DRF і FastAPI */
+add('history', 'Навіщо API', (el, ctx) => {
+  const T = [
+    ['2011', 'Django REST Framework', 'Том Крісті (Tom Christie) викладає DRF у відкритий доступ: REST API для Django-проєктів без «велосипедів».'],
+    ['2014', 'DRF 3 на Kickstarter', 'Велике переписування 3.x фінансує спільнота через Kickstarter. Відтоді DRF — стандарт API в Django-світі.'],
+    ['2018', 'FastAPI', 'Себастьян Рамірес (Sebastián Ramírez) випускає FastAPI: async-фреймворк для API на Starlette + Pydantic. Валідація — з анотацій типів.'],
+    ['Потім', 'Django Ninja', 'FastAPI-стиль (анотації типів, Pydantic) усередині Django — для тих, хто хоче обидва світи.'],
+    ['Сьогодні', 'Два шляхи', 'Django + DRF — коли є сайт, адмінка й база. FastAPI — окремий швидкий API-сервіс. Наш курс іде обома гілками.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Історія</p>
+    <h2>Звідки взялись DRF і FastAPI</h2>
+    <p class="lead">Django народився у 2005-му для сайтів з HTML. Коли з’явились смартфони й односторінкові сайти, всім знадобився JSON — і Django-спільнота отримала DRF.</p>
+    <p>FastAPI з’явився пізніше й з іншого боку: не «сайт, до якого додали API», а «API з першого рядка», з анотаціями типів і async.</p>
+    <p class="tip">Ти вже бачив FastAPI в уроках 32–33 (Smachno, TaskFlow, Meteo). Сьогодні — як те саме робить Django.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Два інструменти — дві історії</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playNodes(el, ctx, 1500);
+});
+
+/* 6. Хто користується + слабкі місця */
+add('who', 'Навіщо API', (el) => {
+  const W = [
+    ['🏢 DRF у продакшні', 'Сайт DRF називає серед користувачів Mozilla, Red Hat, Heroku та Eventbrite.', 'Типовий випадок: Django-продукт, якому потрібен API для фронтенду й мобільного.'],
+    ['⚡ FastAPI у продакшні', 'У документації FastAPI — відгуки команд Microsoft, Uber і Netflix (ML-сервіси, внутрішні інструменти).', 'Типовий випадок: окремий сервіс, ML-модель за API.'],
+    ['🐢 DRF: багатослівний', 'Серіалізатор + ViewSet + роутер + опис схеми — багато коду для маленького API.', 'Для 2–3 ендпоінтів без сайту — FastAPI або Django Ninja'],
+    ['⏳ DRF: синхронний', 'DRF працює в синхронному стилі Django; async — не його сильна сторона.', 'Багато I/O, WebSocket → FastAPI або Channels (урок 45)'],
+    ['🧰 FastAPI: без батарейок', 'Немає ORM, міграцій, адмінки, сесій, форм.', 'SQLAlchemy + Alembic (урок 39), вхід — свій код (урок 47)'],
+    ['🧩 FastAPI: архітектура — на тобі', 'Фреймворк не диктує структуру папок і шарів.', 'Домовленості команди, шари як у нашому news_hub'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Хто користується · чесно про мінуси</p>
+    <h2>Обидва — у продакшні, у кожного свої слабкі місця</h2>
+    <p class="lead">Це не «старий і новий». Це два інструменти під дві різні задачі.</p>
+    <p>Натисни картку — побачиш, що з цим роблять на практиці.</p>
+    <p class="note">Списки компаній — з офіційних сайтів DRF і FastAPI; технології компаній змінюються.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сильні й слабкі сторони</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 7. Наш проєкт: третій рефакторинг */
+add('project', 'Наш проєкт', (el, ctx) => {
+  const R = [
+    ['34', 'hello_project', 'модель, адмінка, сторінка списку', 'Нотатки в базі й на сторінці /notes/.'],
+    ['35 · 1', 'django_bootstrap_project', 'форми, CRUD, PRG, Bootstrap', 'Користувач сам створює й редагує нотатки.'],
+    ['35 · 2', 'crispy_notes_project', 'crispy, dashboard, services/selectors, вхід', 'Логіка — у services і selectors; кожен бачить своє.'],
+    ['36 · 3', 'crispy_notes_project + API', 'DRF: /api/notes/ поверх тих самих services і selectors', 'Програми отримують нотатки в JSON. Сторінки працюють як раніше.'],
+  ];
+  let i = 3;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>Третій рефакторинг того самого застосунку</h2>
+    <p class="lead">Ми не починаємо новий проєкт. Беремо <code>crispy_notes_project</code> з уроку 35 і додаємо до нього <b>REST API</b>.</p>
+    <p>Код API — з Django-книги (застосунок Notes Chat App, файл <code>notes_app/api.py</code>), доповнений до повного CRUD.</p>
+    <p class="tip green">Чому це легко саме зараз? У уроці 35 логіку винесли в <b>services</b> і <b>selectors</b>. API просто кличе їх — як і сторінки.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${R.map(() => '<i></i>').join('')}</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:120px"><span class="pill info">Проєкт</span></td><td id="pp" class="mono"></td></tr>
+      <tr><td><span class="pill hot">Що змінюємо</span></td><td id="pc" style="font-weight:700"></td></tr>
+      <tr><td><span class="pill ok">Результат</span></td><td id="pr"></td></tr>
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Урок</button><button class="btn" id="f" type="button">Урок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>`;
+  const show = () => {
+    const r = R[i];
+    $('#wl', el).textContent = `Урок ${r[0]}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#pp', el).textContent = r[1]; $('#pc', el).textContent = r[2]; $('#pr', el).textContent = r[3];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === R.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < R.length; i++) { show(); await sleep(1300); if (my !== ctx.run) return; } i = R.length - 1; };
+  show();
+});
+
+/* 8. Diff рефакторингу */
+add('diff', 'Наш проєкт', (el) => {
+  const F = [
+    ['requirements.txt', 'змінено', '+ djangorestframework, drf-spectacular', 'DRF і OpenAPI-схема.'],
+    ['hello_project/settings.py', 'змінено', '+ "rest_framework", "drf_spectacular" в INSTALLED_APPS; словник REST_FRAMEWORK', 'Автентифікація й права API за замовчуванням.'],
+    ['hello_project/urls.py', 'змінено', '+ DefaultRouter, /api/, /api/schema/', 'Адреси API.'],
+    ['hello_app/api.py', 'новий', 'NoteOutputSerializer, NoteInputSerializer, NoteViewSet', 'Увесь API в одному файлі.'],
+    ['hello_app/tests_api.py', 'новий', '10 тестів', 'Права, IDOR, валідація, CRUD, схема.'],
+    ['hello_app/services.py', 'змінено', 'update_note зберігає й updated_at', 'Баг, який показав API (екран «Знайди помилку»).'],
+    ['models.py · views.py · forms.py · шаблони', 'без змін', '—', 'Сторінки працюють як раніше; 6 тестів уроку 35 проходять.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг як diff</p>
+    <h2>Що додалося — і що лишилося незмінним</h2>
+    <p class="lead">Читаємо рефакторинг як <b>diff</b>: які файли змінились і навіщо.</p>
+    <p>Головне — останній рядок: <b>моделі, views, форми й шаблони не змінились</b>. API додався <b>поруч</b> зі сторінками.</p>
+    <div class="caption" id="cap">Натисни файл.</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">crispy_notes_project — урок 36</span>
+    <table class="tbl"><thead><tr><th>Файл</th><th>Зміна</th></tr></thead><tbody>
+      ${F.map((f, i) => `<tr class="click" data-i="${i}"><td class="mono">${esc(f[0])}</td><td><span class="pill ${f[1] === 'новий' ? 'ok' : f[1] === 'змінено' ? 'warn' : 'wait'}">${f[1]}</span></td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">Доказ, що нічого не зламано: <code>python manage.py test</code> — 16 тестів (6 сторінок + 10 API), усі зелені.</p>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    const f = F[+tr.dataset.i];
+    $('#cap', el).innerHTML = `<b>${esc(f[0])}</b><br><code>${esc(f[2])}</code><br>${f[3]}`;
+  });
+});
+
+/* 9. План: п'ять кроків */
+add('plan', 'Наш проєкт', (el, ctx) => {
+  const S5 = [
+    ['📦', 'Встановити', 'pip install djangorestframework drf-spectacular'],
+    ['⚙️', 'Налаштувати', 'settings.py: INSTALLED_APPS + REST_FRAMEWORK'],
+    ['🧾', 'Серіалізатори', 'api.py: що клієнт бачить і що може надіслати'],
+    ['🔌', 'ViewSet', 'api.py: методи list, create, retrieve… кличуть services/selectors'],
+    ['🧭', 'Роутер', 'urls.py: router.register("notes", NoteViewSet)'],
+    ['📡', 'Викликати', 'curl / APIClient / браузер → 200, 201, 400, 404'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">План заняття</p>
+    <h2>Створити ендпоінт → викликати його</h2>
+    <p class="lead">Уся практична частина — шість кроків. Після кожного щось можна перевірити руками.</p>
+    <p>Але спершу — <b>карта</b>: де в проєкті живе кожна частина і як через неї течуть дані. Без цього кроки — просто команди.</p>
+    <p class="tip green">Покрокові команди й вправи — у ноутбуці заняття поруч із цією презентацією.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шість кроків уроку</span>
+    <div class="flow">${S5.map((s, i) => `<div class="node"><span class="ic">${s[0]}</span><span><span class="nt">${i + 1}. ${s[1]}</span><br><span class="nd mono">${esc(s[2])}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти план</button></div>
+  </div>`;
+  $('#go', el).onclick = () => playNodes(el, ctx, 900);
+});
+
+/* 10. АРХІТЕКТУРА — карта */
+add('arch', 'Архітектура і шлях даних', (el) => {
+  const A = {
+    browser: ['🌐', 'Браузер', 'клієнт · людина', 'Олена на сайті. Шле запити з cookie сесії, хоче HTML.', 'GET /notes/, POST форм', 'HTML-сторінки, redirect 302'],
+    client: ['🤖', 'Бот · Streamlit · curl', 'клієнт · програма', 'Будь-яка програма. Шле JSON, автентифікується логіном і паролем (Basic) або сесією; токени — урок 41.', 'GET/POST/PATCH/DELETE /api/notes/…', 'JSON + код статусу'],
+    mw: ['🛡️', 'Django middleware', 'hello_project/settings.py · MIDDLEWARE', 'Шари навколо будь-якої view: безпека, сесія, CSRF, користувач за сесією. Однакові для сторінок і API.', 'HttpRequest', 'той самий HttpRequest, доповнений сесією'],
+    urls: ['🧭', 'urls.py + router', 'hello_project/urls.py', 'Таблиця адрес. <code>DefaultRouter</code> сам додав адреси API: <code>/api/notes/</code>, <code>/api/notes/{id}/</code>, <code>/api/notes/{id}/pin/</code>. Поруч <code>/api/schema/</code> і сторінки.', 'шлях + метод', 'яку view / який метод ViewSet викликати'],
+    views: ['🖥️', 'views.py + forms.py', 'hello_app/views.py · forms.py', 'Вхід для людей (урок 35): <code>NoteForm</code> перевіряє поля форми, view кличе services. <b>Не змінювався.</b>', 'request.POST (рядки форми)', 'render → HTML або redirect'],
+    api: ['🔌', 'api.py · NoteViewSet', 'hello_app/api.py', 'Вхід для програм (урок 36). Серіалізатори перевіряють і формують JSON, ViewSet кличе ті самі services/selectors.', 'request.data (JSON)', 'Response(dict) → JSON'],
+    rf: ['⚙️', 'REST_FRAMEWORK', 'hello_project/settings.py', 'Налаштування DRF за замовчуванням: <b>хто</b> робить запит (Session, Basic) і <b>що йому можна</b> (<code>IsAuthenticated</code>).', 'request', 'request.user або 403'],
+    selectors: ['📚', 'selectors.py', 'hello_app/selectors.py', 'Читання: <code>get_user_notes(user, notebook=, search=)</code>, <code>get_note_detail(user, pk)</code>. Завжди фільтр за користувачем.', 'user + параметри', 'QuerySet / Note або DoesNotExist'],
+    services: ['⚙️', 'services.py', 'hello_app/services.py', 'Запис і правила: <code>create_note</code>, <code>update_note</code>, <code>delete_note</code>, <code>toggle_pin_note</code>.', 'user + перевірені дані', 'Note (збережений)'],
+    models: ['🗂️', 'models.py · Note', 'hello_app/models.py', '<code>Note</code>: title, content, priority 1–4, is_pinned, notebook, tags, user, updated_at. ORM перекладає Python у SQL.', 'Python-виклики ORM', 'SQL'],
+    db: ['💾', 'db.sqlite3', 'файл у папці проєкту', 'База SQLite. Таблиця <code>hello_app_note</code> та інші.', 'SELECT / INSERT / UPDATE / DELETE', 'рядки'],
+    schema: ['📜', '/api/schema/', 'drf-spectacular', 'OpenAPI-опис API, зібраний з ViewSet і серіалізаторів. З нього Swagger UI і Postman (урок 38).', 'GET', 'YAML-схема'],
+    fast: ['⚡', 'fastapi_notes.py', 'окремий сервіс (папка уроку)', 'Той самий API на FastAPI для порівняння. Дані — у словнику <code>NOTES</code> в пам’яті; база — урок 39.', 'JSON', 'JSON; /docs з коробки'],
+  };
+  const ROWS = [
+    ['Клієнти', ['browser', 'client']],
+    ['Вхід Django', ['mw', 'urls', 'rf']],
+    ['Транспорт: два входи', ['views', 'api', 'schema']],
+    ['Ядро з уроку 35', ['selectors', 'services']],
+    ['Дані', ['models', 'db']],
+    ['Поруч, для порівняння', ['fast']],
+  ];
+  const COL = { browser: 'c-m', client: 'c-m', mw: 'c-m', urls: 'c-m', rf: 'c-m', views: 'c-g', api: 'c-s', schema: 'c-s', selectors: 'c-s', services: 'c-s', models: 'c-m', db: 'c-m', fast: 'c-e' };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>Карта проєкту: хто з ким говорить</h2>
+    <p class="lead">Ось увесь <code>crispy_notes_project</code> після уроку 36. Зелені вузли — нове або те, що API використовує; сірий — сторінки, що не змінились.</p>
+    <p>Натисни будь-який вузол: що це, в якому файлі, що <b>отримує</b> і що <b>повертає</b>.</p>
+    <p class="tip">Подивись на рядок «Транспорт»: <code>views.py</code> і <code>api.py</code> стоять <b>поруч</b> і обидва ведуть вниз — до одних і тих самих services і selectors.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">crispy_notes_project + API</span>
+    <div class="arch">${ROWS.map(r => `<div class="arow"><span class="alab">${r[0]}</span><div class="agrid">${r[1].map(k => fnode(A[k], COL[k], k)).join('')}</div></div>`).join('')}</div>
+    <div class="caption" id="cap">Натисни вузол.</div>
+  </div>`;
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    $$('.fn', el).forEach(x => x.classList.toggle('on', x === b));
+    const a = A[b.dataset.k];
+    $('#cap', el).innerHTML = `<b>${a[0]} ${a[1]}</b> · <span class="mono">${a[2]}</span><br>${a[3]}<br><span class="pill info">отримує</span> <code>${esc(a[4])}</code> &nbsp;<span class="pill ok">повертає</span> <code>${esc(a[5])}</code>`;
+  });
+});
+
+/* 11. ФЛОВ — серце уроку */
+add('flow', 'Архітектура і шлях даних', (el, ctx) => {
+  const AUTH = 'Authorization: Basic b2xlbmE6cGFzcy0xMjM0NQ==   # olena:pass-12345';
+  const N = {
+    client: ['🤖', 'Клієнт', 'curl / бот / APIClient', '', [], ''],
+    mw: ['🛡️', 'Middleware', 'сесія · CSRF · безпека', 'Django-шари, однакові для сторінок і API. У curl немає cookie сесії — «за сесією» користувача поки немає.', ['SecurityMiddleware → SessionMiddleware → CsrfViewMiddleware → AuthenticationMiddleware …', '# APIView звільнено від CsrfViewMiddleware:', '# CSRF перевіряє SessionAuthentication — лише для входу через сесію'], 'Скрипт з Basic-входом не потребує CSRF-токена. Браузер із сесією — потребує, як на сторінках.'],
+    urls: ['🧭', 'Router → ViewSet', 'hello_project/urls.py', '', [], 'Роутер зробив з одного класу дві адреси: список (<code>note-list</code>) і один об’єкт (<code>note-detail</code>).'],
+    auth: ['🪪', 'Автентифікація', 'REST_FRAMEWORK · хто ти?', 'DRF пробує класи з <code>DEFAULT_AUTHENTICATION_CLASSES</code> по черзі: спершу сесія, потім Basic.', [], '<b>Хто</b> робить запит — вирішує сервер, а не тіло запиту.'],
+    perm: ['🚦', 'Права', 'IsAuthenticated · що можна?', 'Перевірка ще <b>до</b> твого методу: чи є користувач.', [], ''],
+    parse: ['📥', 'request.data', 'JSONParser: байти → dict', 'Метод <code>create</code> звертається до <code>request.data</code> — DRF розбирає JSON-тіло у звичайний Python-словник.', [], 'Це ще <b>сирі</b> дані від клієнта — нічого не перевірено.'],
+    input: ['🛃', 'NoteInputSerializer', 'is_valid() · кордон довіри', '', [], ''],
+    service: ['⚙️', 'services.create_note', 'ядро з уроку 35', 'ViewSet передає перевірені дані в сервіс. Власника бере з <code>request.user</code>.', ['note = services.create_note(user=request.user, **validated_data)', '# user=<User: olena>, title="Здати проєкт", content="",', '# priority=4, is_pinned=False, notebook=None'], 'Та сама функція, яку кличе сторінка «Нова нотатка».'],
+    orm: ['🗄️', 'ORM → SQLite', 'INSERT INTO hello_app_note', 'ORM перекладає <code>Note.objects.create(...)</code> у SQL. Значення — параметрами.', ['INSERT INTO "hello_app_note"', '  ("user_id", "notebook_id", "title", "content", "priority",', '   "is_pinned", "is_archived", "created_at", "updated_at")', 'VALUES (1, NULL, \'Здати проєкт\', \'\', 4, 0, 0, …, …)', '-- спрощено; нова нотатка отримала id = 4'], 'У базі з’явився рядок нотатки Олени.'],
+    output: ['📦', 'NoteOutputSerializer', 'Note → dict', 'Вихідний серіалізатор робить з об’єкта словник: лише поля з <code>fields</code>, плюс підписи.', ['NoteOutputSerializer(note).data', '{\'id\': 4, \'title\': \'Здати проєкт\', \'content\': \'\', \'priority\': 4,', ' \'priority_label\': \'🔴 Терміново\', \'is_pinned\': False,', ' \'notebook\': None, \'tags\': [], \'updated_at\': \'…\'}'], 'Поля <code>user</code> у відповіді немає — його немає у <code>fields</code>.'],
+    render: ['📤', 'Response → 201', 'JSONRenderer', 'DRF перетворює словник на JSON і додає статус.', ['HTTP/1.1 201 Created', 'Content-Type: application/json', '', '{"id": 4, "title": "Здати проєкт", "content": "", "priority": 4,', ' "priority_label": "🔴 Терміново", "is_pinned": false,', ' "notebook": null, "tags": [], "updated_at": "…"}'], '<b>201 Created</b> — ресурс створено (урок 33).'],
+    errors: ['❌', 'ValidationError → 400', 'помилки за полями', '<code>is_valid(raise_exception=True)</code> кидає виняток, DRF сам робить з нього відповідь <b>400</b>. Сервіс і база не викликались.', ['Bad Request: /api/notes/            # журнал Django у терміналі', '', 'HTTP/1.1 400 Bad Request', 'Content-Type: application/json', '', '{"title": ["Це поле не може бути порожнім."],', ' "priority": ["\\"9\\" не є коректним вибором."]}'], 'Помилки за полями — клієнт знає, що саме виправити.'],
+    selector: ['📚', 'selectors.get_note_detail', 'шукає серед СВОЇХ', 'ViewSet шукає нотатку не «за id», а «за id <b>серед нотаток Олени</b>».', ['selectors.get_note_detail(request.user, "3")', '# Note.objects…get(id="3", user=olena)', '# SELECT … FROM "hello_app_note" WHERE id = 3 AND user_id = 1', '→ Note.DoesNotExist     # нотатка 3 — Бобова'], 'Захист від <b>IDOR</b> — в одному місці, у selector.'],
+    notfound: ['🔍', 'NotFound → 404', '«ніби її немає»', '<code>_get_note</code> перетворює <code>DoesNotExist</code> на <code>NotFound</code>.', ['Not Found: /api/notes/3/', '', 'HTTP/1.1 404 Not Found', 'Content-Type: application/json', '', '{"detail": "Нотатку не знайдено."}'], '<b>404, а не 403</b>: відповідь не підтверджує, що нотатка з таким id взагалі існує.'],
+    denied: ['⛔', 'NotAuthenticated → 403', 'без входу — нічого', 'Права не пройдено — метод ViewSet навіть не викликається.', ['Forbidden: /api/notes/', '', 'HTTP/1.1 403 Forbidden', 'Content-Type: application/json', '', '{"detail": "Реквізити перевірки достовірності не надані."}'], 'Чому 403, а не 401 — на екрані «Анонім і чужа нотатка».'],
+  };
+  const OV = {
+    ok: {
+      client: ['Бот Олени створює нотатку. Зверни увагу на <code>"user": 999</code> — спроба записати нотатку комусь іншому.', ['POST /api/notes/ HTTP/1.1', 'Host: 127.0.0.1:8000', AUTH, 'Content-Type: application/json', '', '{"title": "Здати проєкт", "priority": 4, "user": 999}'], 'HTTP — текст. Тіло — JSON-рядок.'],
+      urls: ['Збіг з адресою списку. Метод <b>POST</b> → метод ViewSet <code>create</code>.', ['^api/ ^notes/$   name="note-list"', '{"get": "list", "post": "create"}', '→ NoteViewSet.create(request)'], null],
+      auth: [null, ['SessionAuthentication  → немає cookie сесії → далі', 'BasicAuthentication    → olena / pass-12345 ✔', 'request.user = <User: olena>'], null],
+      perm: [null, ['IsAuthenticated.has_permission(request, view)', '→ request.user.is_authenticated == True ✔'], 'Пройдено — DRF викликає <code>create</code>.'],
+      parse: [null, ['request.data', '{\'title\': \'Здати проєкт\', \'priority\': 4, \'user\': 999}'], null],
+      input: ['Вхідний серіалізатор перевіряє кожне поле і додає значення за замовчуванням. Поля <code>user</code> у ньому немає — його <b>відкинуто</b>.', ['s = NoteInputSerializer(data=request.data, context={"request": request})', 's.is_valid(raise_exception=True)   # True', 's.validated_data', '{\'title\': \'Здати проєкт\', \'content\': \'\', \'priority\': 4,', ' \'is_pinned\': False, \'notebook\': None}     # user: 999 — зник'], 'Далі йде <b>лише</b> <code>validated_data</code>.'],
+    },
+    err: {
+      client: ['Клієнт надсилає порожню назву і пріоритет 9 (допустимо 1–4).', ['POST /api/notes/ HTTP/1.1', 'Host: 127.0.0.1:8000', AUTH, 'Content-Type: application/json', '', '{"title": "", "priority": 9}'], 'Прийти може будь-що — перевіряє сервер.'],
+      urls: ['Та сама адреса, той самий метод <code>create</code>.', ['^api/ ^notes/$   name="note-list"', '{"get": "list", "post": "create"}', '→ NoteViewSet.create(request)'], null],
+      auth: [null, ['SessionAuthentication  → немає cookie сесії → далі', 'BasicAuthentication    → olena ✔', 'request.user = <User: olena>'], null],
+      perm: [null, ['IsAuthenticated → True ✔'], null],
+      parse: [null, ['request.data', '{\'title\': \'\', \'priority\': 9}'], null],
+      input: ['Серіалізатор перевіряє поля: <code>title</code> не може бути порожнім, <code>priority</code> має бути одним з <code>PRIORITY_CHOICES</code>.', ['s = NoteInputSerializer(data=request.data, context={"request": request})', 's.is_valid(raise_exception=True)', '# title    "" → CharField: порожньо — помилка', '# priority 9  → ChoiceField(1, 2, 3, 4) — помилка', '→ raise ValidationError(s.errors)'], 'До services справа <b>не доходить</b>.'],
+    },
+    idor: {
+      client: ['Олена (або зловмисник з її паролем) підставляє чужий id — нотатку Боба.', ['GET /api/notes/3/ HTTP/1.1', 'Host: 127.0.0.1:8000', AUTH], 'IDOR — Insecure Direct Object Reference: «просто поміняй число в адресі».'],
+      urls: ['Збіг з адресою одного об’єкта. <b>GET</b> → <code>retrieve</code>, <code>pk="3"</code>.', ['^api/ ^notes/(?P<pk>[^/.]+)/$   name="note-detail"', '{"get": "retrieve", "patch": "partial_update", "delete": "destroy"}', '→ NoteViewSet.retrieve(request, pk="3")'], null],
+      auth: [null, ['BasicAuthentication → request.user = <User: olena>'], null],
+      perm: [null, ['IsAuthenticated → True ✔'], 'Увійти — ще не означає мати доступ до <b>кожного</b> об’єкта.'],
+    },
+    anon: {
+      client: ['Хтось без входу просить список нотаток.', ['GET /api/notes/ HTTP/1.1', 'Host: 127.0.0.1:8000', '# ні Authorization, ні cookie сесії'], 'Нотатки приватні — анонім не має бачити нічого.'],
+      urls: ['Збіг з адресою списку: <b>GET</b> → <code>list</code>.', ['^api/ ^notes/$   name="note-list"', '→ NoteViewSet.list(request)   # ще не викликано'], null],
+      auth: ['Жоден клас автентифікації не впізнав користувача.', ['SessionAuthentication → немає сесії → None', 'BasicAuthentication   → немає Authorization → None', 'request.user = AnonymousUser'], null],
+      perm: [null, ['IsAuthenticated → request.user.is_authenticated == False ✘', '→ raise NotAuthenticated'], 'Стоп. <code>list</code> не викликається.'],
+    },
+  };
+  const SC = {
+    ok: ['① POST — створено (201)', ['client', 'mw', 'urls', 'auth', 'perm', 'parse', 'input', 'service', 'orm', 'output', 'render']],
+    err: ['② POST — помилка (400)', ['client', 'mw', 'urls', 'auth', 'perm', 'parse', 'input', 'errors']],
+    idor: ['③ чужа нотатка (404)', ['client', 'mw', 'urls', 'auth', 'perm', 'selector', 'notfound']],
+    anon: ['④ без входу (403)', ['client', 'mw', 'urls', 'auth', 'perm', 'denied']],
+  };
+  const COL = { client: 'c-m', mw: 'c-m', urls: 'c-m', auth: 'c-m', perm: 'c-m', parse: 'c-g', input: 'c-g', service: 'c-s', orm: 'c-s', output: 'c-s', render: 'c-s', selector: 'c-g', errors: 'c-e', notfound: 'c-e', denied: 'c-e' };
+  const ORDER = ['client', 'mw', 'urls', 'auth', 'perm', 'denied', 'parse', 'selector', 'input', 'notfound', 'errors', 'service', 'orm', 'output', 'render'];
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Шлях даних через API: від клієнта до бази й назад</h2>
+    <p class="lead">Одна адреса <code>/api/notes/</code>, один <code>NoteViewSet</code> — і чотири різні сценарії з нашого проєкту. Обери сценарій і йди кроками: на кожному кроці — <b>справжні дані</b> в цей момент.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="split">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => fnode(N[k], COL[k], k)).join('');
+  const data = k => {
+    const n = N[k], o = (OV[sc] || {})[k] || [];
+    return { text: o[0] || n[3], log: o[1] || n[4], tip: o[2] || n[5] };
+  };
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k], d = data(k);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = d.text;
+    $('#nc', el).textContent = d.log.join('\n');
+    $('#nn', el).innerHTML = d.tip || '—';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 12. Один ViewSet — чотири результати */
+add('outcomes', 'Архітектура і шлях даних', (el) => {
+  const CODE = [
+    ['class NoteViewSet(viewsets.ViewSet):', '', 'ok err idor anon'],
+    ['    permission_classes = [permissions.IsAuthenticated]', 'warn', 'ok err idor anon'],
+    ['', '', ''],
+    ['    def _get_note(self, request, pk):', '', 'idor'],
+    ['        try:', '', 'idor'],
+    ['            return selectors.get_note_detail(request.user, pk)', '', 'idor'],
+    ['        except Note.DoesNotExist:', '', 'idor'],
+    ['            raise NotFound("Нотатку не знайдено.")', 'bad', 'idor'],
+    ['', '', ''],
+    ['    def _input(self, request, **kwargs):', '', 'ok err'],
+    ['        data = NoteInputSerializer(data=request.data, context={"request": request}, **kwargs)', '', 'ok err'],
+    ['        data.is_valid(raise_exception=True)', 'warn', 'ok err'],
+    ['        return data.validated_data', '', 'ok'],
+    ['', '', ''],
+    ['    def retrieve(self, request, pk=None):', '', 'idor'],
+    ['        return Response(NoteOutputSerializer(self._get_note(request, pk)).data)', '', 'idor'],
+    ['', '', ''],
+    ['    def create(self, request):', '', 'ok err'],
+    ['        note = services.create_note(user=request.user, **self._input(request))', '', 'ok err'],
+    ['        return Response(NoteOutputSerializer(note).data, status=status.HTTP_201_CREATED)', 'ok', 'ok'],
+  ];
+  const O = {
+    ok: ['POST створено', '<span class="pill ok">201 Created</span> + JSON нової нотатки', '<code>_input</code> повернув <code>validated_data</code> → <code>create_note</code> → <code>Response(..., 201)</code>.'],
+    err: ['POST з помилкою', '<span class="pill bad">400 Bad Request</span> + помилки за полями', '<code>is_valid(raise_exception=True)</code> кинув виняток <b>всередині</b> <code>_input</code>: <code>return</code> і <code>create_note</code> не виконались. Відповідь 400 зробив DRF.'],
+    idor: ['GET чужої', '<span class="pill bad">404 Not Found</span> {"detail": "Нотатку не знайдено."}', '<code>retrieve</code> → <code>_get_note</code> → selector не знайшов нотатку <b>серед нотаток Олени</b> → <code>NotFound</code>.'],
+    anon: ['Анонім', '<span class="pill bad">403 Forbidden</span> — жоден метод не викликано', 'Спрацював лише рядок <code>permission_classes</code>: DRF перевіряє права <b>до</b> виклику методу.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову</p>
+    <h2>Один ViewSet — чотири результати</h2>
+    <p class="lead">Справжній код з <code>hello_app/api.py</code> (скорочено: без <code>list</code>, <code>partial_update</code>, <code>destroy</code>, <code>pin</code>). Обери сценарій — підсвітяться рядки, які реально виконаються.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Хитрість: ні в <code>create</code>, ні в <code>retrieve</code> немає жодного <code>if</code> для помилок. Помилки — це <b>винятки</b> (<code>ValidationError</code>, <code>NotFound</code>), а DRF сам перетворює їх на 400 і 404.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">hello_app/api.py</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ok');
+});
+
+/* 13. Кордон довіри */
+add('trust', 'Архітектура і шлях даних', (el) => {
+  const R = [
+    ['title', '""', '❌ 400: «Це поле не може бути порожнім.»', 'bad'],
+    ['title', '"Здати проєкт"', '✅ \'Здати проєкт\' (str, ≤ 200 символів)', 'ok'],
+    ['priority', '9', '❌ 400: «"9" не є коректним вибором.»', 'bad'],
+    ['priority', '4', '✅ 4 — один з PRIORITY_CHOICES', 'ok'],
+    ['user', '999', '🚫 відкинуто: поля немає в серіалізаторі', 'warn'],
+    ['notebook', '2  (записник Боба)', '❌ 400: «Недопустимий первинний ключ "2" - об\'єкт не існує.»', 'bad'],
+    ['власник', '—', '✅ request.user = olena — з автентифікації', 'ok'],
+    ['pk в адресі', '/api/notes/3/', '❌ 404: шукаємо серед нотаток Олени', 'bad'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>request.data і validated_data — дві різні зони</h2>
+    <p class="lead">Як митниця в уроці 35, тільки замість <code>request.POST</code> — JSON. Ліворуч — те, що надіслав клієнт (будь-хто). Праворуч — що пройшло на сервер.</p>
+    <p>Натискай рядки: 🔮 спершу передбач, чи пройде значення, потім дивись.</p>
+    <p class="tip">Правило: <b>у services іде лише <code>validated_data</code></b>, а власник — лише з <code>request.user</code>. Ні <code>request.data</code> напряму, ні <code>"user"</code> з тіла.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Поле</th><th>🌐 request.data (сире)</th><th>🛃</th><th>✅ що пройшло</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono">${r[0]}</td><td class="mono">${esc(r[1])}</td><td>→</td><td><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+    <p class="note">Чужий записник ловить <code>queryset</code> у <code>NoteInputSerializer.__init__</code> — <code>Notebook.objects.filter(user=request.user)</code>, точно як <code>NoteForm(user=...)</code> в уроці 35.</p>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; tr.lastElementChild.innerHTML = `<span class="pill ${r[3]} pop">${esc(r[2])}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 14. Крок 1–2: встановити й налаштувати */
+add('settings', 'DRF крок за кроком', (el) => {
+  const L = [
+    ['$ pip install djangorestframework drf-spectacular', 'warn', 'Крок 1. Два пакети: сам DRF і генератор OpenAPI-схеми. У проєкті вони вже в <code>requirements.txt</code>.'],
+    ['', '', ''],
+    ['# hello_project/settings.py', 'dim', 'Крок 2. Усе налаштування — в одному файлі.'],
+    ['INSTALLED_APPS = [ …,', '', 'Django «бачить» пакет, лише коли він у <code>INSTALLED_APPS</code>.'],
+    ['    "rest_framework",     # серіалізатори, ViewSet, роутер', 'ok', '<code>rest_framework</code> — DRF: дає шаблони Browsable API і всі класи.'],
+    ['    "drf_spectacular",    # OpenAPI-схема', 'ok', '<code>drf_spectacular</code> — будує схему з ViewSet і серіалізаторів.'],
+    ['    … ]', '', ''],
+    ['REST_FRAMEWORK = {', '', 'Словник налаштувань DRF за замовчуванням — для <b>усіх</b> API-view.'],
+    ['    "DEFAULT_AUTHENTICATION_CLASSES": [', '', '<b>Автентифікація — хто ти?</b> Класи пробуються по черзі.'],
+    ['        "rest_framework.authentication.SessionAuthentication",', 'warn', 'Вхід через cookie сесії — той самий, що на сторінках. Олена увійшла на сайт — API її вже знає.'],
+    ['        "rest_framework.authentication.BasicAuthentication",', 'warn', 'Логін і пароль у заголовку <code>Authorization</code> — для <code>curl</code> і скриптів. Токени для мобільних — урок 41.'],
+    ['    ],', '', ''],
+    ['    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],', 'ok', '<b>Права — що тобі можна?</b> <code>IsAuthenticated</code>: без входу API не віддає нічого. Нотатки приватні.'],
+    ['    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",', '', 'Хто будує схему — drf-spectacular.'],
+    ['}', '', ''],
+    ['SPECTACULAR_SETTINGS = {"TITLE": "CrispyNotes API", "VERSION": "1.0.0"}', 'dim', 'Назва й версія в заголовку схеми.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кроки 1–2</p>
+    <h2>Встановити DRF і сказати Django, хто може в API</h2>
+    <p class="lead">Два питання будь-якого API: <b>хто</b> робить запит (автентифікація) і <b>що йому можна</b> (права). DRF відповідає на них ще до твого коду.</p>
+    <div class="caption" id="cap">Натисни рядок коду.</div>
+    <p class="tip blue">Запам’ятай пару: <b>authentication</b> = «хто ти?», <b>permission</b> = «що тобі можна?».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Термінал + settings.py</span>
+    ${codeLines(L.map(l => [l[0], l[1]]), 'sc')}
+  </div>`;
+  $$('#sc .ln', el).forEach((ln, j) => ln.onclick = () => {
+    $$('#sc .ln', el).forEach(x => x.classList.toggle('pick', x === ln));
+    $('#cap', el).innerHTML = L[j][2] || 'Службовий рядок.';
+  });
+});
+
+/* 15. Серіалізатор = форма для JSON */
+add('serializer', 'DRF крок за кроком', (el) => {
+  const V = {
+    form: ['NoteForm (урок 35)', [
+      ['class NoteForm(forms.ModelForm):', ''],
+      ['    def __init__(self, *args, user=None, **kwargs):', ''],
+      ['        super().__init__(*args, **kwargs)', ''],
+      ['        # записник — лише зі своїх', 'dim'],
+      ['        self.fields["notebook"].queryset = Notebook.objects.filter(user=user)', 'ok'],
+    ], 'браузер → сервер · поля HTML-форми · <code>is_valid()</code> → <code>cleaned_data</code>. Поля <code>user</code> у формі немає.'],
+    inp: ['NoteInputSerializer', [
+      ['class NoteInputSerializer(serializers.Serializer):', ''],
+      ['    """Що клієнт може надіслати. Власника задає сервер."""', 'dim'],
+      ['    title = serializers.CharField(max_length=200)', ''],
+      ['    content = serializers.CharField(required=False, allow_blank=True, default="")', ''],
+      ['    priority = serializers.ChoiceField(choices=Note.PRIORITY_CHOICES, default=Note.PRIORITY_LOW)', ''],
+      ['    is_pinned = serializers.BooleanField(required=False, default=False)', ''],
+      ['    notebook = serializers.PrimaryKeyRelatedField(queryset=Notebook.objects.none(), …)', ''],
+      ['', ''],
+      ['    def __init__(self, *args, **kwargs):', ''],
+      ['        super().__init__(*args, **kwargs)', ''],
+      ['        request = self.context.get("request")', ''],
+      ['        if request is not None:', ''],
+      ['            self.fields["notebook"].queryset = Notebook.objects.filter(user=request.user)', 'ok'],
+    ], 'клієнт → сервер · JSON · <code>is_valid()</code> → <code>validated_data</code>. Той самий трюк з <code>queryset</code>, що й у формі. Поля <code>user</code> немає.'],
+    out: ['NoteOutputSerializer', [
+      ['class NoteOutputSerializer(serializers.ModelSerializer):', ''],
+      ['    """Що бачить клієнт: явний список полів, без user."""', 'dim'],
+      ['    priority_label = serializers.CharField(source="get_priority_display", read_only=True)', 'warn'],
+      ['    notebook = serializers.CharField(source="notebook.title", default=None, read_only=True)', 'warn'],
+      ['    tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")', 'warn'],
+      ['', ''],
+      ['    class Meta:', ''],
+      ['        model = Note', ''],
+      ['        fields = ["id", "title", "content", "priority", "priority_label", "is_pinned",', 'ok'],
+      ['                  "notebook", "tags", "updated_at"]', 'ok'],
+    ], 'сервер → клієнт · Note → JSON · перевірки немає. Показує <b>більше</b>, ніж клієнт може змінити: <code>id</code>, підпис пріоритету, назву записника, теги, час зміни.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Крок 3 · серіалізатори</p>
+    <h2>Серіалізатор — це форма для JSON</h2>
+    <p class="lead"><b>Серіалізатор</b> перетворює дані й перевіряє їх — як форма. Лише замість HTML-полів — JSON.</p>
+    <p>Беремо <b>два</b>: вхідний (що клієнт <b>може надіслати</b>) і вихідний (що клієнт <b>бачить</b>). Порівняй з <code>NoteForm</code> з уроку 35.</p>
+    <p class="tip">Чому не один <code>ModelSerializer</code> на все: вихід показує більше, ніж клієнт може змінити, а вхід приймає лише дозволене. <code>user</code> не з’являється <b>ніде</b>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(V[k][1]); $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('inp');
+});
+
+/* 16. Вихідний серіалізатор: звідки кожне поле JSON */
+add('output', 'DRF крок за кроком', (el) => {
+  const F = [
+    ['id', '1', 'колонка моделі (Django додав сам)'],
+    ['title', '"Вивчити DRF"', 'колонка моделі'],
+    ['content', '"serializers, viewsets"', 'колонка моделі'],
+    ['priority', '3', 'колонка моделі — число 1–4'],
+    ['priority_label', '"🟠 Високий"', 'source="get_priority_display" — метод Django для choices'],
+    ['is_pinned', 'false', 'колонка моделі; Python False → JSON false'],
+    ['notebook', '"Навчання"', 'source="notebook.title" — назва замість id; немає записника → null'],
+    ['tags', '[]', 'SlugRelatedField(slug_field="name") — список назв тегів'],
+    ['updated_at', '"…"', 'DateTimeField → рядок ISO 8601'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Вихідний серіалізатор</p>
+    <h2>Звідки береться кожне поле JSON</h2>
+    <p class="lead">Нотатка Олени «Вивчити DRF» у записнику «Навчання», пріоритет 3. Ось її JSON. Натисни поле — побачиш, звідки воно взялося.</p>
+    <div class="caption" id="cap">Натисни рядок таблиці.</div>
+    <p class="tip"><code>fields</code> — <b>завжди явний список</b>. <code>fields = "__all__"</code> віддасть і <code>user</code>, і будь-яку колонку, яку колега додасть завтра.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">GET /api/notes/1/ → поля</span>
+    <table class="tbl"><thead><tr><th>Ключ</th><th>Значення</th></tr></thead><tbody>
+      ${F.map((f, i) => `<tr class="click" data-i="${i}"><td class="mono">"${f[0]}"</td><td class="mono">${esc(f[1])}</td></tr>`).join('')}
+    </tbody></table>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    const f = F[+tr.dataset.i];
+    $('#cap', el).innerHTML = `<b>"${f[0]}"</b> ← ${esc(f[2])}`;
+  });
+});
+
+/* 17. ViewSet + роутер */
+add('router', 'DRF крок за кроком', (el) => {
+  const R = [
+    ['GET', '/api/notes/', 'list', 'selectors.get_user_notes', '200', 'Список нотаток Олени: [("Вивчити DRF", "🟠 Високий", "Навчання"), ("Купити квитки", "🟡 Середній", None)].'],
+    ['POST', '/api/notes/', 'create', 'services.create_note', '201', 'Нова нотатка «Здати проєкт», власник — olena.'],
+    ['GET', '/api/notes/{id}/', 'retrieve', 'selectors.get_note_detail', '200', 'Одна нотатка — лише своя; чужа → 404.'],
+    ['PATCH', '/api/notes/{id}/', 'partial_update', 'services.update_note', '200', 'Змінює лише надіслані поля: title новий, priority лишився 4.'],
+    ['DELETE', '/api/notes/{id}/', 'destroy', 'services.delete_note', '204', 'Видалено; тіла відповіді немає.'],
+    ['POST', '/api/notes/{id}/pin/', 'pin (@action)', 'services.toggle_pin_note', '200', 'Власна дія: is_pinned → True. Адресу роутер додав сам.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кроки 4–5 · ViewSet і роутер</p>
+    <h2>Один клас — шість адрес</h2>
+    <p class="lead"><b>ViewSet</b> — клас, де кожна дія над ресурсом — метод: <code>list</code>, <code>create</code>, <code>retrieve</code>, <code>partial_update</code>, <code>destroy</code>. <b>Роутер</b> сам перетворює методи на адреси.</p>
+    ${codeLines([
+      ['# hello_project/urls.py', 'dim'],
+      ['router = DefaultRouter()', ''],
+      ['router.register("notes", NoteViewSet, basename="note")', 'ok'],
+      ['urlpatterns = [ …,', ''],
+      ['    path("api/", include(router.urls)),', 'ok'],
+      ['    path("api/schema/", SpectacularAPIView.as_view(), name="schema"), … ]', ''],
+    ])}
+    <p class="tip">Власна дія — декоратор <code>@action(detail=True, methods=["post"])</code> над методом <code>pin</code>. Роутер додасть <code>/api/notes/{id}/pin/</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни запит</span>
+    <table class="tbl"><thead><tr><th>Запит</th><th>Метод ViewSet</th><th>Успіх</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td><span class="m ${r[0] === 'DELETE' ? 'PATCH' : r[0]}">${r[0]}</span> <span class="mono">${esc(r[1])}</span></td><td class="mono">${r[2]}</td><td><span class="pill ok">${r[4]}</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">Натисни рядок — побачиш, яку функцію ядра кличе метод.</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    const r = R[+tr.dataset.i];
+    $('#cap', el).innerHTML = `<code>${r[2]}</code> → <code>${r[3]}(…)</code> → <b>${r[4]}</b><br>${esc(r[5])}`;
+  });
+});
+
+/* 18. ViewSet, а не ModelViewSet */
+add('modelviewset', 'DRF крок за кроком', (el) => {
+  const V = {
+    vs: ['ViewSet (наш вибір)', ['🔌 NoteViewSet.create', '🛃 NoteInputSerializer → validated_data', '⚙️ services.create_note(user=request.user, …)', '🗄️ Note.objects.create(…)', '💾 INSERT'], 'ok', 'ViewSet лише <b>координує</b>, як view сторінок. Усі правила (власник, теги лише свої, updated_at) — в одному сервісі, який кличуть і сторінки, і API.'],
+    mvs: ['ModelViewSet', ['🔌 ModelViewSet.create', '🛃 serializer.is_valid()', '⚠️ serializer.save()  — services пропущено', '🗄️ Note.objects.create(…)', '💾 INSERT'], 'bad', '<code>ModelViewSet</code> сам робить <code>Note.objects…</code> і <code>serializer.save()</code>. Він <b>обійшов би services</b> — правила довелось би дублювати в серіалізаторі, а сторінки й API розійшлись би.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектурне рішення</p>
+    <h2>Чому ViewSet, а не ModelViewSet</h2>
+    <p class="lead">У туторіалах DRF часто пишуть <code>ModelViewSet</code> — три рядки і повний CRUD. Чому ми пишемо методи руками?</p>
+    <p>🔮 Передбач: через що пройде <code>POST</code> у кожному варіанті? Перемикай вкладки.</p>
+    <p class="tip blue"><code>ModelViewSet</code> — добрий для прототипу без бізнес-правил. Коли правила вже живуть у services (як у нас з уроку 35) — беремо простий <code>ViewSet</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#fl', el).innerHTML = V[k][1].map(s => `<div class="node ${s.startsWith('⚠️') ? 'on' : 'done'}"><span class="nt">${esc(s)}</span></div>`).join('');
+    $('#cap', el).innerHTML = `<span class="pill ${V[k][2]}">${V[k][0]}</span> ${V[k][3]}`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('vs');
+});
+
+/* 19. API в роботі: сесія APIClient */
+add('log', 'API в роботі', (el, ctx) => {
+  const L = [
+    ['api.get("/api/notes/")  # анонім', 'Forbidden: /api/notes/\nанонім        → 403 {\'detail\': ErrorDetail(string=\'Реквізити перевірки достовірності не надані.\', code=\'not_authenticated\')}', 'bad'],
+    ['api.force_authenticate(olena); api.get("/api/notes/")', 'список        → 200 [(\'Вивчити DRF\', \'🟠 Високий\', \'Навчання\'), (\'Купити квитки\', \'🟡 Середній\', None)]', 'ok'],
+    ['api.post("/api/notes/", {"title": "Здати проєкт", "priority": 4, "user": 999})', 'створено      → 201 {\'id\': 4, \'title\': \'Здати проєкт\', \'content\': \'\', \'priority\': 4, \'priority_label\': \'🔴 Терміново\', \'is_pinned\': False, \'notebook\': None, \'tags\': []}\nвласник       → olena', 'ok'],
+    ['api.post("/api/notes/", {"title": "", "priority": 9})', 'Bad Request: /api/notes/\nпомилки       → 400 {\'title\': [\'Це поле не може бути порожнім.\'], \'priority\': [\'"9" не є коректним вибором.\']}', 'bad'],
+    ['api.post("/api/notes/", {"title": "Чужий записник", "notebook": 2})', 'Bad Request: /api/notes/\nчужий записник→ 400 [\'Недопустимий первинний ключ "2" - об\\\'єкт не існує.\']', 'bad'],
+    ['api.get("/api/notes/3/"); api.delete("/api/notes/3/")  # нотатка Боба', 'Not Found: /api/notes/3/\nNot Found: /api/notes/3/\nчужа нотатка  → 404 404', 'bad'],
+    ['api.patch("/api/notes/4/", {"title": "Здати проєкт до п\'ятниці"})', 'PATCH         → 200 Здати проєкт до п\'ятниці 4', 'ok'],
+    ['api.post("/api/notes/4/pin/")', 'pin           → 200 True', 'ok'],
+    ['api.delete("/api/notes/4/")', 'DELETE        → 204 False', 'ok'],
+  ];
+  const C = [
+    'Без входу — <b>403</b>. Метод <code>list</code> навіть не викликався.',
+    '<code>force_authenticate</code> — «увійти» без пароля, лише в тестах. Тільки нотатки Олени; Бобової немає.',
+    '<code>"user": 999</code> проігноровано: власник — <b>olena</b>, з <code>request.user</code>.',
+    'Дві помилки — <b>400</b> з повідомленнями за полями (українською, бо <code>LANGUAGE_CODE = "uk"</code>).',
+    'Чужий записник — <b>400</b>: його немає в <code>queryset</code> вхідного серіалізатора.',
+    'Чужа нотатка — <b>404</b> і на читання, і на видалення.',
+    '<code>PATCH</code> змінив лише <code>title</code>; <code>priority</code> лишився 4: <code>partial=True</code> не підставляє значень за замовчуванням.',
+    '<code>pin</code> — власна дія <code>@action</code>.',
+    '<b>204</b>, і нотатки в базі вже немає (<code>exists()</code> → False).',
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Крок 6 · викликати</p>
+    <h2>Дев’ять запитів до нашого API</h2>
+    <p class="lead">База: Олена з записником «Навчання» і двома нотатками, Боб з однією. Запити — тестовим клієнтом DRF <code>APIClient</code>. Вивід — справжній, з уроку.</p>
+    <div class="caption" id="cap">Натисни «Наступний запит».</div>
+    <p class="note">Рядки <code>Forbidden: …</code>, <code>Bad Request: …</code>, <code>Not Found: …</code> — журнал Django, не <code>print</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl">Python shell · crispy_notes_project</span>
+    <div class="steps">${L.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="out"><span class="dim">&gt;&gt;&gt; from rest_framework.test import APIClient
+&gt;&gt;&gt; api = APIClient()</span></pre>
+    <div class="controls"><button class="btn" id="f" type="button">Наступний запит</button><button class="btn ghost" id="auto" type="button">Програти все</button><button class="btn ghost" id="r" type="button">Спочатку</button></div>
+  </div>`;
+  let i = 0;
+  const base = $('#out', el).innerHTML;
+  const step = () => {
+    if (i >= L.length) return;
+    const l = L[i];
+    $('#out', el).insertAdjacentHTML('beforeend', `\n<span class="warn">&gt;&gt;&gt; ${esc(l[0])}</span>\n<span class="${l[2]}">${esc(l[1])}</span>`);
+    $('#out', el).scrollTop = 1e6;
+    $('#cap', el).innerHTML = C[i];
+    i++;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j < i));
+    $('#f', el).disabled = i >= L.length;
+  };
+  const reset = () => { i = 0; $('#out', el).innerHTML = base; $$('.steps i', el).forEach(x => x.classList.remove('on')); $('#f', el).disabled = false; $('#cap', el).innerHTML = 'Натисни «Наступний запит».'; };
+  $('#f', el).onclick = () => { ctx.run++; step(); };
+  $('#r', el).onclick = () => { ctx.run++; reset(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; reset(); while (i < L.length) { step(); await sleep(1300); if (my !== ctx.run) return; } };
+});
+
+/* 20. Коди: 403 чи 401, 404 чи 403 */
+add('codes', 'API в роботі', (el) => {
+  const Q = [
+    ['Анонім просить /api/notes/. Що поверне наш API?', ['401 Unauthorized', '403 Forbidden', '302 на сторінку входу', '200 і порожній список'], 1, 'Перший клас автентифікації — <code>SessionAuthentication</code> — не вміє «попросити» облікові дані (заголовок <code>WWW-Authenticate</code>), тому DRF відповідає <b>403</b>. Якби першим стояв <code>BasicAuthentication</code>, було б <b>401</b> із <code>WWW-Authenticate</code>.'],
+    ['Олена просить /api/notes/3/ — нотатку Боба. Що правильно повернути?', ['200 — вона ж увійшла', '403 — «це не твоє»', '404 — «такої немає»', '500'], 2, '<b>404</b>: відповідь не підтверджує, що об’єкт з таким id взагалі існує. З 403 зловмисник перебирав би id і дізнавався, які існують.'],
+    ['Олена шле "notebook": 2 — записник Боба. Що буде?', ['201, нотатка в записнику Боба', '400 — помилка поля notebook', '404', '403'], 1, '<b>400</b>: записника 2 немає в <code>queryset</code> «своїх» записників — для серіалізатора його просто не існує.'],
+  ];
+  let q = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Анонім і чужа нотатка</p>
+    <h2>Який код відповіді — і чому саме такий</h2>
+    <p class="lead">Коди — частина договору API (урок 33). Клієнт вирішує, що робити далі, саме за кодом.</p>
+    <table class="tbl"><thead><tr><th>Код</th><th>У нашому API</th></tr></thead><tbody>
+      <tr><td><span class="pill ok">200 · 201 · 204</span></td><td>успіх: прочитано · створено · видалено</td></tr>
+      <tr><td><span class="pill bad">400</span></td><td>дані не пройшли серіалізатор</td></tr>
+      <tr><td><span class="pill bad">403 (або 401)</span></td><td>не увійшов</td></tr>
+      <tr><td><span class="pill bad">404</span></td><td>немає такого серед твоїх</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне</button></div>
+  </div>`;
+  const show = () => {
+    let done = false;
+    $('#qn', el).textContent = `🔮 Передбач · ${q + 1} / ${Q.length}`;
+    $('#qq', el).textContent = Q[q][0];
+    $('#qo', el).innerHTML = Q[q][1].map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (done) return; done = true;
+      const ok = +b.dataset.j === Q[q][2];
+      $$('.opt', el)[Q[q][2]].classList.add('right'); if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[q][3]}`;
+    });
+  };
+  $('#qnext', el).onclick = () => { q = (q + 1) % Q.length; show(); };
+  show();
+});
+
+/* 21. Browsable API, схема, тести */
+add('schema', 'API в роботі', (el) => {
+  const V = {
+    browse: ['Browsable API', `<span class="dim"># браузер, після входу на сайт:</span>
+http://127.0.0.1:8000/api/notes/   <span class="dim">(спрощено)</span>
+
+<span class="ok">Note List</span>
+GET /api/notes/
+HTTP 200 OK
+Allow: GET, POST, HEAD, OPTIONS
+Content-Type: application/json
+
+[ { "id": 1, "title": "Вивчити DRF", … } ]`, 'DRF дивиться на заголовок <code>Accept</code>: браузер просить HTML — і отримує сторінку з відповіддю й заголовками. <code>curl</code> отримує чистий JSON. Вхід — той самий, що на сайті (<code>SessionAuthentication</code>).'],
+    schema: ['OpenAPI-схема', `<span class="warn">&gt;&gt;&gt; r = api.get("/api/schema/")</span>
+<span class="warn">&gt;&gt;&gt; print(r.status_code, r["Content-Type"])</span>
+<span class="ok">200 application/vnd.oai.openapi; charset=utf-8</span>
+<span class="warn">&gt;&gt;&gt; [l.strip() for l in schema.splitlines() if l.startswith("  /api/")]</span>
+<span class="ok">['/api/notes/:', '/api/notes/{id}/:', '/api/notes/{id}/pin/:', '/api/schema/:']</span>`, 'drf-spectacular будує опис API за стандартом <b>OpenAPI</b> — те, що FastAPI робить сам. Над <code>NoteViewSet</code> стоїть <code>@extend_schema_view(...)</code>: звичайний ViewSet не знає своїх серіалізаторів, тож їх описано явно.'],
+    tests: ['Тести', `<span class="dim">$ python manage.py test</span>
+Found 16 test(s).
+System check identified no issues (0 silenced).
+Creating test database for alias 'default'...
+................
+----------------------------------------------------------------------
+Ran 16 tests in 8.687s
+
+<span class="ok">OK</span>
+Destroying test database for alias 'default'...`, '<code>tests_api.py</code> — 10 тестів: анонім, чужа нотатка, чужий записник, валідація, власник від сервера, PATCH, DELETE, pin, фільтр, схема. Разом із 6 тестами сторінок — доказ, що рефакторинг нічого не зламав. Час залежить від машини.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Подивитись і перевірити</p>
+    <h2>Browsable API, OpenAPI-схема і тести</h2>
+    <p class="lead">API без документації — як бібліотека без каталогу. DRF дає три способи побачити й перевірити, що API робить те, що обіцяє.</p>
+    <p class="tip green">Зі схеми Swagger UI будує інтерактивну документацію, а Postman імпортує всі запити (урок 38).</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="r"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][1]; $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('browse');
+});
+
+/* 22. FastAPI: той самий API */
+add('fastapi', 'FastAPI поруч', (el) => {
+  const L = [
+    ['app = FastAPI(title="Notes API (FastAPI)")', 'warn', 'Увесь застосунок — один об’єкт. Ні settings.py, ні INSTALLED_APPS.'],
+    ['NOTES: dict[int, dict] = {}', 'dim', 'Дані — словник у пам’яті. Перезапуск — і нотаток немає. База для FastAPI (SQLAlchemy) — урок 39.'],
+    ['', '', ''],
+    ['class NoteIn(BaseModel):', 'ok', '<b>Pydantic-модель</b> = вхідний серіалізатор. Правила — в анотаціях типів (урок 37).'],
+    ['    title: str = Field(min_length=1, max_length=200)', '', 'Як <code>CharField(max_length=200)</code>, плюс заборона порожнього рядка.'],
+    ['    content: str = ""', '', 'Значення за замовчуванням — звичайне Python-присвоєння.'],
+    ['    priority: int = Field(1, ge=1, le=4)', '', 'Число від 1 до 4. У DRF — <code>ChoiceField(choices=PRIORITY_CHOICES)</code>.'],
+    ['    is_pinned: bool = False', '', ''],
+    ['', '', ''],
+    ['class NoteOut(NoteIn):', 'ok', '<b>Вихідна модель</b> = вихідний серіалізатор: усе з NoteIn + <code>id</code>.'],
+    ['    id: int', '', ''],
+    ['', '', ''],
+    ['@app.post("/api/notes/", status_code=201, response_model=NoteOut)', 'warn', 'Адреса, метод і код успіху — у декораторі. Роутера немає: кожна адреса — своя функція.'],
+    ['def create_note(body: NoteIn):', '', 'FastAPI бачить анотацію <code>NoteIn</code> → читає JSON-тіло і перевіряє його. Помилка → <b>422</b> ще до виклику функції.'],
+    ['    note_id = max(NOTES, default=0) + 1', '', ''],
+    ['    NOTES[note_id] = {"id": note_id, **body.model_dump()}', '', '<code>model_dump()</code> — Pydantic-модель → словник.'],
+    ['    return NOTES[note_id]', '', '<code>response_model=NoteOut</code> відфільтрує й перевірить те, що функція повертає.'],
+    ['', '', ''],
+    ['@app.get("/api/notes/{note_id}/", response_model=NoteOut)', 'warn', '<code>{note_id}</code> у шляху + анотація <code>int</code> → FastAPI сам перетворить і перевірить.'],
+    ['def get_note(note_id: int):', '', ''],
+    ['    if note_id not in NOTES:', '', ''],
+    ['        raise HTTPException(404, "Нотатку не знайдено.")', 'bad', 'Як <code>NotFound</code> у DRF: виняток → відповідь 404 з <code>{"detail": …}</code>.'],
+    ['    return NOTES[note_id]', '', ''],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Той самий API на FastAPI</p>
+    <h2>fastapi_notes.py: ті самі поля, обмеження й адреси</h2>
+    <p class="lead">У папці уроку лежить <code>fastapi_notes.py</code> — API нотаток на FastAPI: <code>list</code>, <code>create</code>, <code>get</code>, <code>patch</code>, <code>delete</code>, <code>pin</code>. Тут — скорочено.</p>
+    <div class="caption" id="cap">Натисни рядок коду.</div>
+    <p class="note">Запуск: <code>uvicorn fastapi_notes:app --reload</code> → <code>http://127.0.0.1:8000/docs</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">fastapi_notes.py (скорочено)</span>
+    ${codeLines(L.map(l => [l[0], l[1]]), 'fc')}
+  </div>`;
+  $$('#fc .ln', el).forEach((ln, j) => ln.onclick = () => {
+    $$('#fc .ln', el).forEach(x => x.classList.toggle('pick', x === ln));
+    $('#cap', el).innerHTML = L[j][2] || 'Звичайний Python.';
+  });
+});
+
+/* 23. Пліч-о-пліч */
+add('side', 'FastAPI поруч', (el) => {
+  const V = {
+    create: ['Створити', [
+      ['# api.py', 'dim'], ['def create(self, request):', ''], ['    note = services.create_note(', ''], ['        user=request.user, **self._input(request))', 'ok'], ['    return Response(', ''], ['        NoteOutputSerializer(note).data,', ''], ['        status=status.HTTP_201_CREATED)', 'ok'],
+    ], [
+      ['# fastapi_notes.py', 'dim'], ['@app.post("/api/notes/", status_code=201,', 'ok'], ['          response_model=NoteOut)', ''], ['def create_note(body: NoteIn):', 'ok'], ['    note_id = max(NOTES, default=0) + 1', ''], ['    NOTES[note_id] = {"id": note_id, **body.model_dump()}', ''], ['    return NOTES[note_id]', ''],
+    ], 'Створено  → <b>201</b> {\'title\': \'Вивчити FastAPI\', \'content\': \'\', \'priority\': 4, \'is_pinned\': False, \'id\': 1}', 'У DRF перевіряє серіалізатор, у FastAPI — анотація <code>body: NoteIn</code>. Зверни увагу: у FastAPI-версії немає <code>user</code> взагалі — вхід з’явиться в уроці 47.'],
+    errors: ['Помилка', [
+      ['POST /api/notes/  {"title": "", "priority": 9}', 'dim'], ['', ''], ['HTTP 400 Bad Request', 'bad'], ['{"title": ["Це поле не може бути порожнім."],', ''], [' "priority": ["\\"9\\" не є коректним вибором."]}', ''],
+    ], [
+      ['POST /api/notes/  {"title": "", "priority": 9}', 'dim'], ['', ''], ['HTTP 422 Unprocessable Entity', 'bad'], ['detail: [', ''], ['  loc […, "title"]    "String should have at least 1 character"', ''], ['  loc […, "priority"] "Input should be less than or equal to 4"', ''], [']', ''],
+    ], 'Обидва фреймворки відхилили обидва поля — але <b>формат різний</b>: DRF — <b>400</b> і словник «поле → список помилок», FastAPI — <b>422</b> і список <code>detail</code> з <code>loc</code> і <code>msg</code>.', 'Головне — однаковий формат помилок <b>в усьому</b> твоєму API. Клієнт пишеться під нього.'],
+    missing: ['Не знайдено', [
+      ['def _get_note(self, request, pk):', ''], ['    try:', ''], ['        return selectors.get_note_detail(request.user, pk)', 'ok'], ['    except Note.DoesNotExist:', ''], ['        raise NotFound("Нотатку не знайдено.")', 'bad'],
+    ], [
+      ['@app.get("/api/notes/{note_id}/", response_model=NoteOut)', ''], ['def get_note(note_id: int):', ''], ['    if note_id not in NOTES:', 'ok'], ['        raise HTTPException(404, "Нотатку не знайдено.")', 'bad'], ['    return NOTES[note_id]', ''],
+    ], 'немає → <b>404</b> в обох; тіло — <code>{"detail": "Нотатку не знайдено."}</code>', 'Однаковий прийом: виняток → 404. Але в DRF пошук іде <b>серед нотаток користувача</b> (захист від IDOR), а в FastAPI-версії користувачів поки немає.'],
+    docs: ['Документація', [
+      ['# settings.py', 'dim'], ['"drf_spectacular" в INSTALLED_APPS', ''], ['"DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema"', ''], ['# urls.py', 'dim'], ['path("api/schema/", SpectacularAPIView.as_view())', 'ok'], ['# + @extend_schema_view(...) над ViewSet', 'dim'],
+    ], [
+      ['# нічого не треба писати', 'dim'], ['', ''], ['GET /docs          # Swagger UI', 'ok'], ['GET /openapi.json  # схема', 'ok'], ['', ''], ['sorted(app.openapi()["paths"])', 'dim'],
+    ], 'FastAPI: <b>[\'/api/notes/\', \'/api/notes/{note_id}/\', \'/api/notes/{note_id}/pin/\']</b>', 'FastAPI будує схему з анотацій типів сам. DRF — через окремий пакет і явний опис для звичайного ViewSet.'],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Пліч-о-пліч</p>
+    <h2>Та сама дія — Django + DRF ліворуч, FastAPI праворуч</h2>
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="widget">
+    <div class="duo"><div><span class="wlabel">Django + DRF</span><div id="l"></div></div><div><span class="wlabel">FastAPI</span><div id="r"></div></div></div>
+    <div class="caption" id="res"></div>
+    <p class="tip blue" id="cap"></p>
+  </div>`;
+  const show = k => { const v = V[k]; $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#l', el).innerHTML = codeLines(v[1]); $('#r', el).innerHTML = codeLines(v[2]); $('#res', el).innerHTML = v[3]; $('#cap', el).innerHTML = v[4]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('create');
+});
+
+/* 24. Порівняльна таблиця */
+add('compare', 'FastAPI поруч', (el) => {
+  const R = [
+    ['Що це', 'повний вебфреймворк + пакет для API', 'мікрофреймворк для API'],
+    ['База даних', 'вбудований ORM + міграції', 'обираєш сам: SQLAlchemy + Alembic (урок 39)'],
+    ['Валідація', 'серіалізатори', 'Pydantic-моделі за анотаціями типів (урок 37)'],
+    ['Помилка валідації', '400, помилки за полями', '422, список detail з loc'],
+    ['Адмінка, вхід, сесії, форми', 'є з коробки', 'немає: окремі пакети або свій код'],
+    ['Документація API', 'drf-spectacular (пакет)', '/docs з коробки'],
+    ['Async', 'частково (урок 46)', 'від початку async (урок 28)'],
+    ['Коли обрати', 'сайт + адмінка + API над однією базою — як наші нотатки', 'окремий API-сервіс, парсер, ML-модель за API, багато I/O'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порівняння</p>
+    <h2>Django + DRF і FastAPI: вісім відмінностей</h2>
+    <p class="lead">Обидва дають REST API з валідацією і документацією. Різниця — у тому, <b>що навколо</b> API.</p>
+    <p>Натискай рядки, щоб відкрити відповідь для кожного інструмента.</p>
+    <p class="tip">Django Ninja — третій шлях: FastAPI-стиль (анотації, Pydantic) <b>усередині</b> Django, з його ORM і адмінкою.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th></th><th>Django + DRF</th><th>FastAPI</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td><span class="pill wait">?</span></td><td><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; tr.children[1].innerHTML = `<span class="pop">${esc(r[1])}</span>`; tr.children[2].innerHTML = `<span class="pop">${esc(r[2])}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 25. Що обрати: дерево рішень */
+add('decide', 'FastAPI поруч', (el) => {
+  const T = {
+    a: ['Потрібні HTML-сторінки, адмінка, вхід користувачів?', [['Так', 'D'], ['Ні', 'b']]],
+    b: ['Вже є Django-проєкт з цими даними?', [['Так', 'D'], ['Ні', 'c']]],
+    c: ['Окремий API-сервіс: парсер, ML, багато I/O?', [['Так', 'F'], ['Ні, простий CRUD', 'E']]],
+    D: ['✅ Django + DRF для API', 'ok', 'Як наші нотатки: сайт, адмінка і API над однією базою, спільні services.'],
+    F: ['⚡ FastAPI', 'ok', 'Як news_hub з уроку 37: окремий сервіс, async, Pydantic.'],
+    E: ['🤝 Будь-який', 'warn', 'Обирай те, що знає команда.'],
+  };
+  const CASES = [
+    ['Наші нотатки + бот', 'D'], ['Парсер новин з підсумками від LLM', 'F'], ['ML-модель за API для дашборду', 'F'], ['API до інтернет-магазину на Django', 'D'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що обрати</p>
+    <h2>Три питання — і відповідь</h2>
+    <p class="lead">Новий бекенд? Відповідай на питання праворуч.</p>
+    <span class="wlabel">🔮 Спершу передбач для прикладів</span>
+    <div class="cards">${CASES.map((c, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${c[0]}</h3><span class="fx"></span></button>`).join('')}</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Дерево рішень</span>
+    <div id="path" class="note"></div>
+    <p class="q" id="q"></p>
+    <div class="controls" id="ans"></div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Спочатку</button></div>
+  </div>`;
+  let trail = [];
+  const at = k => {
+    const t = T[k];
+    $('#path', el).textContent = trail.join(' → ');
+    if (t[1] && Array.isArray(t[1])) {
+      $('#q', el).textContent = t[0]; $('#cap', el).innerHTML = '';
+      $('#ans', el).innerHTML = t[1].map(([a, n]) => `<button type="button" class="btn ghost" data-n="${n}" data-a="${esc(a)}">${esc(a)}</button>`).join('');
+      $$('#ans .btn', el).forEach(b => b.onclick = () => { trail.push(`${t[0].split('?')[0]}? ${b.dataset.a}`); at(b.dataset.n); });
+    } else {
+      $('#q', el).textContent = t[0]; $('#ans', el).innerHTML = '';
+      $('#cap', el).innerHTML = `<span class="pill ${t[1]} pop">${esc(t[0])}</span> ${t[2]}`;
+    }
+  };
+  $('#again', el).onclick = () => { trail = []; at('a'); };
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    const r = T[CASES[+c.dataset.i][1]];
+    $('.fx', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ${r[1]} pop">${esc(r[0])}</span>` : '';
+  });
+  at('a');
+});
+
+/* 26. Типові помилки */
+add('mistakes', 'Поглиблення', (el) => {
+  const W = [
+    ['🕳️ fields = "__all__"', 'Вихідний серіалізатор віддає всі колонки — і <code>user</code>, і завтрашні.', 'Завжди явний список <code>fields</code>'],
+    ['👤 "user" у вхідному серіалізаторі', 'Клієнт може записати нотатку будь-кому — підставив чужий id.', 'Власник — лише <code>request.user</code>'],
+    ['🔓 Забув IsAuthenticated', 'API відкритий для всіх, навіть якщо сторінки за <code>@login_required</code>.', '<code>DEFAULT_PERMISSION_CLASSES</code> у settings'],
+    ['🎯 Note.objects.get(pk=pk)', 'Шукати за id без власника — IDOR: чужа нотатка за зміною числа.', '<code>get_note_detail(request.user, pk)</code> → 404'],
+    ['🔁 ModelViewSet поверх services', '<code>serializer.save()</code> обходить сервіси — правила дублюються.', 'Простий <code>ViewSet</code>, що кличе services'],
+    ['💥 int("abc") у query-параметрі', '<code>?notebook=abc</code> → 500 замість зрозумілої відповіді.', '<code>isdigit()</code> до запиту в базу → 404'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · помилки</p>
+    <h2>Шість помилок, які роблять у першому API</h2>
+    <p class="lead">Більшість із них не дають жодного винятку — API «працює», але віддає чуже або ламається на дивних даних.</p>
+    <p>Натисни картку — побачиш виправлення з нашого <code>api.py</code>.</p>
+    <p class="tip">Ловить їх <code>tests_api.py</code>: тест на анонім, на чужу нотатку, на чужий записник, на <code>"user": 999</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 27. Знайди помилку: updated_at */
+add('findbug', 'Поглиблення', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Чому updated_at не оновився?</h2>
+    <p class="lead">API віддає <code>updated_at</code>. У моделі <code>updated_at = models.DateTimeField(auto_now=True)</code>. Зберігаємо нотатку двічі по-різному.</p>
+    <p>🔮 Передбач обидва <code>print</code>, потім натисни.</p>
+    <details class="reveal"><summary>Чому так і чим це шкодить</summary>
+      <p><code>auto_now</code> виставляє час у <code>pre_save()</code> — але Django записує в базу <b>лише поля з <code>update_fields</code></b>. Якщо <code>update_note</code> не додає <code>updated_at</code>, час зміни назавжди лишається часом створення.</p>
+      <p>Шкода: <code>get_user_notes</code> сортує за <code>-updated_at</code> — відредагована нотатка не піднімається, клієнт API бачить неправдивий час. Помилка тиха. Виправлення в <code>services.py</code>: <code>update_fields=changed_fields + ['updated_at']</code>.</p>
+    </details>
+  </div>
+  <div class="widget">
+    ${codeLines([
+      ['note = Note.objects.create(user=olena, title="Стара назва")', ''],
+      ['before = note.updated_at', ''],
+      ['', ''],
+      ['note.title = "Нова назва"', ''],
+      ['note.save(update_fields=["title"])                 # лише title', 'warn'],
+      ['note.refresh_from_db()', ''],
+      ['print("лише title        →", note.updated_at != before)', ''],
+      ['', ''],
+      ['note.title = "Ще новіша назва"', ''],
+      ['note.save(update_fields=["title", "updated_at"])   # + updated_at', 'ok'],
+      ['note.refresh_from_db()', ''],
+      ['print("title + updated_at →", note.updated_at != before)', ''],
+    ])}
+    <pre class="log" id="out"><span class="dim">… вивід</span></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити</button></div>
+  </div>`;
+  $('#go', el).onclick = () => { $('#out', el).innerHTML = 'лише title        → змінився updated_at? <span class="bad">False</span>\ntitle + updated_at → змінився updated_at? <span class="ok">True</span>'; };
+});
+
+/* 28. Розібраний приклад: фільтр за записником */
+add('practice', 'Поглиблення', (el) => {
+  const Q = [
+    ['{"notebook": 1}', '200 [\'Вивчити DRF\']', 'ok', 'Свій записник «Навчання» → лише його нотатки.'],
+    ['{"notebook": 2}', 'Not Found: /api/notes/\n404 {\'detail\': ErrorDetail(string=\'Записник не знайдено.\', code=\'not_found\')}', 'bad', 'Записник Боба шукаємо <b>серед своїх</b> — його немає → 404, як чужа нотатка.'],
+    ['{"notebook": "abc"}', 'Not Found: /api/notes/\n404 {\'detail\': ErrorDetail(string=\'Записник не знайдено.\', code=\'not_found\')}', 'bad', '<code>isdigit()</code> відсік нечислове значення ще до бази — не 500.'],
+    ['{"search": "квитки"}', '200 [\'Купити квитки\']', 'ok', '<code>search</code> уже був у selector — в API з’явився одним рядком.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Практика · розібраний приклад</p>
+    <h2>GET /api/notes/?notebook=&lt;id&gt;</h2>
+    <p class="lead">Клієнту потрібні нотатки одного записника. Новий ORM-запит не потрібен — <code>selectors.get_user_notes</code> уже вміє <code>notebook=</code> (ним користується sidebar сторінок).</p>
+    ${codeLines([
+      ['def list(self, request):', ''],
+      ['    params = request.query_params', ''],
+      ['    notebook = None', ''],
+      ['    if "notebook" in params:          # лише свій записник', 'warn'],
+      ['        if params["notebook"].isdigit():', 'warn'],
+      ['            notebook = Notebook.objects.filter(user=request.user, pk=params["notebook"]).first()', 'ok'],
+      ['        if notebook is None:', ''],
+      ['            raise NotFound("Записник не знайдено.")', 'bad'],
+      ['    notes = selectors.get_user_notes(request.user, notebook=notebook, search=params.get("search"))', 'ok'],
+      ['    return Response(NoteOutputSerializer(notes, many=True).data)', ''],
+    ])}
+    <p class="note">Далі сам: <code>?archived=true</code> (у selector вже є <code>archived=</code>) і <code>/api/notebooks/</code> за тим самим рецептом — у ноутбуці заняття.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Передбач код відповіді, потім натисни</span>
+    <div class="tabs">${Q.map((q, i) => `<button class="btn ghost t" data-i="${i}" type="button">${esc(q[0])}</button>`).join('')}</div>
+    <pre class="log" id="out"><span class="dim">r = api.get("/api/notes/", query)</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $$('.t', el).forEach(b => b.onclick = () => {
+    $$('.t', el).forEach(x => x.classList.toggle('sel', x === b));
+    const q = Q[+b.dataset.i];
+    $('#out', el).innerHTML = `<span class="dim">r = api.get("/api/notes/", ${esc(q[0])})</span>\n<span class="${q[2]}">${esc(q[1])}</span>`;
+    $('#cap', el).innerHTML = q[3];
+  });
+});
+
+/* 29. Продакшн */
+add('production', 'Поглиблення', (el) => {
+  const P = [
+    ['🔑 Токени замість пароля', 'Basic-вхід шле пароль у кожному запиті. Мобільним клієнтам і ботам дають токени.', 'урок 41'],
+    ['🔒 Лише HTTPS', 'Basic-заголовок — це base64, не шифрування. Без HTTPS його прочитає будь-хто в мережі.', 'Nginx + сертифікат'],
+    ['📄 Пагінація', 'Список з 10 000 нотаток в одній відповіді — повільно. DRF має класи пагінації (<code>DEFAULT_PAGINATION_CLASS</code>).', 'DRF pagination'],
+    ['⏱️ Обмеження частоти', 'Бот у циклі може «покласти» сервер. DRF має throttling — ліміт запитів на користувача.', 'DRF throttling'],
+    ['🌍 Інший домен фронтенду', 'Браузер блокує запити з іншого домену без CORS-заголовків.', 'django-cors-headers'],
+    ['🧪 Тести в CI', 'Ті самі 16 тестів запускаються самі на кожну зміну.', 'урок 51'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · продакшн</p>
+    <h2>Що додають до API перед справжнім запуском</h2>
+    <p class="lead">Наш API — навчальний і правильний за архітектурою. Для інтернету йому бракує кількох речей. Жодна з них не змінює ViewSet — лише налаштування й оточення.</p>
+    <p class="note">Глибше — у Django-книзі: ${book('06_application_architecture/drf_rest_api_full/', 'REST API: Django REST Framework')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шість речей для продакшну</span>
+    <div class="cards">${P.map(p => `<div class="card"><h3>${p[0]}</h3><span class="note">${p[1]}</span><span class="pill info" style="align-self:flex-start">${p[2]}</span></div>`).join('')}</div>
+  </div>`;
+});
+
+/* 30. Що далі */
+add('route', 'Що далі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Куди далі: дві гілки курсу</h2>
+    <p class="lead">Django-гілка продовжує нотатки. FastAPI-гілка з уроку 37 будує <b>новинний агрегатор</b> — і там FastAPI розкриється повністю.</p>
+    <p>Цей урок — огляд. Покрокова практика DRF — у ноутбуці заняття; теорія — у довіднику Django-книги.</p>
+    <p class="tip green">Порядок читання після уроку: REST API (DRF) → Serializers → Object-Level Permissions.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Наступні уроки</span>
+    <div class="route">
+      <span class="ls">37</span><span>Типізація й Pydantic — перший крок новинного агрегатора</span>
+      <span class="ls">38</span><span>FastAPI, Postman і OpenAPI</span>
+      <span class="ls">39</span><span>База для FastAPI: SQLAlchemy + Alembic</span>
+      <span class="ls">41</span><span>Вхід за токенами для API, спільний доступ до нотаток</span>
+      <span class="ls">48</span><span>Telegram-бот — той самий клієнт, для якого ми робили API</span>
+    </div>
+    <span class="wlabel">Django-книга</span>
+    <div class="route">
+      <span class="ls">крок</span><span><a href="${TUT}10_rest_api/" target="_blank" rel="noopener">Zero to Hero · REST API</a> — покроково</span>
+      <span class="ls">DRF</span><span>${book('06_application_architecture/drf_rest_api_full/', 'REST API: Django REST Framework')} — ViewSet, router, lifecycle API-запиту</span>
+      <span class="ls">серіал.</span><span>${book('06_application_architecture/django_serializers_full/', 'Serializers')} · ${book('06_application_architecture/services_selectors_full/', 'Services, Selectors & Serializers')}</span>
+      <span class="ls">права</span><span><a href="${TUT}05_auth_and_security/object_permissions/" target="_blank" rel="noopener">Object-Level Permissions</a> · ${book('07_auth_and_security/permissions_full/', 'Дозволи та групи')}</span>
+      <span class="ls">vs</span><span>${book('06_application_architecture/django_ninja_templates_full/', 'Django Ninja')} · ${book('02_django_core/wsgi_vs_asgi/', 'WSGI vs ASGI')}</span>
+      <span class="ls">тести</span><span><a href="${TUT}06_testing/test_views/" target="_blank" rel="noopener">Тестування views</a> · ${book('08_testing_and_quality/django_testing_full/', 'Django Testing')}</span>
+    </div>
+    <p class="note">FastAPI-книга: <a href="https://nikoriakviktor.github.io/news_hub/" target="_blank" rel="noopener">news_hub</a>.</p>
+  </div>`;
+});
+
+/* 31. Квіз */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Що змінилось у models.py, views.py і шаблонах у рефакторингу 3?', ['Усе переписано під JSON', 'Нічого', 'Додано поле api', 'Видалено форми'], 1, 'API додався <b>поруч</b>: новий <code>api.py</code>, налаштування, адреси й тести. Старі тести сторінок проходять — це доказ.'],
+    ['Навіщо два серіалізатори замість одного ModelSerializer?', ['Так швидше', 'Клієнт бачить більше, ніж може змінити', 'DRF вимагає два', 'Для міграцій'], 1, 'Вихід показує <code>id</code>, <code>priority_label</code>, назву записника, <code>updated_at</code>; вхід приймає лише дозволене.'],
+    ['Що станеться з "user": 999 у тілі POST?', ['Нотатку отримає користувач 999', '400', 'Поле проігноровано, власник — request.user', '500'], 2, 'Поля <code>user</code> немає у вхідному серіалізаторі — його відкинуто.'],
+    ['Чому ViewSet, а не ModelViewSet?', ['ModelViewSet застарів', 'ModelViewSet обійшов би services/selectors', 'ViewSet швидший', 'Роутер не працює з ModelViewSet'], 1, '<code>ModelViewSet</code> сам робить ORM-запити й <code>save()</code> — правила застосунку довелося б дублювати.'],
+    ['Чому чужа нотатка — 404, а не 403?', ['Так простіше', '404 не підтверджує, що об’єкт існує', '403 у DRF немає', 'Через роутер'], 1, 'Зловмисник не дізнається, які id існують.'],
+    ['Анонім → 403, а не 401. Чому?', ['Помилка DRF', 'Перший клас автентифікації — сесійний, він не шле WWW-Authenticate', 'Через CSRF', 'Через IsAdminUser'], 1, 'З <code>BasicAuthentication</code> першим було б 401 з <code>WWW-Authenticate</code>.'],
+    ['{"title": "", "priority": 9} — що відповість FastAPI-версія?', ['400', '422', '404', '201'], 1, 'FastAPI (Pydantic) повертає <b>422</b> зі списком <code>detail</code>; DRF — 400 з помилками за полями.'],
+    ['Сайт, адмінка й API над однією базою. Що обрати?', ['FastAPI', 'Django + DRF', 'Flask', 'Без різниці'], 1, 'Саме наш випадок: «батарейки» Django + спільні services для сторінок і API.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань про API</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 32. Підсумок */
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>API — <b>другий вхід</b> до тих самих services і selectors; моделі й сторінки не змінюються.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>Серіалізатор</b> — форма для JSON: вхідний приймає дозволене, вихідний показує явний список полів.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>ViewSet + роутер</b>: методи класу стають адресами; помилки — винятки, DRF робить з них 400 і 404.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Власник — з <code>request.user</code>, об’єкт — серед своїх: чужий id дає <b>404</b>.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Сайт + адмінка + API над однією базою — <b>Django + DRF</b>; окремий async API-сервіс — <b>FastAPI</b>.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг запиту</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['клієнт: POST /api/notes/ + JSON', 'router → NoteViewSet.create', 'автентифікація + IsAuthenticated', 'NoteInputSerializer → validated_data', 'services.create_note(user=request.user, …)', 'NoteOutputSerializer → JSON', '201 Created'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

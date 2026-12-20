@@ -5,11 +5,95 @@
 із **Navbar, картками, формами, алертами і адмін-панеллю**.
 
 > **Попередні знання:**
-> Цей проєкт — продовження `simple_django_project`.
+> Цей проєкт — продовження `hello_project` з уроку 34 (`module_4/lessons/lesson_34_django_intro/hello_project`).
+> Django-книга: маршрут [Zero to Hero](https://nikoriakviktor.github.io/notes_chat_app/tutorials/), цей проєкт — [крок 2: ModelForm і CRUD](https://nikoriakviktor.github.io/notes_chat_app/tutorials/02_first_model/modelform_and_crud/).
 > Ти вже маєш розуміти: що таке View, URL, Model, Template.
 > Якщо ні — спочатку пройди урок 34 курсу: `module_4/lessons/lesson_34_django_intro/hello_project`.
 
 ---
+
+## Коротко про проєкт
+
+Урок 35, рефакторинг 1 з 2: сайт нотаток з уроку 34 отримує вигляд і форми. Другий рефакторинг —
+[`crispy_notes_project`](../crispy_notes_project/) (той самий урок). Розбір уроку в книзі курсу:
+[урок 35 «Django: forms, HTML practice»](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_35/).
+
+- [Що змінилось порівняно з hello_project (урок 34)](#що-змінилось-порівняно-з-hello_project-урок-34)
+- [Карта коду](#карта-коду)
+- [Запуск крок за кроком](#покрокові-інструкції) — кроки 1–7 нижче
+- [Що відкрити](#що-відкрити)
+
+### Що змінилось порівняно з hello_project (урок 34)
+
+| Що | Урок 34 (`hello_project`) | Урок 35 (`django_bootstrap_project`) | Навіщо |
+|---|---|---|---|
+| Нотатки на сайті | лише список `/notes/` | повний CRUD: список, деталь, створення, редагування, видалення | користувачу не потрібна адмінка, щоб працювати з нотатками |
+| Форма | немає | `hello_app/forms.py` — `NoteForm(ModelForm)` з Bootstrap-класами у `widgets` | Django сам перевіряє дані (`is_valid()`) і показує помилки біля полів |
+| Після POST | — | redirect + flash-повідомлення (`messages`) — патерн PRG | F5 після збереження не створює дублікат |
+| Шаблони | один `note_list.html` з голим HTML | `base.html` (Bootstrap 5 з CDN, navbar, алерти) + 4 сторінки через `{% extends %}` | спільний каркас пишемо один раз |
+| Адмінка | стандартна | `django-unfold` (Tailwind), `NoteAdmin` з пошуком і фільтром за датою | зручніша адмінка без власного HTML |
+| Налагодження | — | `django-debug-toolbar` (панель SQL праворуч) | видно, скільки запитів до бази робить сторінка |
+| Модель `Note` | `title`, `content`, `is_pinned`, `priority`, `created_at` | `title`, `content`, `created_at` — фокус уроку на формах і шаблонах | `is_pinned` і `priority` повертаються в `crispy_notes_project` |
+| Тести | 3 | 8: валідація форми, PRG, 404, видалення лише POST, CSRF | форма — новий вхід даних, його треба перевіряти |
+
+### Карта коду
+
+| Файл | Роль |
+|---|---|
+| `hello_project/settings.py` | `unfold` перед `django.contrib.admin`, `django_bootstrap5`, `debug_toolbar`, `MESSAGE_TAGS` → класи Bootstrap-алертів |
+| `hello_project/urls.py` | `admin/`, застосунок `hello_app` (namespace `hello_app`), маршрути Debug Toolbar |
+| `hello_app/models.py` | модель `Note` |
+| `hello_app/forms.py` | `NoteForm` — поля `title`, `content`, Bootstrap-класи у віджетах |
+| `hello_app/views.py` | `index`, `note_list`, `note_detail`, `note_create`, `note_edit`, `note_delete` (GET — підтвердження, POST — видалення) |
+| `hello_app/urls.py` | `/`, `/notes/`, `/notes/new/`, `/notes/<pk>/`, `/notes/<pk>/edit/`, `/notes/<pk>/delete/` |
+| `hello_app/admin.py` | Unfold-адмінка: `NoteAdmin`, перереєстровані `User` і `Group` |
+| `hello_app/templates/hello_app/base.html` | каркас сторінки: Bootstrap CDN, navbar, flash-повідомлення, footer |
+| `hello_app/templates/hello_app/note_*.html` | список (картки), деталь, форма, підтвердження видалення |
+| `hello_app/tests.py` | 8 тестів форм і views |
+| `requirements.txt` | Django 5.2, django-debug-toolbar, django-bootstrap5, django-unfold |
+
+### Що відкрити
+
+Після кроків 1–7 (`python manage.py runserver`):
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| http://127.0.0.1:8000/notes/ | список нотаток — Bootstrap-картки | Звузь вікно браузера: картки перестроюються 3 → 2 → 1 в ряд |
+| http://127.0.0.1:8000/notes/new/ | форма створення | Надішли порожній заголовок — помилка під полем, введене не зникає; потім збережи — зелений алерт і redirect |
+| http://127.0.0.1:8000/notes/1/ | деталь нотатки | Відкрий неіснуючий id (наприклад `/notes/999/`) — 404 |
+| http://127.0.0.1:8000/notes/1/edit/ | редагування | Зміни заголовок — після збереження потрапиш на деталь з алертом «оновлено» |
+| http://127.0.0.1:8000/notes/1/delete/ | підтвердження видалення | GET лише питає; видаляє тільки кнопка (POST) |
+| http://127.0.0.1:8000/admin/ | адмінка Unfold | Пошук за початком заголовка, фільтр за датою |
+| http://127.0.0.1:8000/ | «Hello, Django!» з уроку 34 | — |
+
+Праворуч на кожній сторінці — Django Debug Toolbar: вкладка SQL показує запити до бази.
+API і Swagger тут немає — JSON API з'явиться в уроці 36.
+
+---
+
+## Спершу: від HTML і CSS до Bootstrap (25 хвилин)
+
+Перед фазами А–З відкрий у браузері презентацію **`../Як працює Bootstrap.html`** (папка уроку 35, працює офлайн, ← → для навігації).
+Вона йде від основ до Bootstrap: **дизайн** (що головне, ескіз коробками) → **HTML** (дерево, правильні теги, block/inline, `class`) → **CSS** (правило, box model, flexbox, media query — сторінку нотаток пишемо руками) → **Bootstrap** як той самий CSS, тільки готовий. Основи в книзі: [HTML](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/html_basics_full/), [CSS](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/css_basics_full/), [дизайн](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/design_foundations_full/).
+
+Інші презентації уроку — для наступного проєкту, [`crispy_notes_project`](../crispy_notes_project/):
+
+- **`../Карта проєкту CrispyNotes.html`** — увесь наступний проєкт на одному малюнку: частини і що між ними передається.
+- **`../Як працює Crispy.html`** — як ручна Bootstrap-розмітка форми з цього проєкту стає одним тегом `{% crispy form %}`.
+- **`../Селектори і сервіси.html`** — куди йдуть дані після форми: хто читає базу, хто її змінює.
+
+Далі — те, без чого класи в цьому проєкті виглядають магією:
+
+| Ідея | Що побачиш у презентації | Де в коді проєкту |
+|---|---|---|
+| Сторінка — коробки в коробках | клікаєш коробку — бачиш її клас | `base.html`: `navbar`, `container`; `note_list.html`: `row`, `col`, `card` |
+| 12 колонок — лінійка | `col-4 + col-4 + col-4 = 12`, `7 + 7` → перенос | `note_form.html`: `col-12 col-md-8 col-lg-6` |
+| `container → row → col → вміст` | червона лінія: що буде, якщо пропустити `col` | `note_list.html`, `note_form.html` |
+| `md` = «від 768px і ширше» | тягнеш ширину — картки 1 → 2 → 3 в ряд | `row-cols-1 row-cols-md-2 row-cols-lg-3` |
+| Хто що робить | крок за кроком: view → context → шаблон → HTML → CSS у браузері → пікселі | `views.note_list` не знає про колонки |
+| Розбір шаблону | клік на рядок `note_list.html` ↔ коробка на екрані | `hello_app/templates/hello_app/note_list.html` |
+
+Теорія з живими прикладами (справжній Bootstrap, повзунок ширини, редагований HTML): [книга, розділ Bootstrap 5, §1–6](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#designer).
 
 ## Навчальна карта
 
@@ -19,13 +103,13 @@
 | Крок | Що робимо | Читай теорію |
 |------|-----------|--------------|
 | А | HTML-структура, `<!DOCTYPE>`, семантика | [HTML_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/html_basics_full/) §0–5 |
-| Б | Підключення Bootstrap CDN | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §0–2 |
+| Б | Підключення Bootstrap CDN | [BOOTSTRAP_5.md §0](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#what) — що таке Bootstrap, [BOOTSTRAP_5.md §7](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#setup) — підключення |
 | В | `base.html` — Template Inheritance, Sticky Footer | [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §3–5, CSS_BASICS.md §9 |
-| Г | Navbar + Grid | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §5–6 |
-| Д | Card Grid для нотаток | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §6 |
-| Е | Форми + django-bootstrap5 | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §9, [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §7 |
-| Ж | Django Messages → Bootstrap Alerts | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §4 |
-| З | Modal — підтвердження видалення | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §8 |
+| Г | Navbar + Grid | [BOOTSTRAP_5.md §1](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#designer) коробки, [BOOTSTRAP_5.md §2](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#grid) сітка, [BOOTSTRAP_5.md §9](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#components) Navbar |
+| Д | Card Grid для нотаток | [BOOTSTRAP_5.md §3](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#breakpoints) breakpoints, [BOOTSTRAP_5.md §6](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#project-map) розбір `note_list.html` |
+| Е | Форми + django-bootstrap5 | [BOOTSTRAP_5.md §6](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#project-map) розбір `note_form.html`, §11 Форми, [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §7 |
+| Ж | Django Messages → Bootstrap Alerts | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §12 Alerts |
+| З | Modal — підтвердження видалення | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §13 Modal |
 | И | Django Debug Toolbar | [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §9 |
 | І | Unfold Admin — Tailwind-стилізований адмін | [DJANGO_ADMIN_UNFOLD.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_admin_unfold_full/) §2, §7 |
 
@@ -34,7 +118,7 @@
 ## Що ти отримаєш в результаті
 
 ```
-http://localhost:8000/             →  Головна (редирект на /notes/)
+http://localhost:8000/             →  Hello, Django! (з уроку 34)
 http://localhost:8000/notes/       →  Список нотаток — Bootstrap Cards
 http://localhost:8000/notes/new/   →  Форма створення — Bootstrap Form
 http://localhost:8000/notes/1/     →  Деталь нотатки
@@ -89,7 +173,7 @@ django_bootstrap_project/        ← ти зараз тут
 `View → Tool Windows → Terminal` — відкриє термінал вже в папці проєкту.
 
 **Звичайний термінал** (з кореня репозиторію):
-```bash
+```
 cd module_4\lessons\lesson_35_django_forms\django_bootstrap_project
 ```
 
@@ -128,8 +212,15 @@ source venv/bin/activate
 
 ### Крок 4 — Встанови залежності
 
-```bash
+Онови pip:
+
+```
 python -m pip install --upgrade pip
+```
+
+Встанови залежності:
+
+```
 pip install -r requirements.txt
 ```
 
@@ -143,9 +234,11 @@ pip install -r requirements.txt
 | `django-unfold>=0.40` | Tailwind-стилізований Django Admin |
 
 Перевір:
-```bash
-python -m django --version  # → 5.2.x
 ```
+python -m django --version
+```
+
+Має показати `5.2.x`.
 
 ---
 
@@ -167,6 +260,7 @@ python manage.py migrate
 
 ```bash
 python manage.py createsuperuser
+
 ```
 
 ```
@@ -249,7 +343,7 @@ def note_list(request):
 ## Фаза Б — Підключення Bootstrap 5
 
 > **Теорія:**
-> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §0–2 —
+> Прочитай [BOOTSTRAP_5.md §0](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#what) і [BOOTSTRAP_5.md §7](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#setup) —
 > навіщо Bootstrap, Mobile First філософія, як підключати через CDN.
 > Прочитай [CSS_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/css_basics_full/) §0 —
 > CSS Rendering Pipeline, щоб розуміти чому Bootstrap CSS підключається в `<head>`.
@@ -300,7 +394,7 @@ MESSAGE_TAGS = {
 > Django Messages (флеш-повідомлення після POST) мають свої рівні: `success`, `error`, тощо.
 > Bootstrap Alert використовує `alert-success`, `alert-danger`.
 > `MESSAGE_TAGS` робить маппінг між ними.
-> Докладніше: [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §4 — Bootstrap Alerts.
+> Докладніше: [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §12 — Bootstrap Alerts.
 
 ### Крок Б2 — Оновлення urls.py
 
@@ -324,7 +418,7 @@ urlpatterns = [
 > **Теорія:**
 > Прочитай [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §3–5 —
 > Template Inheritance, `{% extends %}`, `{% block %}`.
-> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §5 — Navbar компонент.
+> Прочитай [BOOTSTRAP_5.md §9](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#components) — Navbar компонент.
 
 Django шукає шаблони в `<app>/templates/`.
 Створимо `base.html` **за межами** `hello_app/templates/hello_app/` —
@@ -469,7 +563,7 @@ hello_app/templates/
         Теорія: BOOTSTRAP_5.md §8 — Bootstrap JS Architecture.
     -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
-            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmAgD0SnMiKKmFClVgaFa11iGj0E"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
             crossorigin="anonymous" defer></script>
 
     <!-- Слот для JS конкретних сторінок -->
@@ -533,7 +627,7 @@ hello_app/templates/
 ## Фаза Г — Список нотаток з Bootstrap Cards
 
 > **Теорія:**
-> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §6 — Card Grid, `row-cols-*`, `h-100`.
+> Прочитай [BOOTSTRAP_5.md §2](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#grid)–3 — сітка і breakpoints, [BOOTSTRAP_5.md §6](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#project-map) — розбір цього шаблону: `row-cols-*`, `h-100`.
 > Прочитай [CSS_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/css_basics_full/) §9–10 — Flexbox та Grid (Bootstrap побудований на них).
 
 ### Крок Г1 — Перепиши `hello_app/templates/hello_app/note_list.html`
@@ -699,7 +793,7 @@ hello_app/templates/
 ## Фаза Д — Форма нотатки з Bootstrap
 
 > **Теорія:**
-> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §9 — Bootstrap Forms.
+> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §11 — Bootstrap Forms.
 > Прочитай [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §7 — Bootstrap Forms in Django.
 > Прочитай [HTML_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/html_basics_full/) §5 — HTML Forms, input types.
 
@@ -873,7 +967,7 @@ urlpatterns = [
 ## Фаза Е — Шаблони для деталей, форми і видалення
 
 > **Теорія:**
-> Прочитай [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §9 — Form validation, invalid-feedback.
+> Прочитай [BOOTSTRAP_5.md §6](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#project-map) — форма по центру, `form-control`, `invalid-feedback`; §11 — Bootstrap Forms.
 > Прочитай [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §7 — django-bootstrap5 тег.
 
 ### Крок Е1 — `hello_app/templates/hello_app/note_detail.html`
@@ -1237,8 +1331,15 @@ class NoteAdmin(ModelAdmin):
 Якщо ти **не змінював** `models.py` — цей крок пропусти.
 Якщо додав поля — виконай:
 
-```bash
+Зафіксувати план:
+
+```
 python manage.py makemigrations
+```
+
+Застосувати до БД:
+
+```
 python manage.py migrate
 ```
 
@@ -1299,30 +1400,636 @@ Toolbar вже підключений (ми додали в Settings і URLs).
 
 ## Підсумок: всі команди по порядку
 
-```bash
-# 1. Відкрий папку проєкту
+**1. Перейди в папку проєкту (з кореня репозиторію курсу):**
+
+```
 cd module_4\lessons\lesson_35_django_forms\django_bootstrap_project
+```
 
-# 2. Створи і активуй venv
+**2. Створи virtual environment:**
+
+```
 python -m venv venv
-venv\Scripts\activate       # Windows
-# source venv/bin/activate  # Linux/Mac
+```
 
-# 3. Встанови залежності
+**3. Активуй його — Windows (PowerShell):**
+
+```
+venv\Scripts\Activate.ps1
+```
+
+**4. …або Linux / Mac:**
+
+```
+source venv/bin/activate
+```
+
+**5. Онови pip:**
+
+```
+python -m pip install --upgrade pip
+```
+
+**6. Встанови залежності:**
+
+```
 pip install -r requirements.txt
+```
 
-# 4. Застосуй міграції
+**7. Створи таблиці в базі даних:**
+
+```
 python manage.py migrate
+```
 
-# 5. Створи адміністратора
+**8. Створи адміністратора:**
+
+```
 python manage.py createsuperuser
+```
 
-# 6. Запусти сервер
+**9. Запусти сервер і відкрий http://127.0.0.1:8000/notes/ :**
+
+```
 python manage.py runserver
-# → http://localhost:8000/notes/
+```
+
+**10. Запусти тести (у другому терміналі або після `Ctrl + C`):**
+
+```
+python manage.py test
 ```
 
 ---
+
+<!-- FULL-BUILD:START -->
+## Повний код проєкту — фінальний стан файлів
+
+> У фазах вище файли змінювались частинами. Тут — **фінальний** вигляд кожного файлу, де змін було кілька, повністю. Звіряй свій код саме з ним.
+> Шаблони (`base.html`, `note_list.html`, `note_detail.html`, `note_form.html`, `note_confirm_delete.html`) і `forms.py` уже наведені повністю у фазах В–Е.
+
+**`hello_project/settings.py`** — усі зміни разом: Unfold першим в `INSTALLED_APPS`, `django_bootstrap5`, Debug Toolbar, `MESSAGE_TAGS`, налаштування Unfold.
+
+```python title="hello_project/settings.py"
+"""
+Django settings for hello_project project.
+
+Generated by 'django-admin startproject' using Django 5.2.14.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/5.2/topics/settings/
+
+For the full list of settings and their values, see
+https://docs.djangoproject.com/en/5.2/ref/settings/
+"""
+
+from pathlib import Path
+
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+# Quick-start development settings - unsuitable for production
+# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = "django-insecure-wmk-@@192v7w+@r0fwb*(mocct+9g44hx4+(iumzell%mv)!#_"
+
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = True
+
+ALLOWED_HOSTS = []
+
+
+# Application definition
+
+INSTALLED_APPS = [
+    "unfold",                  # before django.contrib.admin — обов'язково першим
+    "unfold.contrib.filters",  # розширені фільтри в адмін-панелі
+    "unfold.contrib.forms",    # стилізовані form elements
+    "unfold.contrib.inlines",  # стилізовані inlines
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    'django_bootstrap5',
+    'hello_app',
+    "debug_toolbar",
+]
+
+MIDDLEWARE = [
+    "debug_toolbar.middleware.DebugToolbarMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+INTERNAL_IPS = [
+    "127.0.0.1",
+]
+
+ROOT_URLCONF = "hello_project.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "hello_project.wsgi.application"
+
+from django.contrib.messages import constants as messages
+MESSAGE_TAGS = {
+    messages.DEBUG:   'secondary',
+    messages.INFO:    'info',
+    messages.SUCCESS: 'success',
+    messages.WARNING: 'warning',
+    messages.ERROR:   'danger',
+}
+
+# Django Unfold Admin — налаштування зовнішнього вигляду адмін-панелі
+# Документація: https://unfoldadmin.com/docs/configuration/
+from django.urls import reverse_lazy
+from django.utils.translation import gettext_lazy as _
+
+UNFOLD = {
+    # Заголовок у тегу <title> браузера
+    "SITE_TITLE": "Bootstrap Notes",
+    # Великий заголовок у лівому сайдбарі
+    "SITE_HEADER": "Bootstrap Notes",
+    # Підзаголовок під SITE_HEADER
+    "SITE_SUBHEADER": "Управління нотатками",
+    # Показувати кнопку "History" на сторінці редагування
+    "SHOW_HISTORY": True,
+    # Показувати кнопку "View on site" (якщо є get_absolute_url)
+    "SHOW_VIEW_ON_SITE": False,
+    # Кнопка "← Назад" у хедері форми редагування
+    "SHOW_BACK_BUTTON": True,
+    # Сайдбар — структура навігаційного меню
+    "SIDEBAR": {
+        "show_search": False,        # пошук по назвах додатків
+        "show_all_applications": False,  # посилання "всі додатки"
+        "navigation": [
+            {
+                "title": _("Контент"),
+                "separator": False,   # горизонтальна лінія над секцією
+                "collapsible": False, # можна згортати/розгортати
+                "items": [
+                    {
+                        "title": _("Нотатки"),
+                        # Іконки — Material Symbols: https://fonts.google.com/icons
+                        "icon": "description",
+                        "link": reverse_lazy("admin:hello_app_note_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": _("Доступ"),
+                "separator": True,
+                "collapsible": False,
+                "items": [
+                    {
+                        "title": _("Користувачі"),
+                        "icon": "people",
+                        "link": reverse_lazy("admin:auth_user_changelist"),
+                    },
+                    {
+                        "title": _("Групи"),
+                        "icon": "group",
+                        "link": reverse_lazy("admin:auth_group_changelist"),
+                    },
+                ],
+            },
+        ],
+    },
+}
+
+# Database
+# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
+
+# Password validation
+# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+    },
+]
+
+
+# Internationalization
+# https://docs.djangoproject.com/en/5.2/topics/i18n/
+
+LANGUAGE_CODE = "uk"
+
+TIME_ZONE = "UTC"
+
+USE_I18N = True
+
+USE_TZ = True
+
+
+# Static files (CSS, JavaScript, Images)
+# https://docs.djangoproject.com/en/5.2/howto/static-files/
+
+STATIC_URL = "static/"
+
+# Default primary key field type
+# https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+```
+
+**`hello_project/urls.py`**
+
+```python title="hello_project/urls.py"
+"""
+URL configuration for hello_project project.
+
+The `urlpatterns` list routes URLs to views. For more information please see:
+    https://docs.djangoproject.com/en/5.2/topics/http/urls/
+Examples:
+Function views
+    1. Add an import:  from my_app import views
+    2. Add a URL to urlpatterns:  path('', views.home, name='home')
+Class-based views
+    1. Add an import:  from other_app.views import Home
+    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
+Including another URLconf
+    1. Import the include() function: from django.urls import include, path
+    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+"""
+
+from django.contrib import admin
+from django.urls import path, include
+from debug_toolbar.toolbar import debug_toolbar_urls
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('', include('hello_app.urls', namespace='hello_app')),
+] + debug_toolbar_urls()
+```
+
+**`hello_app/models.py`** — модель не змінювалась (лише коментарі пояснюють кожне поле):
+
+```python title="hello_app/models.py"
+from django.db import models
+
+
+class Note(models.Model):
+    """
+    Модель = Python-клас що описує таблицю в базі даних.
+
+    Django ORM автоматично:
+        - створює таблицю 'hello_app_note' в db.sqlite3
+        - генерує поле id (PRIMARY KEY AUTOINCREMENT) автоматично
+        - дає API: Note.objects.all(), Note.objects.create(...) тощо
+    """
+
+    # CharField → VARCHAR в SQL, обмежена довжина рядка
+    title = models.CharField(
+        max_length=200,          # максимум 200 символів
+        verbose_name='Заголовок' # назва поля в адмін-панелі
+    )
+
+    # TextField → TEXT в SQL, необмежений текст
+    content = models.TextField(
+        blank=True,              # поле необов'язкове у формі
+        verbose_name='Текст'
+    )
+
+    # DateTimeField з auto_now_add=True → TIMESTAMP
+    # автоматично записує час створення запису
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Створено'
+    )
+
+    def __str__(self):
+        # Це рядкове представлення об'єкта.
+        # Відображається в адмін-панелі замість "Note object (1)"
+        return self.title
+
+    class Meta:
+        verbose_name = 'Нотатка'
+        verbose_name_plural = 'Нотатки'
+        ordering = ['-created_at']  # нові нотатки — першими
+```
+
+**`hello_app/urls.py`**
+
+```python title="hello_app/urls.py"
+from django.urls import path
+from . import views
+
+# app_name — обов'язково якщо в головному urls.py вказано namespace=
+# Дозволяє звертатись до маршрутів як: 'hello_app:index', 'hello_app:about'
+app_name = "hello_app"
+
+urlpatterns = [
+    path('', views.index, name='index'),
+    path('notes/', views.note_list, name='note_list'),
+    path('notes/new/', views.note_create, name='note_create'),
+    path('notes/<int:pk>/', views.note_detail, name='note_detail'),
+    path('notes/<int:pk>/edit/', views.note_edit, name='note_edit'),
+    path('notes/<int:pk>/delete/', views.note_delete, name='note_delete'),
+]
+```
+
+**`hello_app/views.py`** — `index`/`about` з уроку 34 і п'ять CRUD-view за шаблоном PRG:
+
+```python title="hello_app/views.py"
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages   # ← Django Messages
+
+# Create your views here.
+from django.http import HttpResponse
+
+from .models import Note              # ← імпортуємо модель
+from .forms import NoteForm           # ← наша форма
+
+
+def index(request):
+    """Головна сторінка — повертає просте текстове повідомлення."""
+    return HttpResponse("Hello, Django!")
+
+
+def about(request):
+    """Сторінка 'Про нас'."""
+    return HttpResponse("Це моя перша сторінка на Django!")
+
+def note_list(request):
+    """
+    Сторінка зі списком нотаток.
+
+    Що відбувається:
+    1. Note.objects.all() — робить SELECT * FROM hello_app_note ORDER BY created_at DESC
+       (порядок DESC заданий в class Meta: ordering = ['-created_at'])
+    2. render() — бере шаблон, підставляє дані (context) і повертає HTML
+    """
+
+    # ORM запит: отримати всі нотатки з БД
+    # Результат — QuerySet: лінивий список об'єктів Note
+    notes = Note.objects.all()
+
+    # context — словник даних які передаємо в шаблон
+    # Ключ 'notes' → в шаблоні: {{ notes }}, {% for note in notes %}
+    context = {
+        'notes': notes,
+    }
+
+    # render(request, 'шлях/до/шаблону', context)
+    # Django шукає шаблон в hello_app/templates/hello_app/note_list.html
+    return render(request, 'hello_app/note_list.html', context)
+
+def note_detail(request, pk):
+    """
+    Деталь нотатки.
+    get_object_or_404: якщо note з цим pk не існує → повертає 404 (не 500).
+    Теорія: DJANGO_TEMPLATES_BOOTSTRAP.md §6 — HttpRequest/Response.
+    """
+    note = get_object_or_404(Note, pk=pk)
+    return render(request, 'hello_app/note_detail.html', {'note': note})
+
+
+def note_create(request):
+    """
+    PRG (Post/Redirect/Get) паттерн:
+    GET  → показати порожню форму
+    POST → обробити, зберегти → redirect на список (щоб F5 не дублював)
+    Без redirect: F5 після POST повторить збереження → дублікат нотатки.
+    Теорія: DJANGO_TEMPLATES_BOOTSTRAP.md §8 — PRG Pattern.
+    """
+    if request.method == 'POST':
+        form = NoteForm(request.POST)
+        if form.is_valid():
+            note = form.save()
+            # Django Message — flash-повідомлення відображається після redirect
+            messages.success(request, f'Нотатку "{note.title}" успішно створено!')
+            return redirect('hello_app:note_list')
+    else:
+        form = NoteForm()
+
+    return render(request, 'hello_app/note_form.html', {
+        'form': form,
+        'action': 'Створити',
+        'title': 'Нова нотатка',
+    })
+
+
+def note_edit(request, pk):
+    """Редагування нотатки — та само PRG, але форма ініціалізована instance=note."""
+    note = get_object_or_404(Note, pk=pk)
+
+    if request.method == 'POST':
+        form = NoteForm(request.POST, instance=note)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Нотатку "{note.title}" оновлено!')
+            return redirect('hello_app:note_detail', pk=note.pk)
+    else:
+        form = NoteForm(instance=note)  # instance заповнює форму поточними даними
+
+    return render(request, 'hello_app/note_form.html', {
+        'form': form,
+        'note': note,
+        'action': 'Зберегти зміни',
+        'title': f'Редагувати: {note.title}',
+    })
+
+
+def note_delete(request, pk):
+    """
+    Видалення через POST (не GET!).
+    GET → сторінка підтвердження.
+    POST → видалити → redirect.
+    Ніколи не видаляти через GET — це небезпечно (CSRF, prefetch).
+    Теорія: DJANGO_TEMPLATES_BOOTSTRAP.md §8 — Security, CSRF.
+    """
+    note = get_object_or_404(Note, pk=pk)
+
+    if request.method == 'POST':
+        title = note.title
+        note.delete()
+        messages.warning(request, f'Нотатку "{title}" видалено.')
+        return redirect('hello_app:note_list')
+
+    return render(request, 'hello_app/note_confirm_delete.html', {'note': note})
+```
+
+**`hello_app/admin.py`** — Unfold `ModelAdmin`:
+
+```python title="hello_app/admin.py"
+from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
+from django.contrib.auth.models import User, Group
+from django.utils.html import format_html
+
+# unfold.admin.ModelAdmin замінює стандартний django.contrib.admin.ModelAdmin.
+# Дає Tailwind-стилізований інтерфейс замість базового Django Admin.
+# Теорія: DJANGO_ADMIN_UNFOLD.md §2 — ModelAdmin.
+from unfold.admin import ModelAdmin
+from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
+
+from .models import Note
+
+
+# ── User і Group ─────────────────────────────────────────────────────────────
+# Django реєструє User і Group через власні AdminClass без Unfold.
+# Знімаємо стандартну реєстрацію і додаємо з Unfold-стилем.
+admin.site.unregister(User)
+admin.site.unregister(Group)
+
+
+@admin.register(User)
+class UserAdmin(BaseUserAdmin, ModelAdmin):
+    # Перевизначаємо стандартні форми на Unfold-версії (інакше форма без стилів)
+    form = UserChangeForm
+    add_form = UserCreationForm
+    change_password_form = AdminPasswordChangeForm
+
+
+@admin.register(Group)
+class GroupAdmin(BaseGroupAdmin, ModelAdmin):
+    pass
+
+
+# ── Note ──────────────────────────────────────────────────────────────────────
+@admin.register(Note)
+class NoteAdmin(ModelAdmin):
+    """
+    Кастомний ModelAdmin для Note з Unfold-стилізацією.
+    Теорія: DJANGO_ADMIN_UNFOLD.md §2 — ModelAdmin attributes.
+    """
+
+    list_display = ['title', 'short_content', 'created_at']
+    search_fields = ['^title', 'content']  # ^ = startswith, використовує індекс
+    list_filter = ['created_at']
+    readonly_fields = ['created_at']
+    ordering = ['-created_at']
+    list_per_page = 20
+
+    @admin.display(description='Зміст (preview)')
+    def short_content(self, obj):
+        if not obj.content:
+            return '—'
+        preview = obj.content[:80] + ('...' if len(obj.content) > 80 else '')
+        # format_html екранує значення — безпечно для user-content
+        return format_html('<span style="color:#6b7280">{}</span>', preview)
+```
+
+### Тести: `hello_app/tests.py`
+
+Вісім перевірок: заголовок обов'язковий і не довший за 200 символів; створення перенаправляє на список із повідомленням (PRG); некоректні дані повертають форму з помилками; редагування відкриває саме цю нотатку; видалення — лише через `POST`; неіснуюча нотатка дає 404; без CSRF-токена `POST` відхиляється.
+
+```python title="hello_app/tests.py"
+"""Тести CRUD на формах: PRG, повідомлення, видалення лише через POST, CSRF.
+
+    python manage.py test
+"""
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from .forms import NoteForm
+from .models import Note
+
+
+class NoteFormTests(TestCase):
+    def test_title_is_required(self):
+        form = NoteForm(data={"title": "", "content": "текст"})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(list(form.errors), ["title"])
+
+    def test_title_max_length(self):
+        self.assertFalse(NoteForm(data={"title": "x" * 201}).is_valid())
+        self.assertTrue(NoteForm(data={"title": "x" * 200}).is_valid())
+
+
+class NoteCrudTests(TestCase):
+    def test_create_redirects_to_list_with_message(self):
+        # follow=True — пройти за перенаправленням, як браузер; повідомлення — на тій сторінці
+        response = self.client.post(reverse("hello_app:note_create"), {"title": "Нова нотатка"}, follow=True)
+        self.assertEqual(response.redirect_chain, [(reverse("hello_app:note_list"), 302)])
+        self.assertContains(response, "Нотатку &quot;Нова нотатка&quot; успішно створено!")
+        self.assertEqual(Note.objects.count(), 1)
+
+    def test_invalid_data_rerenders_form(self):
+        response = self.client.post(reverse("hello_app:note_create"), {"title": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("title", response.context["form"].errors)
+        self.assertEqual(Note.objects.count(), 0)
+
+    def test_edit_uses_instance(self):
+        note = Note.objects.create(title="Стара назва")
+        url = reverse("hello_app:note_edit", args=[note.pk])
+        self.assertEqual(self.client.get(url).context["form"].initial["title"], "Стара назва")
+        self.assertRedirects(self.client.post(url, {"title": "Нова назва"}),
+                             reverse("hello_app:note_detail", args=[note.pk]))
+        note.refresh_from_db()
+        self.assertEqual(note.title, "Нова назва")
+
+    def test_delete_only_on_post(self):
+        note = Note.objects.create(title="Видали мене")
+        url = reverse("hello_app:note_delete", args=[note.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertTrue(Note.objects.filter(pk=note.pk).exists())
+        self.assertRedirects(self.client.post(url), reverse("hello_app:note_list"))
+        self.assertFalse(Note.objects.filter(pk=note.pk).exists())
+
+    def test_missing_note_is_404(self):
+        self.assertEqual(self.client.get(reverse("hello_app:note_detail", args=[99])).status_code, 404)
+
+    def test_csrf_is_enforced(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(reverse("hello_app:note_create"), {"title": "Без токена"})
+        self.assertEqual(response.status_code, 403)
+```
+
+Запусти:
+
+```
+python manage.py test
+```
+
+Має закінчитись `OK` (8 тестів).
+
+---
+
+
+<!-- FULL-BUILD:END -->
 
 ## Що ти зробив — зміни у файлах
 
@@ -1376,7 +2083,7 @@ python manage.py runserver
 
 ### Рівень 4 — Modal для видалення
 Замість окремої сторінки видалення — Bootstrap Modal прямо зі списку.
-Читай: [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §8 — Modal, JS Event Lifecycle.
+Читай: [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §13–14 — Modal, JS Event Lifecycle.
 
 ### Рівень 5 — Django Ninja API
 Додай REST endpoint `/api/notes/` через Django Ninja.
@@ -1399,7 +2106,7 @@ python manage.py runserver
 |---------|------|
 | Як браузер читає HTML? | [HTML_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/html_basics_full/) §0 |
 | Що таке Box Model? | [CSS_BASICS.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/css_basics_full/) §6 |
-| Як працює Bootstrap Grid? | [BOOTSTRAP_5.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/) §2–3 |
+| Як працює Bootstrap Grid? | [BOOTSTRAP_5.md §2](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/bootstrap_5_full/#grid)–5 і презентація `Як працює Bootstrap.html` |
 | Що таке Template Inheritance? | [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §4 |
 | Як Django генерує HTML? | [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §0 |
 | Що таке CSRF? | [DJANGO_TEMPLATES_BOOTSTRAP.md](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_templates_bootstrap_full/) §8 |

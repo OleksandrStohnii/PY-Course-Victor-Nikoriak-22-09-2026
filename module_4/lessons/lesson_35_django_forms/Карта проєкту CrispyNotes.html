@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта проєкту CrispyNotes</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* ───── додатки для «Як працює Crispy» та «Селектори і сервіси» ───── */
+/* схема в стилі «Django Form Data Flow»: вузли, дроти, крок за кроком */
+.flowgrid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: start; }
+.bwrap { position: relative; width: 100%; overflow-x: auto; overflow-y: hidden; border-radius: 12px; background: radial-gradient(circle at 1px 1px, #DDD6C3 1px, transparent 0) 0 0/22px 22px; }
+.board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.board svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.edge { fill: none; stroke-width: 3; transition: opacity .35s, stroke-width .25s; }
+.edge.dash { stroke-dasharray: 9 7; }
+.edge.dim { opacity: .1; }
+.edge.active { stroke-width: 4.6; stroke-dasharray: 13 10; animation: march 1s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -46; } }
+.bn { position: absolute; transform: translate(-50%, -50%); border-radius: 15px; border: 2.5px solid; padding: 6px 11px; display: flex; flex-direction: column; justify-content: center; gap: 2px; cursor: pointer; text-align: left; box-shadow: 0 4px 14px rgba(25,35,70,.08); transition: opacity .35s, box-shadow .2s; font-family: var(--body); color: var(--ink); z-index: 2; }
+.bn:hover { box-shadow: 0 9px 22px rgba(25,35,70,.18); }
+.bn .nt { font-family: var(--display); font-weight: 600; font-size: 15.5px; line-height: 1.15; display: flex; gap: 6px; align-items: center; }
+.bn .nt .ic { font-size: 18px; }
+.bn .ns { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.25; }
+.bn.dim { opacity: .17; filter: saturate(.4); }
+.bn.done { box-shadow: 0 0 0 3px rgba(46,125,79,.28); }
+.bn.cur { outline: 3px solid var(--ink); outline-offset: 3px; animation: bpulse 1.4s ease-in-out infinite; opacity: 1; filter: none; }
+@keyframes bpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(21,33,59,0), 0 6px 18px rgba(25,35,70,.12); } 50% { box-shadow: 0 0 0 8px rgba(21,33,59,.11), 0 6px 18px rgba(25,35,70,.16); } }
+.bn.star { border-width: 4px; border-style: dashed; }
+.bn .badge { position: absolute; top: -12px; right: 10px; background: var(--hot); color: #fff; font-size: 11px; font-weight: 800; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+.k-client { background: #fff2e7; border-color: #f08a45; }
+.k-mw { background: #eef1f7; border-color: #9aa7bd; }
+.k-url { background: #f2ecfe; border-color: #9b6ef0; }
+.k-view { background: #e9f1ff; border-color: #4b86f0; }
+.k-get { background: #e2f7fb; border-color: #2eb1cc; }
+.k-form { background: #e6f8ee; border-color: #27a564; }
+.k-dec { background: #fff6df; border-color: #e6a52f; }
+.k-safe { background: #e0f6f0; border-color: #16a78a; }
+.k-svc { background: #ecebfe; border-color: #6c63e0; }
+.k-orm { background: #fbf0df; border-color: #cc9748; }
+.k-db { background: #fdf2d2; border-color: #d4ad2e; }
+.k-err { background: #fdeae8; border-color: #e0533d; }
+.k-resp { background: #f3ecfd; border-color: #8a5cf0; }
+.k-tpl { background: #fff; border-color: var(--hot); }
+.elabel { position: absolute; transform: translate(-50%, -50%); z-index: 3; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 20px; background: #fff; border: 2px solid var(--line); white-space: nowrap; pointer-events: none; transition: opacity .35s; }
+.elabel.dim { opacity: .12; }
+.ptag { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 3px 10px; border-radius: 20px; background: var(--signal-soft); color: var(--signal); }
+.panel-code { max-height: 190px; overflow: auto; min-height: 0; }
+.log.panel-code { min-height: 0; }
+
+/* дві колонки відповідальностей: шаблон ↔ forms.py */
+.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.lane { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 150px; }
+.lane.nowhere { grid-column: 1 / -1; min-height: 0; flex-direction: row; flex-wrap: wrap; align-items: center; border-style: dashed; background: transparent; }
+.lane h3 { font-size: 15px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.lane h3 .cnt { font-family: var(--mono); font-size: 13px; color: var(--hot-ink); font-weight: 700; white-space: nowrap; }
+.lane.nowhere h3 { font-size: 13px; color: var(--muted); margin-right: 6px; }
+.chip { font-size: 14px; font-weight: 700; padding: 5px 10px; border-radius: 9px; border: 2px solid var(--line); background: var(--paper); line-height: 1.2; will-change: transform; }
+.chip.moved { border-color: var(--hot); background: var(--hot-soft); }
+.chip small { display: block; font-weight: 600; color: var(--muted); font-size: 12px; }
+
+/* дерево Layout ↔ HTML */
+.ltree { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 13px; }
+.ltree button { text-align: left; background: #fff; border: 2px solid transparent; border-radius: 8px; padding: 2px 8px; cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.ltree button:hover { border-color: var(--signal); }
+.ltree button.sel { border-color: var(--hot); background: var(--hot-soft); font-weight: 700; }
+.ltree button.part { background: var(--signal-soft); }
+.hsrc { font-family: var(--mono); font-size: 12px; line-height: 1.5; background: var(--ink); color: #C9D1E3; border-radius: 12px; padding: 10px 0; margin: 0; overflow: auto; max-height: 400px; white-space: pre; }
+.hsrc .ln { display: block; padding: 0 12px; cursor: pointer; border-left: 4px solid transparent; }
+.hsrc .ln.hit { background: rgba(244,177,131,.22); border-left-color: #F4B183; color: #fff; }
+.hsrc .ln.new { background: rgba(143,211,167,.2); border-left-color: #8FD3A7; color: #fff; }
+.hsrc .ln.gone { background: rgba(255,156,148,.18); border-left-color: #FF9C94; text-decoration: line-through; opacity: .8; }
+.twocol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.gridrow { display: flex; gap: 6px; flex-wrap: wrap; }
+.gridrow div { border: 2px solid var(--signal); background: var(--signal-soft); border-radius: 8px; padding: 6px 8px; font-size: 13px; font-weight: 700; min-width: 0; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 15px; }
+.kv b { color: var(--hot-ink); white-space: nowrap; }
+.dcard { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 6px 6px 0 var(--tape); }
+.dcard h3 { display: flex; gap: 8px; align-items: center; }
+.lay { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
+.lay.http { background: #e9f1ff; color: #2456b8; } .lay.form { background: #e6f8ee; color: #1b7a47; } .lay.sel { background: #e2f7fb; color: #1b7d92; }
+.lay.svc { background: #ecebfe; color: #4a41c2; } .lay.orm { background: #fbf0df; color: #8a5f1c; } .lay.tpl { background: var(--hot-soft); color: var(--hot-ink); }
+.code .ln.l-http { box-shadow: inset 4px 0 0 #4b86f0; } .code .ln.l-form { box-shadow: inset 4px 0 0 #27a564; } .code .ln.l-sel { box-shadow: inset 4px 0 0 #2eb1cc; }
+.code .ln.l-svc { box-shadow: inset 4px 0 0 #8f88f0; } .code .ln.l-orm { box-shadow: inset 4px 0 0 #cc9748; } .code .ln.l-rule { box-shadow: inset 4px 0 0 #e0533d; } .code .ln.l-msg { box-shadow: inset 4px 0 0 #b98be8; }
+.code .ln.fade { opacity: .28; }
+.code { max-width: 100%; }
+.scrolly { max-height: 330px; overflow: auto; }
+@media (max-width: 900px) {
+  .flowgrid, .twocol, .lanes { grid-template-columns: 1fr; }
+  .hsrc { max-height: 300px; }
+  h1 { font-size: 40px; }
+  .urlparts, .big { font-size: 30px; }
+  .tbl { font-size: 13px; display: block; overflow-x: auto; }
+  header.top { padding: 10px 16px; gap: 8px; } footer.nav { padding: 10px 12px; gap: 8px; }
+  .dots { display: none; } footer.nav { justify-content: space-between; }
+}
+/* компактний режим: проєктор і ноутбук 1366×768 */
+@media (min-width: 901px) and (max-height: 840px) {
+  body { font-size: 16px; line-height: 1.42; }
+  header.top { padding: 7px 28px; } footer.nav { padding: 7px 28px; }
+  .btn { padding: 6px 13px; font-size: 15px; }
+  .stage { padding: 14px 28px 16px; gap: 28px; }
+  .stage.wide { gap: 12px; }
+  .text { gap: 9px; }
+  h1 { font-size: 54px; } h2 { font-size: 29px; } h3 { font-size: 18px; }
+  .lead { font-size: 17px; } .note { font-size: 14px; }
+  .widget { padding: 14px; gap: 10px; border-radius: 16px; }
+  .tip { padding: 7px 13px; font-size: 15px; }
+  .caption { min-height: 0; font-size: 15px; padding: 9px 13px; }
+  .code, .log, .raw { font-size: 12.5px; padding: 9px 11px; line-height: 1.45; }
+  .log { min-height: 0; }
+  .card { padding: 10px 12px; gap: 5px; } .card h3 { font-size: 16.5px; }
+  .cards { gap: 10px; }
+  .tbl { font-size: 14px; } .tbl td { padding: 5px 8px; }
+  .q { font-size: 21px; } .opt { padding: 10px 14px; } .fb { min-height: 48px; font-size: 15px; }
+  .sumlist { gap: 9px; } .sumrow { font-size: 18px; grid-template-columns: 36px 1fr; } .sumrow .sn { width: 36px; height: 36px; font-size: 16px; }
+  .big { font-size: 34px; }
+  .hsrc { max-height: 372px; }
+  .panel-code { max-height: 168px; }
+  .dcard { padding: 10px 14px; gap: 5px; }
+  .kv { font-size: 14px; gap: 2px 12px; }
+  .chip { font-size: 13px; padding: 4px 9px; }
+  .scrolly { max-height: 300px; }
+}
+
+/* ───── «Карта проєкту CrispyNotes» ───── */
+.stage.mapstage { max-width: 1340px; }
+.mhead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; }
+.mhead h2 { font-size: 26px; }
+.mhead .lead { font-size: 16px; max-width: none; flex: 1; min-width: 260px; }
+.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 12px; align-items: start; }
+.mgrid.even { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.mgrid.half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.widget.mboardw { padding: 10px 12px 12px; gap: 8px; }
+.mlegend { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; font-weight: 700; color: var(--muted); align-items: center; }
+.mlegend i { display: inline-block; width: 26px; height: 0; border-top: 4px solid; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.mlegend i.d { border-top-style: dashed; }
+.mlegend .w { background: #B3261E; color: #fff; font-size: 10px; font-weight: 800; padding: 0 7px; border-radius: 999px; margin-right: 5px; }
+.widget.mpanel { padding: 12px; gap: 8px; overflow: auto; }
+.mpanel .tabs { gap: 5px; }
+.mpanel .tabs .btn { padding: 3px 8px; font-size: 13px; border-width: 1.5px; border-radius: 8px; }
+.mpanel h3 { font-size: 17px; }
+.mpanel p { font-size: 14px; line-height: 1.38; max-width: none; }
+.mpanel .ptag { font-size: 10.5px; }
+.bn.sm .nt { font-size: 14px; } .bn.sm .nt .ic { font-size: 15px; }
+.mpanel .tip { font-size: 13.5px; padding: 6px 10px; }
+.mpanel .panel-code { font-size: 12px; max-height: 122px; padding: 7px 10px; line-height: 1.4; }
+.mpanel .controls { gap: 6px; }
+.mpanel .controls .btn { padding: 5px 10px; font-size: 14px; }
+.mpanel ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.4; }
+.mpass { display: flex; flex-wrap: wrap; gap: 4px; }
+.mpass span { font-family: var(--mono); font-size: 11.5px; background: #fff; border: 1.5px solid var(--line); border-radius: 7px; padding: 1px 6px; overflow-wrap: anywhere; }
+.mpass b { font-family: var(--body); color: var(--hot-ink); font-size: 10.5px; text-transform: uppercase; margin-right: 4px; }
+.mpk { position: absolute; transform: translate(-50%, -50%); z-index: 6; color: #fff; font-family: var(--mono); font-weight: 700; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.3); opacity: 0; transition: opacity .2s; }
+.mgroup { position: absolute; border: 2px dashed #cdc5ae; border-radius: 16px; z-index: 0; pointer-events: none; }
+.mgroup span { position: absolute; left: 10px; top: -9px; background: var(--card); font-size: 10.5px; font-weight: 800; color: var(--muted); padding: 0 6px; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.bn.mdashed { border-style: dashed; }
+.bn.mbar { flex-direction: row; align-items: center; gap: 14px; }
+.bn.pick { outline: 3px solid var(--hot); outline-offset: 3px; opacity: 1; filter: none; }
+.bn .mwarn { position: absolute; bottom: -9px; right: 8px; background: #B3261E; color: #fff; font-size: 10px; font-weight: 800; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.bn .badge.l { right: auto; left: 10px; background: var(--ink); }
+.elabel.two { white-space: pre; text-align: center; line-height: 1.25; border-radius: 10px; }
+.elabel.hotl { border-color: currentColor; z-index: 5; }
+.edge.active.rev { animation-direction: reverse; }
+
+/* рівень 0: один малюнок продукту */
+.prod { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.desk { background: #fff; border: 2.5px solid var(--ink); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 7px; box-shadow: 6px 6px 0 var(--tape); }
+.desk h3 { font-size: 17px; display: flex; gap: 8px; align-items: center; }
+.desk .th { border-radius: 10px; border: 2px solid; padding: 5px 9px; font-size: 14px; font-weight: 700; line-height: 1.25; }
+.desk .th small { display: block; font-weight: 600; color: var(--muted); font-size: 12px; }
+.th.n { background: #e9f1ff; border-color: #4b86f0; } .th.t { background: #e6f8ee; border-color: #27a564; } .th.s { background: #fff6df; border-color: #e6a52f; }
+.th.shared { border-style: dashed; }
+.bridge { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); }
+.bridge .arrow { width: 100%; height: 0; border-top: 4px dashed #27a564; position: relative; }
+.bridge .arrow::after { content: ''; position: absolute; right: -2px; top: -9px; border: 7px solid transparent; border-left: 11px solid #27a564; }
+.bridge .wall { font-size: 12px; background: var(--bad-soft); color: var(--bad); border-radius: 8px; padding: 4px 8px; }
+.gate { grid-column: 1 / -1; background: var(--signal-soft); border-radius: 12px; padding: 7px 12px; font-size: 14px; font-weight: 700; text-align: center; }
+
+.mscroll { max-height: calc(100vh - 226px); min-height: 220px; overflow: auto; border-radius: 10px; }
+.mscroll .tbl th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+.tbl.mfiles td:first-child, .tbl.mwhere td:nth-child(2) { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.tbl.mfiles td:first-child { min-width: 180px; }
+.tbl tr.grp td { background: var(--tape); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; }
+.mfilter { display: flex; flex-wrap: wrap; gap: 5px; }
+.mfilter .btn { padding: 3px 10px; font-size: 13.5px; border-width: 1.5px; }
+.viol { display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 1.38; }
+.viol h4 { margin: 4px 0 0; font-family: var(--display); font-size: 14.5px; color: var(--hot-ink); }
+.viol div { background: #fff; border: 1.5px solid var(--line); border-left: 5px solid #e0533d; border-radius: 8px; padding: 4px 9px; }
+.viol div.un { border-left-color: #9aa3b4; }
+.viol code { font-size: 12px; overflow-wrap: anywhere; }
+.mlinks { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sumrow small { display: block; font-family: var(--body); font-size: 14.5px; font-weight: 600; color: var(--muted); }
+.mscroll.viol { max-height: calc(100vh - 350px); }
+.sumlist .sumrow { grid-template-columns: 44px minmax(0, 1fr); }
+.sumlist .sumrow > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .mgrid, .mgrid.even, .mgrid.half, .prod { grid-template-columns: 1fr; }
+  .bridge .arrow { width: 60%; }
+  .mscroll, .mscroll.viol { max-height: 62vh; }
+  .mscroll .tbl { display: table; min-width: 620px; }
+  .mapstage .widget { padding: 12px; }
+  .mhead h2 { font-size: 23px; }
+  .tbl.mfiles td:first-child { min-width: 150px; }
+}
+@media (min-width: 901px) and (max-height: 840px) {
+  .mhead h2 { font-size: 24px; } .mhead .lead { font-size: 15px; }
+  .stage.mapstage { padding: 10px 22px 12px; gap: 9px; }
+  .mscroll .tbl td { padding: 4px 8px; }
+}
+
+.mapstage .bn .ns { font-size: 11.5px; }
+.mpk { max-width: 250px; overflow: hidden; text-overflow: ellipsis; }
+/* Ясність: одна головна дія — «Крок →»; решта керування другорядне */
+#f { font-size: 16.5px; padding: 9px 20px; }
+#b, #play { font-size: 12.5px; padding: 5px 10px; }
+.tabs .sc { font-size: 12.5px; padding: 4px 9px; }
+.bn.dim { opacity: .07; }
+.edge.dim { opacity: .04; }
+.elabel.dim { opacity: .05; }
+/* ── mk2: ясність (одна головна дія) і малюнки до кожного пункту ── */
+.mk2-say { font-size: 16.5px !important; font-weight: 600; line-height: 1.35 !important; margin: 0; }
+.mk2-main { align-items: center; }
+.mk2-main #f { font-size: 16.5px; padding: 9px 20px; }
+.mk2-tabs { gap: 4px; opacity: .9; }
+.mk2-tabs .btn { font-size: 12px !important; padding: 3px 8px !important; }
+.mk2-sec { margin-top: 2px; }
+.mpanel .mpass { font-size: 12px; opacity: .85; }
+.mpanel .panel-code { font-size: 11.5px; }
+.bn { transition: opacity .35s; }
+.edge.active { stroke-width: 4.6; }
+/* файл із трьома справжніми рядками */
+.mk2-file { border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: #141f38; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; }
+.mk2-fn { background: var(--ink); color: #fff; padding: 2px 10px; font-size: 11px; font-weight: 700; overflow-wrap: anywhere; }
+.mk2-file .mk2-fn::before { content: '📄 '; }
+.mk2-ln { color: #C9D1E3; padding: 0 10px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.mk2-ln.hot { background: rgba(244,177,131,.25); color: #fff; box-shadow: inset 4px 0 0 #F4B183; }
+/* вікно браузера */
+.mk2-win { border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: #fff; }
+.mk2-bar { display: flex; align-items: center; gap: 4px; background: #e9ecf2; padding: 3px 8px; font: 11px var(--mono); }
+.mk2-bar i { width: 7px; height: 7px; border-radius: 50%; background: #b8bfcc; }
+.mk2-bar span { background: #fff; border-radius: 8px; padding: 0 8px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk2-body { padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.mk2-body u { display: block; height: 12px; border: 1.5px solid #b8bfcc; border-radius: 5px; text-decoration: none; }
+.mk2-body em { align-self: flex-start; font-style: normal; font-weight: 700; font-size: 11px; background: #0d6efd; color: #fff; border-radius: 5px; padding: 1px 8px; }
+/* рядки таблиці бази */
+.mk2-db { border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: #fff; }
+.mk2-db .mk2-fn::before { content: '🗄 '; }
+.mk2-db table { width: 100%; border-collapse: collapse; font: 11.5px var(--mono); }
+.mk2-db th, .mk2-db td { text-align: left; padding: 1px 8px; border-bottom: 1px solid var(--line); }
+.mk2-db th { background: #fdf3d7; }
+/* стрічка «шар → файл → місце» */
+.mk2-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; }
+.mk2-strip i { font-style: normal; font-weight: 800; color: var(--muted); }
+.mk2-strip s { text-decoration: line-through; opacity: .55; }
+.mk2-strip.sm { font-size: 11px; margin-bottom: 3px; }
+.mk2-chip { font-family: var(--mono); font-size: 11.5px; border: 1.5px solid var(--line); border-radius: 7px; padding: 1px 7px; background: #fff; overflow-wrap: anywhere; }
+.mk2-chip.hot { border-color: var(--hot); background: var(--hot-soft); font-weight: 700; }
+.mk2-chip.off { border-style: dashed; color: var(--muted); }
+/* файли: групи і картки */
+.mk2-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.mk2-g { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-radius: 11px; padding: 6px 9px; cursor: pointer; font: inherit; color: inherit; }
+.mk2-g b { font-size: 13px; line-height: 1.2; } .mk2-g small { grid-column: 2; color: var(--muted); font-size: 11.5px; }
+.mk2-g.sel { border-color: var(--hot); background: var(--hot-soft); }
+.mk2-folder { grid-row: span 2; width: 28px; height: 20px; border-radius: 3px 5px 5px 5px; background: #f1c761; position: relative; }
+.mk2-folder::before { content: ''; position: absolute; left: 0; top: -5px; width: 12px; height: 6px; border-radius: 3px 3px 0 0; background: #f1c761; }
+.mk2-cards { display: flex; flex-direction: column; gap: 7px; max-height: calc(100vh - 262px); }
+.mk2-fcard { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 9px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 9px; font-size: 13px; }
+.mk2-fcard b { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; } .mk2-fcard small { display: block; color: var(--muted); font: 11px var(--mono); overflow-wrap: anywhere; }
+.mk2-fcard p { margin: 2px 0 0; font-size: 13px; line-height: 1.35; max-width: none; } .mk2-fcard p.mk2-when { color: var(--muted); font-size: 12px; }
+.mk2-ficon { width: 32px; height: 40px; border: 2px solid var(--ink); border-radius: 4px 10px 4px 4px; background: #fff; display: flex; flex-direction: column; gap: 3px; padding: 6px 4px 0; position: relative; }
+.mk2-ficon i { height: 2px; background: #b8bfcc; border-radius: 2px; } .mk2-ficon i:nth-child(2) { width: 70%; }
+.mk2-ficon span { position: absolute; left: -2px; right: -2px; bottom: 3px; font: 700 8.5px var(--mono); text-align: center; background: var(--ink); color: #fff; }
+.mk2-ficon.http span { background: #2f6df0; } .mk2-ficon.form span { background: #2E7D4F; } .mk2-ficon.sel span { background: #0f9bb5; } .mk2-ficon.svc span { background: #6a3fd0; } .mk2-ficon.orm span { background: #b07a12; } .mk2-ficon.tpl span { background: #C9581C; }
+/* «де шукати» */
+.mk2-q { display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 250px); }
+.mk2-qb { text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 9px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 13.5px; color: inherit; }
+.mk2-qb.sel { border-color: var(--hot); background: var(--hot-soft); font-weight: 700; }
+/* мініатюри матеріалів */
+.mk2-th { flex: 0 0 74px; height: 44px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; gap: 3px; position: relative; font: 700 8.5px var(--mono); }
+.mk2-th i { width: 16px; height: 11px; border-radius: 3px; border: 1.5px solid; } .mk2-th .b1 { border-color: #f08a45; background: #fff2e7; } .mk2-th .b2 { border-color: #2f6df0; background: #e8efff; } .mk2-th .b3 { border-color: #b07a12; background: #fdf3d7; }
+.mk2-th .w { position: absolute; left: 12px; right: 12px; bottom: 9px; height: 0; border: 0; border-top: 2px dashed #8a5cf0; width: auto; }
+.mk2-th b { border-radius: 3px; padding: 1px 3px; background: #e8efff; color: #1f55c9; } .mk2-th.t2 b:nth-child(3) { background: #efe7ff; color: #6a3fd0; }
+.mk2-th.t3 b:first-child { background: #fff3d6; color: #8a5a00; } .mk2-th.t3 em { font-style: normal; }
+.mk2-th.t4, .mk2-th.t5 { flex-direction: column; gap: 1px; } .mk2-th.t4 b { width: 54px; text-align: center; } .mk2-th.t4 b:nth-child(2) { background: #efe7ff; color: #6a3fd0; } .mk2-th.t4 b:nth-child(3) { background: #fdf3d7; color: #8a5a00; }
+.mk2-th.t5 { background: #141f38; } .mk2-th.t5 b { background: none; color: #8FD3A7; }
+.sumrow { align-items: center; }
+@media (max-width: 900px) { .mk2-groups { grid-template-columns: 1fr 1fr; } .mk2-cards, .mk2-q { max-height: 46vh; } .mk2-th { flex-basis: 60px; } }
+.mk2-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mk2-row > span:last-child { min-width: 0; }
+.mk2-g b, .mk2-g small { overflow-wrap: anywhere; min-width: 0; }
+.mk2-fcard > div { min-width: 0; }
+@media (max-width: 900px) { .mk2-groups { grid-template-columns: 1fr; } }
+.mk2-th b { white-space: nowrap; font-size: 7.5px; overflow-wrap: normal; word-break: normal; } .mk2-th { flex: 0 0 84px; overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Карта проєкту CrispyNotes</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← → · свайп</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const codeLines = (lines, id, extra) => `<pre class="code${extra ? ' ' + extra : ''}"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln${l[2] ? ' ' + l[2] : ''}" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+const SVGNS = 'http://www.w3.org/2000/svg';
+const EDGE_COLORS = { req: '#2f6df0', ok: '#1aa05a', err: '#e0533d', resp: '#8a5cf0', neutral: '#9aa3b4', hot: '#C9581C' };
+
+/* Схема як у «Django Form Data Flow»: вузли на полотні + дроти SVG. */
+function mkBoard(host, cfg, onPick) {
+  const { W, H, N, E, LAB = [] } = cfg;
+  const uid = 'b' + Math.random().toString(36).slice(2, 8);
+  host.innerHTML = `<div class="bwrap"><div class="board" style="width:${W}px;height:${H}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs></defs></svg></div></div>`;
+  const wrap = $('.bwrap', host), board = $('.board', host), svg = $('svg', host), defs = $('defs', host);
+  Object.entries(EDGE_COLORS).forEach(([k, c]) => {
+    const m = document.createElementNS(SVGNS, 'marker');
+    m.setAttribute('id', `${uid}-${k}`); m.setAttribute('viewBox', '0 0 10 10'); m.setAttribute('refX', '8'); m.setAttribute('refY', '5');
+    m.setAttribute('markerWidth', '5'); m.setAttribute('markerHeight', '5'); m.setAttribute('orient', 'auto-start-reverse');
+    const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', 'M0,0 L10,5 L0,10 z'); p.setAttribute('fill', c);
+    m.appendChild(p); defs.appendChild(m);
+  });
+  const by = {}; N.forEach(n => by[n.id] = n);
+  const bx = n => ({ l: n.x - n.w / 2, r: n.x + n.w / 2, t: n.y - n.h / 2, b: n.y + n.h / 2, cx: n.x, cy: n.y });
+  const cV = (x1, y1, x2, y2) => `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+  const cH = (x1, y1, x2, y2) => `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+  const poly = (pts, r = 14) => {
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i], [px, py] = pts[i - 1], [nx, ny] = pts[i + 1];
+      const u = (dx, dy) => { const m = Math.hypot(dx, dy) || 1; return [dx / m, dy / m]; };
+      const v1 = u(px - x, py - y), v2 = u(nx - x, ny - y);
+      d += ` L ${x + v1[0] * r} ${y + v1[1] * r} Q ${x} ${y} ${x + v2[0] * r} ${y + v2[1] * r}`;
+    }
+    const z = pts[pts.length - 1]; return d + ` L ${z[0]} ${z[1]}`;
+  };
+  const path = e => {
+    if (e.pts) return poly(e.pts);
+    const a = bx(by[e.from]), b = bx(by[e.to]);
+    const k = e.kind || (b.t >= a.b - 4 ? 'v' : b.b <= a.t + 4 ? 'up' : b.l >= a.r - 4 ? 'r' : 'l');
+    if (k === 'v') return cV(a.cx + (e.dx1 || 0), a.b, b.cx + (e.dx2 || 0), b.t);
+    if (k === 'up') return cV(a.cx + (e.dx1 || 0), a.t, b.cx + (e.dx2 || 0), b.b);
+    if (k === 'r') return cH(a.r, a.cy + (e.dy1 || 0), b.l, b.cy + (e.dy2 || 0));
+    return cH(a.l, a.cy + (e.dy1 || 0), b.r, b.cy + (e.dy2 || 0));
+  };
+  const eEls = E.map(e => {
+    const p = document.createElementNS(SVGNS, 'path'); const t = e.t || 'neutral';
+    p.setAttribute('d', path(e)); p.setAttribute('class', 'edge' + (e.dash ? ' dash' : ''));
+    p.setAttribute('stroke', EDGE_COLORS[t]); p.setAttribute('marker-end', `url(#${uid}-${t})`);
+    svg.appendChild(p); return p;
+  });
+  const nEls = {};
+  N.forEach(n => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = `bn k-${n.cat}${n.star ? ' star' : ''}`; b.dataset.k = n.id;
+    b.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;
+    b.innerHTML = `${n.badge ? `<span class="badge">${n.badge}</span>` : ''}<span class="nt"><span class="ic">${n.ic}</span><span>${n.t}</span></span>${n.s ? `<span class="ns">${n.s}</span>` : ''}`;
+    b.onclick = () => onPick && onPick(n.id);
+    board.appendChild(b); nEls[n.id] = b;
+  });
+  const lEls = LAB.map(L => {
+    const d = document.createElement('div'); d.className = 'elabel'; d.style.cssText = `left:${L.x}px;top:${L.y}px;color:${EDGE_COLORS[L.t || 'neutral']}`;
+    d.textContent = L.text; board.appendChild(d); return d;
+  });
+  let scale = 1;
+  const fit = () => {
+    const cw = wrap.clientWidth; if (!cw) return;
+    scale = Math.max(Math.min(cw / W, cfg.maxScale || 1.15), cfg.minScale || 0.62);
+    board.style.transform = `scale(${scale})`; wrap.style.height = Math.ceil(H * scale) + 'px';
+  };
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap); else window.addEventListener('resize', fit);
+  return {
+    /* seq — вузли шляху по порядку (null = уся схема), i — поточний крок */
+    show(seq, i) {
+      const ids = seq || N.map(n => n.id), cur = seq ? ids[i] : null;
+      N.forEach(n => { const el = nEls[n.id], j = ids.indexOf(n.id); el.classList.toggle('dim', j < 0); el.classList.toggle('cur', n.id === cur); el.classList.toggle('done', !!seq && j >= 0 && ids.lastIndexOf(n.id) < i); });
+      const pairs = new Set(); if (seq) for (let j = 0; j + 1 < ids.length; j++) pairs.add(ids[j] + '>' + ids[j + 1]);
+      E.forEach((e, j) => { const on = !seq || pairs.has(e.from + '>' + e.to); eEls[j].classList.toggle('dim', !on); eEls[j].classList.toggle('active', !!seq && on); });
+      LAB.forEach((L, j) => lEls[j].classList.toggle('dim', !!seq && !(L.on || []).some(p => pairs.has(p))));
+      /* Для поступового показу (класи нічого не міняють, доки для них немає CSS): future — ще не дійшли, now — стрілка в поточний вузол. */
+      const step = {}; if (seq) for (let j = 0; j + 1 < ids.length; j++) { const k = ids[j] + '>' + ids[j + 1]; if (!(k in step)) step[k] = j + 1; }
+      N.forEach(n => nEls[n.id].classList.toggle('future', !!seq && ids.indexOf(n.id) > i));
+      E.forEach((e, j) => { const s = step[e.from + '>' + e.to]; eEls[j].classList.toggle('future', !!seq && s > i); eEls[j].classList.toggle('now', !!seq && s === i); });
+      LAB.forEach((L, j) => lEls[j].classList.toggle('future', !!seq && !(L.on || []).some(p => step[p] <= i)));
+      if (cur && wrap.scrollWidth > wrap.clientWidth + 2) { const n = by[cur]; wrap.scrollLeft = Math.max(0, n.x * scale - wrap.clientWidth / 2); }
+    },
+  };
+}
+
+/* Сцена-флов: схема ліворуч, панель кроку праворуч, сценарії-вкладки, «← Крок / Крок → / Програти». */
+function flowScene(el, ctx, cfg) {
+  const { N, SC } = cfg; const by = {}; N.forEach(n => by[n.id] = n);
+  let sc = cfg.start || Object.keys(SC)[0], i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">${cfg.eyebrow}</p>
+    <h2>${cfg.title}</h2>
+    ${cfg.lead ? `<p class="lead" style="max-width:none">${cfg.lead}</p>` : ''}
+  </div>
+  <div class="flowgrid">
+    <div class="widget"><span class="wlabel">${cfg.blabel || 'Схема — натисни будь-який вузол'}</span><div id="bd"></div>${cfg.under || ''}</div>
+    <div class="widget">
+      <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v.label}</button>`).join('')}</div>
+      <div class="steps" id="st"></div>
+      <span class="ptag" id="pt"></span>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log panel-code" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  const seqOf = k => SC[k].seq.map(s => typeof s === 'string' ? { id: s } : s);
+  const bd = mkBoard($('#bd', el), cfg, id => {
+    ctx.run++;
+    let j = seqOf(sc).findIndex(s => s.id === id);
+    if (j < 0) { const k = Object.keys(SC).find(s => seqOf(s).some(x => x.id === id)); if (!k) return; sc = k; j = seqOf(sc).findIndex(s => s.id === id); }
+    i = j; show();
+  });
+  const show = () => {
+    const seq = seqOf(sc), st = seq[i], n = by[st.id], d = Object.assign({}, n.d, st);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    bd.show(seq.map(s => s.id), i);
+    $('#st', el).innerHTML = seq.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#pt', el).textContent = `${d.tag || n.t.replace(/<[^>]+>/g, '')} · крок ${i + 1} / ${seq.length}`;
+    $('#nt', el).innerHTML = `${n.ic} ${d.h || n.t}`;
+    $('#nl', el).innerHTML = d.lead || '';
+    const pre = $('#nc', el); pre.style.display = d.code ? '' : 'none';
+    pre.innerHTML = (d.code || []).map(l => Array.isArray(l) ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l)).join('\n'); pre.scrollTop = 0;
+    const tip = $('#nn', el); tip.style.display = d.note ? '' : 'none'; tip.innerHTML = d.note || '';
+    const keys = Object.keys(SC), last = i === seq.length - 1, more = cfg.chain && keys.indexOf(sc) < keys.length - 1;
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = last && !more;
+    if (cfg.chain) $('#f', el).textContent = last && more ? 'Наступний запит →' : 'Крок →';
+  };
+  if (cfg.chain) el.classList.add('fs');
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; const keys = Object.keys(SC); if (cfg.chain && i === seqOf(sc).length - 1) { sc = keys[keys.indexOf(sc) + 1]; i = 0; } else i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run, n = seqOf(sc).length; for (i = 0; i < n; i++) { show(); await sleep(1600); if (my !== ctx.run) return; } i = n - 1; };
+  show();
+}
+
+/* Сцена-карта: схема ліворуч, картка вибраного вузла праворуч (без сценаріїв). */
+function mapScene(el, ctx, cfg) {
+  const { N } = cfg; const by = {}; N.forEach(n => by[n.id] = n);
+  const order = cfg.order || N.map(n => n.id); let i = Math.max(0, order.indexOf(cfg.first || order[0]));
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">${cfg.eyebrow}</p>
+    <h2>${cfg.title}</h2>
+    ${cfg.lead ? `<p class="lead" style="max-width:none">${cfg.lead}</p>` : ''}
+  </div>
+  <div class="flowgrid">
+    <div class="widget"><span class="wlabel">${cfg.blabel || 'Карта — натисни будь-який блок'}</span><div id="bd"></div>${cfg.under || ''}</div>
+    <div class="widget">
+      <span class="ptag" id="pt"></span>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <div class="kv" id="kv"></div>
+      <pre class="log panel-code" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Блок</button><button class="btn" id="f" type="button">Блок →</button></div>
+    </div>
+  </div>`;
+  const bd = mkBoard($('#bd', el), cfg, id => { i = order.indexOf(id); show(); });
+  bd.show(null, 0);
+  const show = () => {
+    const n = by[order[i]], d = n.d || {};
+    $$('.bn', el).forEach(b => b.classList.toggle('cur', b.dataset.k === n.id));
+    $('#pt', el).textContent = `${d.tag || 'Блок'} · ${i + 1} / ${order.length}`;
+    $('#nt', el).innerHTML = `${n.ic} ${d.h || n.t}`;
+    $('#nl', el).innerHTML = d.lead || '';
+    $('#kv', el).innerHTML = (d.kv || []).map(r => `<b>${r[0]}</b><span>${r[1]}</span>`).join('');
+    const pre = $('#nc', el); pre.style.display = d.code ? '' : 'none';
+    pre.innerHTML = (d.code || []).map(l => Array.isArray(l) ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l)).join('\n');
+    const tip = $('#nn', el); tip.style.display = d.note ? '' : 'none'; tip.innerHTML = d.note || '';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === order.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); };
+  $('#f', el).onclick = () => { i++; show(); };
+  show();
+}
+
+/* Квіз — як у «Як працюють форми». */
+function quizScene(el, Q, title, lead) {
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>${title}</h2>
+    <p class="lead">${lead}</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+}
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* ═════ Карта проєкту CrispyNotes ═════
+   Усі назви файлів, функцій, маршрутів і полів — з crispy_notes_project. */
+const MCOL = { req: '#2f6df0', read: '#0f9bb5', write: '#C9581C', resp: '#8a5cf0', neutral: '#7a8499', err: '#e0533d' };
+/* темніші відтінки для тексту підписів і «пакета»: контраст з білим не нижчий за 4.5:1 */
+const MTXT = { req: '#1f55c9', read: '#0b6f83', write: '#A4440F', resp: '#6a3fd0', neutral: '#4D5872', err: '#B3261E' };
+const DECKS = {
+  forms: ['Як працюють форми.html', 'Як працюють форми'],
+  dff: ['Django Form Data Flow.html', 'Django Form Data Flow'],
+  bs: ['Як працює Bootstrap.html', 'Як працює Bootstrap'],
+  crispy: ['Як працює Crispy.html', 'Як працює Crispy'],
+  layers: ['Селектори і сервіси.html', 'Селектори і сервіси'],
+};
+const deck = k => `<a href="${encodeURI(DECKS[k][0])}">«${DECKS[k][1]}»</a>`;
+const preHtml = code => (code || []).map(l => Array.isArray(l) ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l)).join('\n');
+
+/* Полотно: вузли + дроти з підписами + «пакет», що їде дротом. */
+function mapBoard(host, cfg, onPick) {
+  const { W, H, N, E, G = [] } = cfg;
+  const uid = 'm' + Math.random().toString(36).slice(2, 8);
+  host.innerHTML = `<div class="bwrap" role="group" aria-label="${esc(cfg.alt || 'Схема')}"><div class="board" style="width:${W}px;height:${H}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs></defs></svg></div></div>`;
+  const wrap = $('.bwrap', host), board = $('.board', host), svg = $('svg', host), defs = $('defs', host);
+  Object.entries(MCOL).forEach(([k, c]) => {
+    const m = document.createElementNS(SVGNS, 'marker');
+    m.setAttribute('id', `${uid}-${k}`); m.setAttribute('viewBox', '0 0 10 10'); m.setAttribute('refX', '8'); m.setAttribute('refY', '5');
+    m.setAttribute('markerWidth', '5'); m.setAttribute('markerHeight', '5'); m.setAttribute('orient', 'auto-start-reverse');
+    const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', 'M0,0 L10,5 L0,10 z'); p.setAttribute('fill', c);
+    m.appendChild(p); defs.appendChild(m);
+  });
+  const by = {}; N.forEach(n => by[n.id] = n);
+  const bx = n => ({ l: n.x - n.w / 2, r: n.x + n.w / 2, t: n.y - n.h / 2, b: n.y + n.h / 2, cx: n.x, cy: n.y });
+  const cV = (x1, y1, x2, y2) => `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+  const cH = (x1, y1, x2, y2) => `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+  const poly = (pts, r = 12) => {
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i], [px, py] = pts[i - 1], [nx, ny] = pts[i + 1];
+      const u = (dx, dy) => { const m = Math.hypot(dx, dy) || 1; return [dx / m, dy / m]; };
+      const v1 = u(px - x, py - y), v2 = u(nx - x, ny - y);
+      d += ` L ${x + v1[0] * r} ${y + v1[1] * r} Q ${x} ${y} ${x + v2[0] * r} ${y + v2[1] * r}`;
+    }
+    const z = pts[pts.length - 1]; return d + ` L ${z[0]} ${z[1]}`;
+  };
+  const pathOf = e => {
+    if (e.pts) return poly(e.pts);
+    const a = bx(by[e.from]), b = bx(by[e.to]);
+    const k = e.kind || (b.t >= a.b - 4 ? 'v' : b.b <= a.t + 4 ? 'up' : b.l >= a.r - 4 ? 'r' : 'l');
+    if (k === 'v') return cV(a.cx + (e.dx1 || 0), a.b, b.cx + (e.dx2 || 0), b.t);
+    if (k === 'up') return cV(a.cx + (e.dx1 || 0), a.t, b.cx + (e.dx2 || 0), b.b);
+    if (k === 'r') return cH(a.r, a.cy + (e.dy1 || 0), b.l, b.cy + (e.dy2 || 0));
+    return cH(a.l, a.cy + (e.dy1 || 0), b.r, b.cy + (e.dy2 || 0));
+  };
+  G.forEach(g => {
+    const d = document.createElement('div'); d.className = 'mgroup';
+    d.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px`;
+    d.innerHTML = `<span>${g.label}</span>`; board.appendChild(d);
+  });
+  const lEls = [];
+  const eEls = E.map((e, j) => {
+    const p = document.createElementNS(SVGNS, 'path'); const t = e.t || 'neutral';
+    p.setAttribute('d', pathOf(e)); p.setAttribute('class', 'edge' + (e.dash || t === 'neutral' ? ' dash' : ''));
+    p.setAttribute('stroke', MCOL[t]); p.setAttribute('marker-end', `url(#${uid}-${t})`);
+    if (e.both) p.setAttribute('marker-start', `url(#${uid}-${t})`);
+    svg.appendChild(p);
+    if (e.label) {
+      const len = p.getTotalLength(), pt = p.getPointAtLength(len * (e.lp == null ? .5 : e.lp)), lo = e.lo || [0, 0];
+      const d = document.createElement('div'); d.className = 'elabel' + (e.label.includes('\n') ? ' two' : '');
+      d.style.cssText = `left:${pt.x + lo[0]}px;top:${pt.y + lo[1]}px;color:${MTXT[t]};border-color:${MCOL[t]}`;
+      d.textContent = e.label; board.appendChild(d); lEls[j] = d;
+    }
+    return p;
+  });
+  const nEls = {};
+  N.forEach(n => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = `bn k-${n.cat}${n.dashed ? ' mdashed' : ''}${n.star ? ' star' : ''}${n.cls ? ' ' + n.cls : ''}`; b.dataset.k = n.id;
+    b.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;
+    b.innerHTML = `${n.badge ? `<span class="badge${n.badgeL ? ' l' : ''}">${n.badge}</span>` : ''}<span class="nt"><span class="ic">${n.ic}</span><span>${n.t}</span></span>${n.s ? `<span class="ns">${n.s}</span>` : ''}${n.warn ? `<span class="mwarn">${n.warn}</span>` : ''}`;
+    b.onclick = () => onPick && onPick(n.id);
+    board.appendChild(b); nEls[n.id] = b;
+  });
+  const pk = document.createElement('div'); pk.className = 'mpk'; board.appendChild(pk);
+  let scale = 1;
+  const fit = () => {
+    const cw = wrap.clientWidth; if (!cw) return;
+    scale = Math.max(Math.min(cw / W, cfg.maxScale || 1.12), cfg.minScale || 0.56);
+    board.style.transform = `scale(${scale})`; wrap.style.height = Math.ceil(H * scale) + 'px';
+    if (cfg.onFit) cfg.onFit();
+  };
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap); else window.addEventListener('resize', fit);
+  const still = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const at = (h, k) => { const p = eEls[h.j], len = p.getTotalLength(), pt = p.getPointAtLength(len * (h.rev ? 1 - k : k)); const hw = pk.offsetWidth / 2 + 4; pk.style.left = Math.max(hw, Math.min(W - hw, pt.x)) + 'px'; pk.style.top = pt.y + 'px'; };
+  const mark = (j, rev) => E.forEach((_, n) => { eEls[n].classList.toggle('active', n === j); eEls[n].classList.toggle('rev', n === j && !!rev); });
+  return {
+    /* st: { on:Set|null — видимі вузли, cur, also:[], seen:Set|null — пройдені дроти, active:Map(j→rev) } */
+    show(st = {}) {
+      const act = st.active || new Map();
+      N.forEach(n => { const el = nEls[n.id]; el.classList.toggle('dim', !!st.on && !st.on.has(n.id)); el.classList.toggle('cur', n.id === st.cur); el.classList.toggle('pick', n.id !== st.cur && (st.also || []).includes(n.id)); });
+      E.forEach((e, j) => {
+        const a = act.has(j), s = !st.seen || st.seen.has(j);
+        eEls[j].classList.toggle('active', a); eEls[j].classList.toggle('rev', a && !!act.get(j)); eEls[j].classList.toggle('dim', !a && !s);
+        if (lEls[j]) { lEls[j].classList.toggle('dim', !a && !s); lEls[j].classList.toggle('hotl', a); }
+      });
+      if (st.cur && W * scale > wrap.clientWidth + 2) { const n = by[st.cur]; wrap.scrollLeft = Math.max(0, n.x * scale - wrap.clientWidth / 2); }
+    },
+    packet(text, col, hops) {
+      if (!hops || !hops.length) { pk.style.opacity = 0; return; }
+      pk.textContent = text || '→'; pk.style.background = MTXT[col || 'req']; pk.style.opacity = 1; at(hops[hops.length - 1], .5);
+    },
+    /* пакет їде ланцюжком дротів; alive() === false — зупинитись */
+    async travel(text, col, hops, alive) {
+      if (!hops || !hops.length) { pk.style.opacity = 0; return true; }
+      pk.textContent = text || '→'; pk.style.background = MTXT[col || 'req']; pk.style.opacity = 1;
+      for (let n = 0; n < hops.length; n++) {
+        const h = hops[n], last = n === hops.length - 1, len = eEls[h.j].getTotalLength();
+        const dur = still() ? 0 : Math.max(420, Math.min(950, len * 2.4)), end = last ? .5 : 1, t0 = performance.now();
+        mark(h.j, h.rev);
+        await new Promise(res => {
+          const tick = now => {
+            if (!alive()) return res();
+            const t = dur ? Math.min(1, (now - t0) / dur) : 1; at(h, t * end);
+            if (t < 1) requestAnimationFrame(tick); else res();
+          };
+          requestAnimationFrame(tick);
+        });
+        if (!alive()) return false;
+      }
+      return true;
+    },
+  };
+}
+const edgeIndex = E => {
+  const ix = {};
+  E.forEach((e, j) => { ix[e.from + '>' + e.to] = { j, rev: false }; });
+  E.forEach((e, j) => { if (e.both && !ix[e.to + '>' + e.from]) ix[e.to + '>' + e.from] = { j, rev: true }; });
+  return ix;
+};
+
+/* ───── ГОЛОВНА СХЕМА: один рисунок усього проєкту ───── */
+const HERO = {
+  alt: 'Архітектура CrispyNotes. Запит: Browser → Middleware → urls.py → views.py. View звертається до forms.py (request.POST і cleaned_data), services.py (запис) і selectors.py (читання); вони працюють з models.py, а той — з базою SQLite. Відповідь: view рендерить сторінку hello_app, яка розширює layouts/dashboard.html і base.html, і HTML повертається в Browser; або view відповідає 302 redirect. sidebar_context додає дані бічної панелі, messages — разове повідомлення, accounts/ — готовий вхід Django, статика CSS довантажується окремо.',
+  W: 1060, H: 600, minScale: 0.54, maxScale: 1.1,
+  G: [{ x: 357, y: 392, w: 226, h: 200, label: 'шаблони: 3 рівні' }, { x: 652, y: 114, w: 216, h: 248, label: 'hello_app: шари' }],
+  N: [
+    { id: 'br', x: 103, y: 55, w: 190, h: 80, cat: 'client', ic: '🌐', t: 'Browser', s: 'адреса, форма, cookie' },
+    { id: 'static', x: 340, y: 36, w: 204, h: 50, cat: 'safe', ic: '🎨', t: 'Статика CSS', s: 'Bootstrap (CDN) · app.css' },
+    { id: 'mw', x: 81, y: 195, w: 146, h: 60, cat: 'mw', ic: '🛡️', t: 'Middleware', s: 'сесія, CSRF, user' },
+    { id: 'urls', x: 81, y: 320, w: 146, h: 60, cat: 'url', ic: '🗺️', t: 'urls.py', s: 'адреса → view' },
+    { id: 'auth', x: 81, y: 445, w: 146, h: 60, cat: 'dec', ic: '🔑', t: 'accounts/', s: 'вхід: готова view' },
+    { id: 'views', x: 470, y: 235, w: 150, h: 230, cat: 'view', ic: '🧭', t: 'views.py', s: 'читає request · кличе форму, selector або service · обирає шаблон чи redirect', badge: '@login_required' },
+    { id: 'forms', x: 760, y: 160, w: 190, h: 60, cat: 'form', cls: 'sm', ic: '📝', t: 'forms.py + crispy', s: 'поля, перевірка, вигляд' },
+    { id: 'svc', x: 760, y: 240, w: 190, h: 60, cat: 'svc', ic: '⚙️', t: 'services.py', s: 'запис у базу + правила' },
+    { id: 'sel', x: 760, y: 320, w: 190, h: 60, cat: 'get', ic: '🔎', t: 'selectors.py', s: 'читання: що показати' },
+    { id: 'models', x: 985, y: 240, w: 130, h: 90, cat: 'orm', ic: '🧱', t: 'models.py', s: 'Note, Notebook, Tag, TodoList…' },
+    { id: 'db', x: 985, y: 424, w: 130, h: 72, cat: 'db', ic: '💾', t: 'SQLite', s: 'db.sqlite3' },
+    { id: 'pages', x: 470, y: 434, w: 206, h: 48, cat: 'tpl', cls: 'sm', ic: '📄', t: 'hello_app/*.html', s: 'тут {% crispy form %}' },
+    { id: 'dash', x: 470, y: 498, w: 206, h: 48, cat: 'tpl', cls: 'sm', ic: '🧩', t: 'dashboard.html', s: 'layouts/ · sidebar · alerts' },
+    { id: 'base', x: 470, y: 562, w: 206, h: 48, cat: 'tpl', cls: 'sm', ic: '🏠', t: 'base.html', s: 'head · Bootstrap · блоки' },
+    { id: 'msg', x: 270, y: 498, w: 150, h: 54, cat: 'resp', ic: '💬', t: 'messages', s: 'разовий alert' },
+    { id: 'ctx', x: 748, y: 498, w: 190, h: 56, cat: 'dec', ic: '🧮', t: 'sidebar_context', s: 'context processor' },
+    { id: 'comp', x: 748, y: 568, w: 190, h: 40, cat: 'mw', cls: 'sm', ic: '🧱', t: 'components/', s: 'ще не підключені', dashed: true },
+  ],
+  E: [
+    { from: 'br', to: 'mw', t: 'req', kind: 'v', dx1: -22, label: 'HTTP-запит' },
+    { from: 'mw', to: 'urls', t: 'req', label: 'request' },
+    { from: 'urls', to: 'views', t: 'req', kind: 'r', dy2: 85, label: 'view(request, pk)', lp: .62 },
+    { from: 'urls', to: 'auth', t: 'req', label: 'accounts/…' },
+    { from: 'auth', to: 'br', t: 'resp', pts: [[154, 445], [168, 445], [168, 95]], label: 'форма входу · 302 + cookie', lp: .55, lo: [84, 0] },
+    { from: 'views', to: 'br', t: 'resp', pts: [[470, 120], [470, 84], [198, 84]], label: '302 redirect', lp: .62 },
+    { from: 'static', to: 'br', t: 'neutral', kind: 'l', dy2: -19, label: 'CSS' },
+    { from: 'views', to: 'forms', t: 'req', both: true, kind: 'r', dy1: -75, label: 'request.POST →\n← cleaned_data' },
+    { from: 'views', to: 'svc', t: 'write', both: true, kind: 'r', dy1: 5, label: 'перевірені дані →\n← об’єкт · (ok, msg)' },
+    { from: 'views', to: 'sel', t: 'read', both: true, kind: 'r', dy1: 85, label: 'user, фільтри →\n← QuerySet' },
+    { from: 'forms', to: 'models', t: 'neutral', dash: true, kind: 'r', dy2: -30, label: 'ModelForm', lo: [0, -8] },
+    { from: 'svc', to: 'models', t: 'write', both: true, kind: 'r', label: 'пише' },
+    { from: 'sel', to: 'models', t: 'read', both: true, kind: 'r', dy2: 30, label: 'читає', lo: [0, 8] },
+    { from: 'models', to: 'db', t: 'neutral', both: true, label: 'SQL ⇄ рядки' },
+    { from: 'views', to: 'pages', t: 'resp', label: 'render(…, context)', lo: [96, -4] },
+    { from: 'pages', to: 'dash', t: 'neutral', label: 'extends', lo: [46, 0] },
+    { from: 'dash', to: 'base', t: 'neutral', label: 'extends', lo: [46, 0] },
+    { from: 'base', to: 'br', t: 'resp', pts: [[367, 562], [186, 562], [186, 95]], label: '200 HTML', lp: .15 },
+    { from: 'ctx', to: 'sel', t: 'read', both: true, kind: 'up', dx1: -20, dx2: 0, label: 'get_user_notebooks()', lo: [40, 4] },
+    { from: 'ctx', to: 'dash', t: 'resp', kind: 'l', label: 'sidebar_*' },
+    { from: 'views', to: 'msg', t: 'resp', kind: 'v', dx1: -50, label: 'messages.success()', lo: [-44, -10] },
+    { from: 'msg', to: 'dash', t: 'resp', kind: 'r' },
+  ],
+};
+const HIX = edgeIndex(HERO.E);
+
+/* Що таке кожен блок (панель праворуч, коли подорож не обрана) */
+const NODE = {
+  br: { layer: 'client', lead: 'Браузер людини. Надсилає запит (адреса, cookie, дані форми) і показує HTML, який повернув Django.', code: ['GET  /notes/', 'POST /notes/new/', 'Cookie: sessionid=…; csrftoken=…'] },
+  static: { layer: 'static', lead: 'Bootstrap (CSS, JS, іконки) браузер бере з CDN. Власний <code>app.css</code> — через <code>{% static %}</code>. Файл <code>static/css/project.css</code> у проєкті є, але жоден шаблон його не підключає.', code: ['<!-- templates/base.html -->', '<link href="https://cdn.jsdelivr.net/npm/', '  bootstrap@5.3.3/dist/css/bootstrap.min.css">', '<link rel="stylesheet"', '  href="{% static \'hello_app/css/app.css\' %}">'] },
+  mw: { layer: 'http', lead: 'Список <code>MIDDLEWARE</code> у <code>settings.py</code>. Кожен запит проходить його ще до view: сесія з cookie, перевірка CSRF для POST, <code>request.user</code>, повідомлення.', code: ['SessionMiddleware', 'CsrfViewMiddleware', 'AuthenticationMiddleware', 'MessageMiddleware'] },
+  urls: { layer: 'http', lead: 'Два файли. <code>hello_project/urls.py</code> підключає <code>admin/</code>, <code>accounts/</code> і <code>hello_app.urls</code>. У <code>hello_app/urls.py</code> — 32 маршрути з іменами.', code: ["app_name = 'hello_app'", "path('notes/', views.note_list,", "     name='note_list')", "path('notes/new/', views.note_create,", "     name='note_create')"] },
+  auth: { layer: 'http', lead: 'Вхід і вихід у проєкті не написані — це готові view Django. Проєкт дає тільки шаблон <code>registration/login.html</code> і три адреси в <code>settings.py</code>. Реєстрація — власна view <code>register</code>.', code: ['path("accounts/",', '  include("django.contrib.auth.urls"))', 'LOGIN_URL = "/accounts/login/"', 'LOGIN_REDIRECT_URL = "/notes/"', 'LOGOUT_REDIRECT_URL = "/accounts/login/"'] },
+  views: { layer: 'views', lead: '32 функції, одна на адресу. View читає <code>request</code>, кличе форму, selector або service, обирає шаблон чи redirect. 30 із них закриті <code>@login_required</code> (відкриті лише <code>index</code> і <code>register</code>).', code: ['@login_required', 'def notebook_list(request):', '    notebooks = selectors.get_user_notebooks(', '        request.user)', '    return render(request,', "        'hello_app/notebook_list.html',", "        {'notebooks': notebooks})"], note: 'Так було: частина view ходила в ORM сама (<code>get_object_or_404</code>). Так стало: view у базу не ходить — один об’єкт дає selector, <code>None</code> → 404 через <code>found()</code>. Деталі — екран «Правило залежностей».' },
+  forms: { layer: 'forms', lead: '9 форм. Форма описує поля, перевіряє дані (<code>is_valid()</code> → <code>cleaned_data</code>) і через <code>FormHelper</code> + <code>Layout</code> задає вигляд. Шаблону лишається один тег.', code: ['class NoteForm(forms.ModelForm):', '    class Meta:', '        model = Note', "        fields = ['title', 'content',", "            'priority', 'notebook',", "            'tags', 'is_pinned']"] },
+  svc: { layer: 'svc', lead: '28 функцій, що змінюють базу: <code>create_note</code>, <code>update_notebook</code>, <code>share_todo_list</code>… Тут же бізнес-правила і <code>transaction.atomic()</code>. Про <code>request</code> не знає.', code: ['def create_note(*, user, title,', "        content='', notebook=None,", '        priority=1, is_pinned=False,', '        tag_ids=None):'] },
+  sel: { layer: 'sel', lead: '23 функції, що тільки читають: <code>get_user_notes</code>, <code>get_own_note</code>, <code>get_shared_todo_lists</code>… Кожна фільтрує за користувачем і повертає QuerySet або об’єкт; немає або чужий — <code>None</code>.', code: ['def get_user_notebooks(user):', '    return Notebook.objects.filter(', '        user=user).annotate(', "        note_count=Count('notes', ...))"] },
+  models: { layer: 'models', lead: '9 власних моделей і <code>User</code> з Django. Описують таблиці, зв’язки (<code>ForeignKey</code>, <code>ManyToManyField</code>) та обмеження. Детально — «Рівень 3 · Домен».', code: ['class Note(models.Model):', '    user = models.ForeignKey(User,', '        on_delete=models.CASCADE)', '    title = models.CharField(', '        max_length=200)'] },
+  db: { layer: 'models', lead: 'Один файл <code>db.sqlite3</code> поруч із <code>manage.py</code>. У ньому таблиці моделей, користувачі і сесії (<code>django_session</code>).', code: ['DATABASES = {"default": {', '  "ENGINE":', '    "django.db.backends.sqlite3",', '  "NAME": BASE_DIR / "db.sqlite3"}}'] },
+  pages: { layer: 'tpl', lead: '18 сторінок у <code>hello_app/templates/hello_app/</code>. 17 розширюють <code>layouts/dashboard.html</code> і заповнюють <code>block content</code>; <code>index.html</code> розширює <code>base.html</code>. Форму малює <code>{% crispy form %}</code>.', code: ["{% extends 'layouts/dashboard.html' %}", '{% load crispy_forms_tags %}', '{% block content %}', '  {% crispy form %}', '{% endblock %}'] },
+  dash: { layer: 'tpl', lead: 'Каркас робочої сторінки: бічна панель із записниками й тегами, верхня панель з пошуком і кнопкою «Вийти», місце для повідомлень, <code>block content</code>.', code: ["{% extends 'base.html' %}", '{% for nb in sidebar_notebooks %}', '{% for message in messages %}', '{% block content %}{% endblock %}'] },
+  base: { layer: 'tpl', lead: 'Найнижчий рівень: <code>&lt;head&gt;</code>, Bootstrap із CDN, <code>app.css</code>, блоки <code>title</code>, <code>body</code>, <code>content</code>. Сторінки входу й реєстрації розширюють його напряму.', code: ['<html lang="uk" data-bs-theme="dark">', '{% block body %}', '  {% block content %}{% endblock %}', '{% endblock %}'] },
+  msg: { layer: 'views', lead: 'View викликає <code>messages.success(request, "…")</code>. Текст чекає до наступної сторінки, де <code>dashboard.html</code> показує його один раз як Bootstrap alert. Колір — <code>MESSAGE_TAGS</code> у <code>settings.py</code>.', code: ['# settings.py', 'MESSAGE_TAGS = {', "    messages_constants.ERROR: 'danger',", "    messages_constants.SUCCESS: 'success',", '}'] },
+  ctx: { layer: 'tpl', lead: 'Функція <code>sidebar_context(request)</code> з <code>context_processors.py</code>. Django викликає її для кожного <code>render(request, …)</code> і додає в context чотири змінні для бічної панелі.', code: ['return {', "  'sidebar_notebooks':", '      get_user_notebooks(user),', "  'sidebar_tags': get_user_tags(user),", "  'sidebar_todo_count': todo_count,", "  'sidebar_shopping_count': shopping_count,", '}'], note: 'Усі дані — через selectors, разом із лічильниками: <code>get_sidebar_counts(user)</code>. Так було: два лічильники рахувались тут прямо через <code>TodoList.objects</code> — це виправлено.' },
+  comp: { layer: 'tpl', lead: 'Три готові шматки: <code>confirm_modal.html</code>, <code>empty_state.html</code>, <code>pagination.html</code>. Написані для <code>{% include %}</code>, але жодна сторінка їх ще не підключає.', code: ["{% include 'components/empty_state.html'", "   with title='Нотаток ще немає' %}", '', '# так би виглядало підключення'] },
+};
+
+/* Чотири подорожі. at — де ми зараз; via — яким ланцюжком блоків приїхав пакет; pk — що саме їде. */
+const JOURNEYS = {
+  login: {
+    label: 'Вхід → /notes/',
+    pass: [['URL', 'note_list, login'], ['view', 'note_list, LoginView (Django)'], ['selector', 'get_user_notes'], ['шаблон', 'registration/login.html → hello_app/note_list.html']],
+    steps: [
+      { at: 'br', h: 'Анонім відкриває /notes/', lead: 'Людина ще не увійшла і набирає адресу списку нотаток.', code: ['GET /notes/'] },
+      { at: 'mw', via: ['br', 'mw'], pk: 'GET /notes/', c: 'req', lead: 'Cookie сесії немає, тому <code>request.user</code> — анонім.', code: ['request.user.is_authenticated', '# False'] },
+      { at: 'urls', via: ['mw', 'urls'], pk: 'request', c: 'req', lead: 'Адреса збігається з маршрутом <code>note_list</code>.', code: ["path('notes/', views.note_list,", "     name='note_list')"] },
+      { at: 'views', via: ['urls', 'views'], pk: 'request', c: 'req', h: '@login_required зупиняє', lead: 'Декоратор бачить аноніма і <b>не запускає</b> <code>note_list</code>. Замість сторінки — redirect на <code>LOGIN_URL</code>.', code: ['@login_required', 'def note_list(request): ...', '', '# settings.py', 'LOGIN_URL = "/accounts/login/"'] },
+      { at: 'br', via: ['views', 'br'], pk: '302 → /accounts/login/?next=/notes/', c: 'resp', lead: 'Браузер отримує 302 і сам іде за новою адресою. У <code>next</code> записано, куди потім повернутись.' },
+      { at: 'auth', via: ['br', 'mw', 'urls', 'auth'], pk: 'GET /accounts/login/', c: 'req', h: 'Вбудований вхід Django', lead: 'Маршрут <code>accounts/</code> веде до готової view Django — <code>LoginView</code>, ім’я маршруту <code>login</code>. Вона показує наш шаблон.', code: ['path("accounts/",', '  include("django.contrib.auth.urls"))', '# шаблон:', 'templates/registration/login.html'] },
+      { at: 'br', via: ['auth', 'br'], pk: '200 HTML: форма входу', c: 'resp', lead: 'У формі два поля, <code>{% csrf_token %}</code> і приховане <code>next</code>. Поля тут написані в шаблоні вручну, без crispy.', code: ['<input type="hidden" name="next"', '       value="{{ next }}">'] },
+      { at: 'auth', via: ['br', 'mw', 'urls', 'auth'], pk: 'POST username, password, csrf', c: 'req', h: 'POST логіна і пароля', lead: 'Middleware звіряє CSRF-токен. Вбудована view перевіряє пароль і створює сесію в базі.', note: 'Пароль перевіряє Django. У проєкті немає жодного рядка про паролі.' },
+      { at: 'br', via: ['auth', 'br'], pk: '302 → /notes/ + cookie sessionid', c: 'resp', lead: 'Браузер зберігає cookie <code>sessionid</code> і йде на адресу з <code>next</code>.' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'GET /notes/ + cookie', c: 'req', h: 'Тепер note_list працює', lead: 'Middleware за cookie знаходить користувача. <code>@login_required</code> пропускає, view читає фільтри з адреси.', code: ["search = request.GET.get('q', '').strip()", "tag_id = request.GET.get('tag')", "notebook_id = request.GET.get('notebook')"] },
+      { at: 'sel', via: ['views', 'sel'], pk: 'user, search, tag, notebook', c: 'read', lead: 'Список нотаток view не збирає сама — просить selector.', code: ['notes = selectors.get_user_notes(', '    request.user,', '    search=search or None,', '    tag=tag, notebook=notebook)'] },
+      { at: 'db', via: ['sel', 'models', 'db'], pk: 'SELECT … WHERE user_id = …', c: 'read', lead: 'Selector будує запит через модель <code>Note</code>: тільки свої, не архівні, одразу із записником і тегами.', code: ['Note.objects.filter(', '    user=user, is_archived=archived', ").select_related('notebook'", ").prefetch_related('tags')"] },
+      { at: 'views', via: ['db', 'models', 'sel', 'views'], pk: 'QuerySet нотаток', c: 'read', lead: 'До view повертається QuerySet. Так само вона бере <code>get_user_notebooks</code> і <code>get_user_tags</code>.' },
+      { at: 'pages', via: ['views', 'pages'], pk: 'context {notes, tags, …}', c: 'resp', lead: 'View обирає шаблон і передає йому словник.', code: ['return render(request,', "    'hello_app/note_list.html', {", "    'notes': notes,", "    'notebooks': notebooks,", "    'tags': tags, ...})"] },
+      { at: 'dash', via: ['sel', 'ctx', 'dash'], also: ['ctx'], pk: 'sidebar_notebooks, sidebar_tags…', c: 'resp', h: 'Sidebar приходить сам', lead: 'Під час рендеру Django викликає <code>sidebar_context(request)</code>. Він бере записники й теги через selectors і додає два лічильники.', code: ['# context_processors.py', "'sidebar_notebooks':", '    get_user_notebooks(user),', "'sidebar_tags': get_user_tags(user),"] },
+      { at: 'br', via: ['pages', 'dash', 'base', 'br'], pk: '200 HTML', c: 'resp', lead: '<code>note_list.html</code> розширює <code>layouts/dashboard.html</code>, а той — <code>base.html</code>. Три шаблони складаються в одну сторінку.' },
+      { at: 'br', via: ['static', 'br'], also: ['static'], pk: 'CSS', c: 'neutral', h: 'Браузер довантажує стилі', lead: 'У HTML є теги <code>&lt;link&gt;</code>: Bootstrap — із CDN, <code>app.css</code> — з <code>/static/</code>. Це вже окремі запити браузера.' },
+    ],
+  },
+  note: {
+    label: 'Нова нотатка з тегами',
+    pass: [['URL', 'note_create → note_detail'], ['view', 'note_create'], ['form', 'NoteForm'], ['service', 'create_note'], ['шаблон', 'note_form.html → note_detail.html']],
+    steps: [
+      { at: 'br', h: 'Форма заповнена', lead: 'Користувач на <code>/notes/new/</code> написав заголовок, обрав теги і натиснув «Зберегти нотатку».' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'POST title, priority, tags, csrf', c: 'req', h: 'note_create отримує POST', lead: 'Middleware перевірив сесію і CSRF-токен. Маршрут <code>note_create</code> викликає view.', code: ["path('notes/new/', views.note_create,", "     name='note_create')"] },
+      { at: 'forms', via: ['views', 'forms'], pk: 'request.POST', c: 'req', lead: 'View віддає сирі дані формі. Форма знає користувача — у списках лише його записники й теги.', code: ['form = NoteForm(request.POST,', '                user=request.user)', 'if form.is_valid():'] },
+      { at: 'views', via: ['forms', 'views'], pk: 'cleaned_data', c: 'req', h: 'Дані перевірені', lead: '<code>is_valid()</code> повернув <code>True</code>. У <code>cleaned_data</code> — значення вже потрібних типів: теги тут — об’єкти <code>Tag</code>.', code: ["tags = form.cleaned_data.get('tags')", 'tag_ids = [t.id for t in tags] \\', '          if tags else None'] },
+      { at: 'svc', via: ['views', 'svc'], pk: 'user, title, priority, tag_ids', c: 'write', lead: 'View не зберігає сама. Вона викликає сервіс зі звичайними аргументами — без <code>request</code> і без форми.', code: ['note = services.create_note(', '    user=request.user,', "    title=form.cleaned_data['title'],", '    ...', '    tag_ids=tag_ids)'] },
+      { at: 'db', via: ['svc', 'models', 'db'], pk: 'INSERT нотатка + її теги', c: 'write', lead: 'Сервіс створює нотатку і прив’язує теги в одній транзакції. Правило: лише теги цього користувача.', code: ['with transaction.atomic():', '    note = Note.objects.create(...)', '    if tag_ids:', '        valid_tags = Tag.objects.filter(', '            id__in=tag_ids, user=user)', '        note.tags.set(valid_tags)'] },
+      { at: 'views', via: ['db', 'models', 'svc', 'views'], pk: 'note', c: 'write', lead: 'Сервіс повертає створену нотатку. Про HTTP він нічого не знає: redirect і повідомлення — справа view.' },
+      { at: 'msg', via: ['views', 'msg'], pk: '«Нотатку … створено!»', c: 'resp', lead: 'View залишає повідомлення для наступної сторінки.', code: ['messages.success(request,', "  f'✅ Нотатку \"{note.title}\" створено!')"] },
+      { at: 'br', via: ['views', 'br'], pk: '302 → /notes/<pk>/', c: 'resp', h: 'Redirect, а не сторінка', lead: 'Після вдалого POST view відповідає redirect-ом. Якщо оновити сторінку, друга нотатка не створиться.', code: ["return redirect('hello_app:note_detail',", '                pk=note.pk)'], note: 'Це PRG: Post → Redirect → Get.' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'GET /notes/<pk>/', c: 'req', h: 'Другий запит: note_detail', lead: 'Браузер іде за новою адресою. Той самий вхід, тепер до view <code>note_detail</code>.' },
+      { at: 'db', via: ['views', 'sel', 'models', 'db'], pk: 'нотатка <pk> цього user', c: 'read', lead: 'Selector дістає нотатку разом із тегами та майбутніми нагадуваннями. Чужа нотатка — 404.', code: ['note = selectors.get_note_detail(', '    request.user, pk)'] },
+      { at: 'pages', via: ['db', 'models', 'sel', 'views', 'pages'], pk: 'context {note, reminder_form}', c: 'resp', code: ['return render(request,', "    'hello_app/note_detail.html', {", "    'note': note,", "    'reminder_form': reminder_form})"], lead: 'View передає в шаблон нотатку і порожню форму нагадування.' },
+      { at: 'dash', via: ['msg', 'dash'], also: ['msg'], pk: 'alert', c: 'resp', h: 'Повідомлення з’являється', lead: '<code>dashboard.html</code> дістає повідомлення і показує зелений alert. На наступній сторінці його вже не буде.', code: ['{% for message in messages %}', '<div class="alert', '     alert-{{ message.tags }} ...">', '  {{ message }}'] },
+      { at: 'br', via: ['pages', 'dash', 'base', 'br'], pk: '200 HTML', c: 'resp', lead: 'Користувач бачить свою нотатку з тегами і повідомлення про успіх.' },
+    ],
+  },
+  fail: {
+    label: 'Помилка у формі',
+    pass: [['URL', 'note_create'], ['view', 'note_create'], ['form', 'NoteForm'], ['service', 'не викликається'], ['шаблон', 'note_form.html (той самий)']],
+    steps: [
+      { at: 'br', h: 'Форма з помилкою', lead: 'Заголовок порожній (або довший за 200 символів). Натиснуто «Зберегти нотатку».', note: 'Порожнє обов’язкове поле зупинить ще браузер (атрибут <code>required</code>). Та сервер перевіряє завжди: запит можна надіслати й без сторінки.' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'POST title="" …', c: 'req', lead: 'Початок такий самий: Middleware, <code>urls.py</code>, view <code>note_create</code>.' },
+      { at: 'forms', via: ['views', 'forms'], pk: 'request.POST', c: 'req', lead: 'Форма перевіряє кожне поле за правилами моделі <code>Note</code>: <code>title</code> обов’язковий, не довший за 200 символів.', code: ['form = NoteForm(request.POST,', '                user=request.user)', 'form.is_valid()    # False'] },
+      { at: 'views', via: ['forms', 'views'], pk: 'False + form.errors', c: 'err', h: 'Гілку збереження пропущено', lead: 'Код під <code>if form.is_valid():</code> не виконується. Сервіс не викликано — <b>у базу нічого не записано</b>.', code: ['form.errors', "# {'title': ['Це поле обов’язкове.']}"] },
+      { at: 'pages', via: ['views', 'pages'], pk: 'context {form з помилками}', c: 'err', lead: 'Redirect-у немає. View рендерить <b>той самий</b> шаблон з тією самою формою.', code: ['return render(request,', "    'hello_app/note_form.html', {", "    'form': form,", "    'title': 'Нова нотатка', ...})"] },
+      { at: 'br', via: ['pages', 'dash', 'base', 'br'], pk: '200 HTML з помилками', c: 'err', lead: '<code>{% crispy form %}</code> малює поля знову: введене збережено, під полем — текст помилки.', note: '<code>services.py</code> і запис у базу лишились осторонь. Форма — це фільтр перед ними.' },
+    ],
+  },
+  share: {
+    label: 'Поділитись списком',
+    pass: [['URL', 'todo_share, todo_list'], ['view', 'todo_list_share, todo_list_list'], ['form', 'ShareForm'], ['service', 'share_todo_list'], ['selector', 'get_own_todo_list, get_shared_todo_lists'], ['шаблон', 'share_form.html, todo_list.html']],
+    steps: [
+      { at: 'br', h: 'Олена ділиться списком', lead: 'На сторінці <code>/todo/&lt;pk&gt;/share/</code> вона вводить <code>bob</code> і тисне «Поділитись».' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'POST username=bob', c: 'req', h: 'todo_list_share', lead: 'View спершу дістає список — лише якщо Олена його власниця.', code: ["path('todo/<int:pk>/share/',", '     views.todo_list_share,', "     name='todo_share')", 'todo = found(selectors.get_own_todo_list(', '    request.user, pk))'], note: 'View у базу не ходить: список дає селектор, чужий чи гостьовий → <code>None</code> → 404. Так було: <code>get_object_or_404</code> прямо у view — виправлено.' },
+      { at: 'forms', via: ['views', 'forms'], pk: 'request.POST', c: 'req', lead: '<code>ShareForm</code> перевіряє лише формат: ім’я не порожнє і не довше за 150 символів.', code: ['form = ShareForm(request.POST)', 'if form.is_valid():', "    username = form.cleaned_data['username']"] },
+      { at: 'svc', via: ['forms', 'views', 'svc'], pk: 'todo, "bob"', c: 'write', lead: 'Чи можна ділитися — вирішує сервіс, а не форма і не view.', code: ['ok, msg = services.share_todo_list(', '    todo, username)'] },
+      { at: 'db', via: ['svc', 'models', 'db'], pk: 'SELECT user · INSERT shared_with', c: 'write', lead: 'Правила: такий користувач існує; ділитися із собою не можна. Тоді — рядок у таблицю зв’язку.', code: ['user = User.objects.get(', '    username=username)', 'if user == todo_list.user:', "    return False, 'Не можна ...'", 'todo_list.shared_with.add(user)', "return True, ''"] },
+      { at: 'views', via: ['db', 'models', 'svc', 'views'], pk: '(True, "")', c: 'write', h: 'Сервіс відповів парою (ok, msg)', lead: 'Якщо <code>ok</code> — повідомлення про успіх. Якщо ні — текст <code>msg</code> піде на сторінку як помилка.', code: ['if ok:', '    messages.success(request, ...)', 'else:', '    error = msg'] },
+      { at: 'pages', via: ['views', 'pages'], also: ['msg'], pk: 'context {form, shared_with, error}', c: 'resp', lead: 'View одразу рендерить <code>share_form.html</code> зі списком «Хто має доступ».', note: 'Чесно: тут після POST немає redirect. Оновлення сторінки надішле форму ще раз (нічого не зламається: <code>add()</code> не дублює).' },
+      { at: 'br', via: ['pages', 'dash', 'base', 'br'], pk: '200 HTML', c: 'resp', lead: 'Олена бачить alert «Список поділено з «bob»» і Боба у списку доступу.' },
+      { at: 'views', via: ['br', 'mw', 'urls', 'views'], pk: 'GET /todo/ (cookie Боба)', c: 'req', h: 'Тепер Боб відкриває /todo/', lead: 'Інша людина, інша cookie — той самий вхід. Маршрут <code>todo_list</code> викликає view <code>todo_list_list</code>.' },
+      { at: 'db', via: ['views', 'sel', 'models', 'db'], pk: 'списки, де shared_with = bob', c: 'read', lead: 'View бере два набори: власні списки Боба і ті, якими з ним поділились.', code: ['shared_lists = \\', '  selectors.get_shared_todo_lists(', '      request.user)', '# TodoList.objects.filter(', '#     shared_with=user)'] },
+      { at: 'pages', via: ['db', 'models', 'sel', 'views', 'pages'], pk: 'context {todo_lists, shared_lists}', c: 'resp', lead: 'Обидва набори йдуть у шаблон <code>todo_list.html</code>.' },
+      { at: 'br', via: ['pages', 'dash', 'base', 'br'], pk: '200 HTML', c: 'resp', lead: 'Боб бачить список Олени. Відкрити, додати пункт і відмітити виконане він може. Редагувати чи видалити сам список — ні.' },
+    ],
+  },
+};
+/* самоперевірка даних: кожен перехід подорожі має бути дротом на схемі */
+Object.entries(JOURNEYS).forEach(([k, j]) => j.steps.forEach((s, n) => { (s.via || []).forEach((id, m, a) => { if (m + 1 < a.length && !HIX[id + '>' + a[m + 1]]) console.error('map: немає дроту', k, n, id, a[m + 1]); }); }));
+
+const LEGEND = `<div class="mlegend">
+  <span><i style="border-color:${MCOL.req}"></i>запит іде всередину</span>
+  <span><i style="border-color:${MCOL.read}"></i>читання</span>
+  <span><i style="border-color:${MCOL.write}"></i>запис</span>
+  <span><i style="border-color:${MCOL.resp}"></i>відповідь назад</span>
+  <span><i class="d" style="border-color:${MCOL.neutral}"></i>будова</span>
+</div>`;
+
+add('hero', 'Вся картина', (el, ctx) => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead">
+    <h2>CrispyNotes на одному рисунку</h2>
+    <p class="lead">Тисни одну кнопку <b>«Крок →»</b> — запит поїде схемою, а блоки з’являтимуться, коли він до них дійде.</p>
+  </div>
+  <div class="mgrid">
+    <div class="widget mboardw" id="bw">${LEGEND}<div id="bd"></div></div>
+    <div class="widget mpanel" id="pn">
+      <div class="steps" id="st"></div>
+      <span class="ptag" id="pt"></span>
+      <h3 id="nt"></h3>
+      <p id="nl" class="mk2-say"></p>
+      <div class="controls mk2-main"><button class="btn" id="f" type="button">Почати подорож →</button><button class="btn ghost" id="b" type="button">← Крок</button></div>
+      <pre class="log panel-code" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="mpass" id="ps"></div>
+      <span class="wlabel mk2-sec">Інші подорожі</span>
+      <div class="tabs mk2-tabs"><button class="btn ghost sc" data-k="" type="button">Вся схема</button>${Object.entries(JOURNEYS).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v.label}</button>`).join('')}<button class="btn ghost" id="play" type="button">▶ Програти саму</button><a class="btn ghost" id="more" href="#layers" style="text-decoration:none">Про шари →</a></div>
+    </div>
+  </div>`;
+  const by = {}; HERO.N.forEach(n => by[n.id] = n);
+  let sc = '', i = 0, pick = null, tok = 0;
+  const pn = $('#pn', el), bw = $('#bw', el);
+  const bd = mapBoard($('#bd', el), Object.assign({}, HERO, { onFit: () => { pn.style.maxHeight = window.innerWidth > 900 ? bw.offsetHeight + 'px' : ''; } }), id => {
+    ctx.run++; tok++;
+    if (sc) { const j = JOURNEYS[sc].steps.findIndex(s => s.at === id); if (j >= 0) { i = j; return show(false); } sc = ''; }
+    pick = id; show(false);
+  });
+  const hops = s => { const o = [], a = s.via || []; for (let m = 0; m + 1 < a.length; m++) { const h = HIX[a[m] + '>' + a[m + 1]]; if (h) o.push(h); } return o; };
+  const panel = (tag, h, lead, code, note) => {
+    $('#pt', el).textContent = tag; $('#nt', el).innerHTML = h; $('#nl', el).innerHTML = lead || '';
+    const pre = $('#nc', el); pre.style.display = code && code.length ? '' : 'none'; pre.innerHTML = preHtml(code); pre.scrollTop = 0;
+    const tip = $('#nn', el); tip.style.display = note ? '' : 'none'; tip.innerHTML = note || '';
+    pn.scrollTop = 0;
+  };
+  const show = async move => {
+    const my = ++tok;
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $('#more', el).style.display = sc ? 'none' : '';
+    $('#b', el).style.display = sc ? '' : 'none';
+    const JK = Object.keys(JOURNEYS);
+    if (!sc) {
+      $('#f', el).disabled = false; $('#f', el).textContent = 'Почати подорож →';
+      bd.show({ also: pick ? [pick] : [] }); bd.packet();
+      $('#st', el).innerHTML = ''; $('#st', el).style.display = 'none';
+      $('#ps', el).innerHTML = '<span><b>маршрут</b>Browser → Middleware → urls.py → view → форма → service або selector → models → база → шаблон → Browser</span>';
+      const n = pick && by[pick];
+      if (n) panel('Блок схеми', `${n.ic} ${n.t}`, NODE[pick].lead, NODE[pick].code, NODE[pick].note);
+      else panel('Вся схема', 'Увесь проєкт на одному рисунку', 'Ліворуч запит входить. У центрі <code>views.py</code> — диригент. Праворуч шари, яких він кличе. Внизу шаблони повертають відповідь.', null, 'Натисни «Почати подорож» — і пройди шлях одного запиту крок за кроком.');
+      return;
+    }
+    const J = JOURNEYS[sc], st = J.steps[i], n = by[st.at];
+    const on = new Set(), seen = new Set();
+    /* поступовий показ: видно лише блоки й дроти, до яких запит уже дійшов */
+    J.steps.forEach((s, m) => { if (m > i) return; on.add(s.at); (s.via || []).forEach(x => on.add(x)); (s.also || []).forEach(x => on.add(x)); hops(s).forEach(h => seen.add(h.j)); });
+    const hs = hops(st), act = new Map(hs.map(h => [h.j, h.rev]));
+    $('#ps', el).innerHTML = J.pass.map(p => `<span><b>${p[0]}</b>${esc(p[1])}</span>`).join('');
+    $('#st', el).style.display = ''; $('#st', el).innerHTML = J.steps.map((_, m) => `<i class="${m <= i ? 'on' : ''}"></i>`).join('');
+    panel(`${J.label} · крок ${i + 1} / ${J.steps.length}`, `${n.ic} ${st.h || n.t}`, st.lead, st.code, st.note);
+    const lastStep = i === J.steps.length - 1, moreJ = JK.indexOf(sc) < JK.length - 1;
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = lastStep && !moreJ;
+    $('#f', el).textContent = lastStep && moreJ ? 'Наступна подорож →' : 'Крок →';
+    if (move && hs.length) {
+      bd.show({ on, cur: null, also: st.also, seen, active: new Map() });
+      const ok = await bd.travel(st.pk, st.c, hs, () => my === tok);
+      if (!ok || my !== tok) return false;
+    }
+    bd.show({ on, cur: st.at, also: st.also, seen, active: act }); bd.packet(st.pk, st.c, hs);
+    return true;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; pick = null; show(false); });
+  $('#b', el).onclick = () => { if (!sc || i === 0) return; ctx.run++; i--; show(false); };
+  $('#f', el).onclick = () => {
+    const JK = Object.keys(JOURNEYS); ctx.run++;
+    if (!sc) { sc = JK[0]; i = 0; pick = null; return show(false); }
+    if (i >= JOURNEYS[sc].steps.length - 1) { const n = JK.indexOf(sc); if (n >= JK.length - 1) return; sc = JK[n + 1]; i = 0; return show(false); }
+    i++; show(true);
+  };
+  $('#play', el).onclick = async () => {
+    const run = ++ctx.run; if (!sc) sc = 'login';
+    const n = JOURNEYS[sc].steps.length;
+    for (i = 0; i < n; i++) { const ok = await show(true); if (ok === false || run !== ctx.run) return; await sleep(1500); if (run !== ctx.run) return; }
+    i = n - 1;
+  };
+  show(false);
+});
+
+/* ───── РІВЕНЬ 0: що продукт робить для людини ───── */
+add('product', 'Рівень 0 · Продукт', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рівень 0 · найвища висота</p>
+    <h2>Особистий записник у браузері</h2>
+    <p class="lead">CrispyNotes зберігає нотатки, списки справ і списки покупок людини. Кожен бачить тільки своє — і ті списки, якими з ним поділились.</p>
+    <p class="tip blue">Більше продукт нічого не робить. Усе, що далі на схемах, — лише спосіб надійно це виконати.</p>
+    <p class="note">Чесно про межі: нагадування зберігаються і показуються в нотатці, але надсилати їх ще нікому. Архів нотаток і «завершити список» є в коді сервісів, але кнопок для них немає.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Один малюнок: дві людини, їхні речі і один спільний список</span>
+    <div class="prod">
+      <div class="desk">
+        <h3>👩 Олена</h3>
+        <div class="th n">Нотатки<small>пріоритет 1–4 · закріпити · пошук</small></div>
+        <div class="th n">Записники і теги<small>записник — папка, тегів може бути кілька</small></div>
+        <div class="th n">Нагадування<small>дата, текст і повторення до нотатки</small></div>
+        <div class="th t">Список справ «Тиждень»<small>пункти · термін · виконано</small></div>
+        <div class="th s">Списки покупок<small>кількість · одиниця · ціна · сума</small></div>
+      </div>
+      <div class="bridge">
+        <span>«Поділитись» за іменем користувача</span>
+        <div class="arrow"></div>
+        <span>список справ або покупок</span>
+        <span class="wall">нотатки, записники й теги не передаються</span>
+      </div>
+      <div class="desk">
+        <h3>🧑 Боб</h3>
+        <div class="th n">Його нотатки, записники, теги<small>Олена їх не бачить</small></div>
+        <div class="th t shared">Список справ «Тиждень» (Олени)<small>бачить, додає й відмічає пункти; редагувати список не може</small></div>
+        <div class="th t">Його списки справ</div>
+        <div class="th s">Його списки покупок</div>
+      </div>
+      <div class="gate">Щоб потрапити всередину: реєстрація <code>/register/</code> або вхід <code>/accounts/login/</code>. Без входу відкривається лише перша сторінка <code>/</code>.</div>
+    </div>
+  </div>`;
+});
+
+/* ───── РІВЕНЬ 1: система ───── */
+const SYS = {
+  alt: 'Система: Browser надсилає HTTP-запит до Django і отримує відповідь; Django обмінюється SQL з базою SQLite; Browser бере Bootstrap із CDN, а app.css — з /static/, який віддає сам Django.',
+  W: 850, H: 392, minScale: 0.5, maxScale: 1.1,
+  N: [
+    { id: 'cdn', x: 88, y: 42, w: 160, h: 56, cat: 'safe', ic: '☁️', t: 'CDN jsdelivr', s: 'Bootstrap CSS, JS, іконки' },
+    { id: 'br', x: 88, y: 196, w: 160, h: 120, cat: 'client', ic: '🌐', t: 'Browser', s: 'показує HTML, тримає cookie, надсилає форми' },
+    { id: 'dj', x: 490, y: 196, w: 180, h: 140, cat: 'view', ic: '🐍', t: 'Django', s: 'runserver · hello_project + hello_app · уся логіка тут' },
+    { id: 'db', x: 770, y: 196, w: 140, h: 96, cat: 'db', ic: '💾', t: 'SQLite', s: 'один файл db.sqlite3' },
+    { id: 'st', x: 490, y: 350, w: 180, h: 56, cat: 'safe', ic: '🎨', t: '/static/', s: 'hello_app/css/app.css' },
+  ],
+  E: [
+    { from: 'br', to: 'dj', t: 'req', kind: 'r', dy1: -34, dy2: -34, label: 'запит: метод · адреса\ncookie · дані форми' },
+    { from: 'dj', to: 'br', t: 'resp', kind: 'l', dy1: 34, dy2: 34, label: 'відповідь: 200 HTML\nабо 302 · Set-Cookie' },
+    { from: 'dj', to: 'db', t: 'neutral', both: true, label: 'SQL ⇄ рядки' },
+    { from: 'br', to: 'cdn', t: 'neutral', both: true, kind: 'up', label: 'bootstrap.min.css' },
+    { from: 'br', to: 'st', t: 'neutral', both: true, pts: [[88, 256], [88, 350], [400, 350]], label: 'GET /static/…/app.css', lp: .62 },
+    { from: 'dj', to: 'st', t: 'neutral', dash: true, label: 'віддає сам' , lo: [50, 0] },
+  ],
+};
+const SYSTAB = {
+  all: { label: 'Усе разом', h: 'Три учасники і дві полиці зі стилями', lead: 'Браузер розмовляє з Django по HTTP. Django розмовляє з базою мовою SQL. Браузер і база ніколи не бачать одне одного.', note: 'Натискай вкладки: кожна показує, що саме перетинає стрілку.' },
+  req: { label: 'Запит', e: [0], on: ['br', 'dj'], h: 'Browser → Django', lead: 'Запит — це текст: метод, адреса, заголовки з cookie і, для POST, дані форми. Усі значення — рядки.', code: ['POST /notes/new/ HTTP/1.1', 'Cookie: sessionid=…; csrftoken=…', '', 'csrfmiddlewaretoken=…&title=План', '&priority=2&tags=3&tags=7'] },
+  resp: { label: 'Відповідь', e: [1], on: ['br', 'dj'], h: 'Django → Browser', lead: 'У відповідь — або готова сторінка (200 і HTML), або вказівка піти на іншу адресу (302 і <code>Location</code>).', code: ['HTTP/1.1 302 Found', 'Location: /notes/5/', '', 'HTTP/1.1 200 OK', 'Content-Type: text/html', '<!DOCTYPE html> ...'] },
+  cookie: { label: 'Cookie сесії', e: [0, 1, 2], on: ['br', 'dj', 'db'], h: 'Як Django впізнає людину', lead: 'Після входу Django зберігає сесію в базі (таблиця <code>django_session</code>) і дає браузеру cookie <code>sessionid</code>. Браузер додає її до кожного запиту, і Middleware виставляє <code>request.user</code>.', code: ['# відповідь після входу', 'Set-Cookie: sessionid=abc…', '', '# кожен наступний запит', 'Cookie: sessionid=abc…'], note: 'Пароль у cookie не лежить — лише випадковий ключ сесії.' },
+  csrf: { label: 'CSRF-токен', e: [0, 1], on: ['br', 'dj'], h: 'Захист кожної POST-форми', lead: 'Django вставляє у форму приховане поле з токеном і дає cookie <code>csrftoken</code>. На POST Middleware звіряє їх. Немає токена — 403, до view справа не доходить.', code: ['<form method="post">', '  {% csrf_token %}', '', '<!-- у готовому HTML -->', '<input type="hidden"', '  name="csrfmiddlewaretoken" value="…">'], note: '<code>{% crispy form %}</code> додає токен сам. Там, де тег <code>&lt;form&gt;</code> написано в шаблоні вручну (вхід, видалення, пункти списків), стоїть явний <code>{% csrf_token %}</code>.' },
+  stat: { label: 'Статика', e: [3, 4, 5], on: ['br', 'cdn', 'st', 'dj'], h: 'Звідки беруться стилі', lead: 'Bootstrap браузер качає з CDN — потрібен інтернет. Власний <code>app.css</code> лежить у <code>hello_app/static/</code>; на уроці його віддає сам <code>runserver</code> за адресою <code>/static/…</code>.', code: ['<!-- templates/base.html -->', '<link href="https://cdn.jsdelivr.net/npm/', '  bootstrap@5.3.3/dist/css/bootstrap.min.css">', '{% load static %}', '<link rel="stylesheet"', '  href="{% static \'hello_app/css/app.css\' %}">'], note: 'Чесно: <code>static/css/project.css</code> у проєкті є (папка з <code>STATICFILES_DIRS</code>), але жоден шаблон його не підключає.' },
+  db: { label: 'База', e: [2], on: ['dj', 'db'], h: 'Django ⇄ SQLite', lead: 'Код пише <code>Note.objects.filter(...)</code>, а Django перекладає це в SQL і повертає об’єкти Python. База — один файл поруч із <code>manage.py</code>.', code: ['# settings.py', 'DATABASES = {"default": {', '  "ENGINE": "django.db.backends.sqlite3",', '  "NAME": BASE_DIR / "db.sqlite3",', '}}'] },
+};
+add('system', 'Рівень 1 · Система', (el, ctx) => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Система: Browser ⇄ Django ⇄ SQLite</h2><p class="lead">Що перетинає кожну стрілку. На головній схемі це блоки «Browser», «Статика CSS» і «SQLite» — усе між ними живе всередині Django.</p></div>
+  <div class="mgrid even">
+    <div class="widget mboardw"><span class="wlabel">Хто з ким розмовляє</span><div id="bd"></div></div>
+    <div class="widget mpanel">
+      <h3 id="nt"></h3><p id="nl" class="mk2-say"></p>
+      <div class="controls mk2-main"><button class="btn" id="f" type="button">Далі: наступна стрілка →</button></div>
+      <pre class="log panel-code" id="nc"></pre><p class="tip blue" id="nn"></p>
+      <div class="tabs mk2-tabs">${Object.entries(SYSTAB).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v.label}</button>`).join('')}</div>
+    </div>
+  </div>`;
+  let k = 'all';
+  const bd = mapBoard($('#bd', el), SYS, id => { k = { cdn: 'stat', st: 'stat', db: 'db', br: 'req', dj: 'resp' }[id]; show(); });
+  const show = () => {
+    const t = SYSTAB[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    bd.show(t.e ? { on: new Set(t.on), seen: new Set(), active: new Map(t.e.map(j => [j, false])) } : {});
+    $('#nt', el).textContent = t.h; $('#nl', el).innerHTML = t.lead;
+    const pre = $('#nc', el); pre.style.display = t.code ? '' : 'none'; pre.innerHTML = preHtml(t.code);
+    const tip = $('#nn', el); tip.style.display = t.note ? '' : 'none'; tip.innerHTML = t.note || '';
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; show(); });
+  $('#f', el).onclick = () => { ctx.run++; const K = Object.keys(SYSTAB); k = K[(K.indexOf(k) + 1) % K.length]; show(); };
+  show();
+});
+
+/* ───── РІВЕНЬ 2: шари всередині Django (та сама схема) ───── */
+const LAYERS = {
+  client: { t: 'Browser — поза Django', nodes: ['br'], does: 'Показує HTML, зберігає cookie, надсилає запити і форми.', not: 'Йому не можна вірити: усе, що прийшло з браузера, перевіряє сервер.', files: ['це не файл проєкту'], more: 'Рівень 1 · Система (попередній екран)' },
+  http: { t: 'Вхід: Middleware + urls.py', nodes: ['mw', 'urls', 'auth'], does: 'Впізнати користувача за cookie, перевірити CSRF-токен, знайти view за адресою. Вхід і вихід — готові view Django.', not: 'Не читає і не змінює дані застосунку. Не вирішує, що показати.', files: ['hello_project/settings.py — MIDDLEWARE, LOGIN_URL', 'hello_project/urls.py', 'hello_app/urls.py — 32 маршрути'], more: `${deck('forms')} — GET, POST, CSRF` },
+  views: { t: 'views.py — HTTP-шар', nodes: ['views', 'msg'], does: 'Прочитати <code>request</code>, викликати форму, selector або service, обрати шаблон чи redirect, залишити повідомлення.', not: 'Не пише запити до бази і не тримає бізнес-правил: жодного <code>Model.objects</code>, жодного <code>get_object_or_404</code>. Селектор повернув <code>None</code> → <code>found()</code> → 404.', files: ['hello_app/views.py — 32 функції + помічник found()'], more: deck('layers') },
+  forms: { t: 'forms.py + crispy — перевірка і вигляд', nodes: ['forms'], does: 'Описати поля, перевірити дані (<code>is_valid()</code> → <code>cleaned_data</code>), задати вигляд через <code>FormHelper</code> і <code>Layout</code>.', not: 'Не зберігає в базу: view бере <code>cleaned_data</code> і кличе сервіс. Не бачить <code>request</code> — користувача отримує аргументом <code>user=</code>.', files: ['hello_app/forms.py — 9 форм', 'settings.py — CRISPY_TEMPLATE_PACK'], more: `${deck('forms')}, ${deck('dff')}, ${deck('crispy')}` },
+  svc: { t: 'services.py — запис і правила', nodes: ['svc'], does: 'Усе, що змінює базу. Бізнес-правила: теги тільки свої, записник за замовчуванням один, ділитися із собою не можна. Кілька змін разом — у <code>transaction.atomic()</code>.', not: 'Не знає про HTTP: не приймає <code>request</code> і форму, не робить redirect, не пише messages.', files: ['hello_app/services.py — 28 функцій'], more: deck('layers') },
+  sel: { t: 'selectors.py — читання', nodes: ['sel'], does: 'Відповісти «що показати»: зібрати QuerySet, відфільтрувати за власником, додати лічильники (<code>annotate</code>), уникнути зайвих запитів.', not: 'Нічого не змінює: жодного <code>save()</code>, <code>create()</code>, <code>delete()</code>. Не приймає <code>request</code>, не повертає <code>HttpResponse</code>.', files: ['hello_app/selectors.py — 23 функції'], more: deck('layers') },
+  models: { t: 'models.py + SQLite — дані', nodes: ['models', 'db'], does: 'Описати таблиці, зв’язки й обмеження: хто власник, що станеться при видаленні, які значення дозволені.', not: 'Не знає про запити, форми й шаблони. Методів, крім <code>__str__</code>, у моделях проєкту немає.', files: ['hello_app/models.py — 9 моделей', 'hello_app/migrations/', 'db.sqlite3'], more: 'Рівень 3 · Домен (наступний екран)' },
+  tpl: { t: 'Шаблони + context processor — показ', nodes: ['pages', 'dash', 'base', 'ctx', 'comp'], does: 'Перетворити context на HTML. Три рівні: <code>base.html</code> → <code>layouts/dashboard.html</code> → сторінка. <code>sidebar_context</code> додає дані бічної панелі до кожної сторінки.', not: 'Не рахує і не вирішує: лише показує те, що дали. Не ходить у базу сам: навіть лічильники <code>sidebar_context</code> бере в селектора.', files: ['templates/base.html', 'templates/layouts/dashboard.html', 'templates/registration/ — 2 файли', 'templates/components/ — 3 файли (не підключені)', 'hello_app/templates/hello_app/ — 18 сторінок', 'hello_app/context_processors.py'], more: `${deck('crispy')}, ${deck('bs')}` },
+  static: { t: 'Статика — зовнішній вигляд', nodes: ['static'], does: 'Кольори, відступи, темна тема. Bootstrap — із CDN, власні правила — в <code>app.css</code>.', not: 'Не містить логіки. Сторінка працює й без CSS — лише негарно.', files: ['hello_app/static/hello_app/css/app.css', 'static/css/project.css (не підключений)'], more: deck('bs') },
+};
+/* малюнок до шару: справжній файл і три справжні рядки з нього */
+const mk2file = (name, lines, hot) => `<div class="mk2-file"><div class="mk2-fn">${esc(name)}</div>${lines.map((l, j) => `<div class="mk2-ln${j === (hot == null ? -1 : hot) ? ' hot' : ''}">${esc(l) || '&nbsp;'}</div>`).join('')}</div>`;
+const mk2win = (url, body) => `<div class="mk2-win"><div class="mk2-bar"><i></i><i></i><i></i><span>${esc(url)}</span></div><div class="mk2-body">${body}</div></div>`;
+const LPIC = {
+  client: mk2win('127.0.0.1:8000/notes/new/', '<b>Нова нотатка</b><u></u><u></u><em>Зберегти нотатку</em>'),
+  http: mk2file('hello_app/urls.py', ["path('notes/', views.note_list, name='note_list'),", "path('notes/new/', views.note_create, name='note_create'),", "path('notes/<int:pk>/', views.note_detail, name='note_detail'),"], 1),
+  views: mk2file('hello_app/views.py', ['@login_required', 'def note_create(request):', '    form = NoteForm(request.POST, user=request.user)', '    if form.is_valid():', '        note = services.create_note(user=request.user, …)'], 1),
+  forms: mk2file('hello_app/forms.py', ['class NoteForm(forms.ModelForm):', '    self.helper = FormHelper()', '    self.helper.layout = Layout(Fieldset(…), Submit(…))'], 0),
+  svc: mk2file('hello_app/services.py', ["def create_note(*, user, title, content='', notebook=None,", '                priority=1, is_pinned=False, tag_ids=None):', '    with transaction.atomic():'], 0),
+  sel: mk2file('hello_app/selectors.py', ['def get_user_notes(user, *, archived=False, notebook=None,', '                   tag=None, search=None):'], 0),
+  models: `<div class="mk2-db"><div class="mk2-fn">таблиця hello_app_note</div><table><tr><th>id</th><th>title</th><th>priority</th><th>user_id</th></tr><tr><td>1</td><td>План на тиждень</td><td>2</td><td>1</td></tr><tr><td>2</td><td>Ідеї</td><td>1</td><td>1</td></tr></table></div>`,
+  tpl: mk2file('hello_app/templates/hello_app/note_form.html', ["{% extends 'layouts/dashboard.html' %}", '{% load crispy_forms_tags %}', '{% crispy form %}'], 2),
+  static: mk2file('hello_app/static/hello_app/css/app.css', [':root {', '    --sidebar-bg:          #16161e;', '    --sidebar-hover:       rgba(255,255,255,0.06);'], 1),
+};
+const LAYER_OF = {}; Object.entries(LAYERS).forEach(([k, L]) => L.nodes.forEach(n => LAYER_OF[n] = k));
+add('layers', 'Рівень 2 · Шари', (el, ctx) => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Шари всередині Django</h2><p class="lead">Та сама схема. Тисни <b>«Наступний шар →»</b>: підсвітиться один шар — з малюнком його файлу.</p></div>
+  <div class="mgrid">
+    <div class="widget mboardw" id="bw">${LEGEND}<div id="bd"></div></div>
+    <div class="widget mpanel" id="pn">
+      <div class="controls mk2-main"><button class="btn" id="f" type="button">Наступний шар →</button><span class="ptag" id="pt"></span></div>
+      <div class="dcard" id="card"></div>
+      <div class="tabs mk2-tabs">${Object.entries(LAYERS).filter(([k]) => k !== 'client').map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v.t.split(/ — |: | \+ /)[0]}</button>`).join('')}</div>
+    </div>
+  </div>`;
+  const pn = $('#pn', el), bw = $('#bw', el);
+  let k = 'http';
+  const LK = Object.keys(LAYERS).filter(x => x !== 'client');
+  const bd = mapBoard($('#bd', el), Object.assign({}, HERO, { onFit: () => { pn.style.maxHeight = window.innerWidth > 900 ? bw.offsetHeight + 'px' : ''; } }), id => { ctx.run++; k = LAYER_OF[id]; show(); });
+  const show = () => {
+    const L = LAYERS[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    bd.show({ on: new Set(L.nodes), also: L.nodes, seen: new Set() });
+    $('#pt', el).textContent = LK.indexOf(k) >= 0 ? `шар ${LK.indexOf(k) + 1} з ${LK.length}` : 'поза Django';
+    $('#card', el).innerHTML = `<h3>${L.t}</h3><p class="mk2-say">${L.does}</p>${LPIC[k] || ''}
+      <div class="kv"><b>Не робить</b><span>${L.not}</span><b>Файли</b><span>${L.files.map(f => `<code>${esc(f)}</code>`).join('<br>')}</span><b>Докладно</b><span>${L.more}</span></div>`;
+    pn.scrollTop = 0;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; show(); });
+  $('#f', el).onclick = () => { ctx.run++; k = LK[(Math.max(0, LK.indexOf(k)) + 1) % LK.length]; show(); };
+  show();
+});
+
+/* ───── РІВЕНЬ 3: домен ───── */
+const DOM = {
+  alt: 'Моделі: Notebook, Note, Tag, TodoList, ShoppingList і UserProfile посилаються на User. Note має записник (SET_NULL) і теги (багато-до-багатьох). Reminder належить Note, TodoItem — TodoList, ShopItem — ShoppingList. TodoList і ShoppingList мають shared_with — користувачів, з якими поділились.',
+  W: 780, H: 462, minScale: 0.5, maxScale: 1.08,
+  N: [
+    { id: 'user', x: 390, y: 34, w: 750, h: 44, cat: 'client', cls: 'mbar', ic: '👤', t: 'User', s: 'модель Django: username, password — власник усього' },
+    { id: 'notebook', x: 85, y: 160, w: 140, h: 70, cat: 'view', ic: '📓', t: 'Notebook', s: 'title · color · is_default' },
+    { id: 'tag', x: 290, y: 160, w: 124, h: 70, cat: 'form', ic: '🏷️', t: 'Tag', s: 'name · color' },
+    { id: 'todo', x: 505, y: 160, w: 150, h: 70, cat: 'get', ic: '📋', t: 'TodoList', s: 'title · description · is_completed' },
+    { id: 'shop', x: 690, y: 160, w: 150, h: 70, cat: 'dec', ic: '🛒', t: 'ShoppingList', s: 'title · store_name' },
+    { id: 'note', x: 190, y: 302, w: 176, h: 84, cat: 'view', ic: '📝', t: 'Note', s: 'title · content · priority · is_pinned · is_archived', star: true },
+    { id: 'profile', x: 384, y: 302, w: 126, h: 70, cat: 'mw', ic: '🪪', t: 'UserProfile', s: 'display_name · bio', dashed: true },
+    { id: 'titem', x: 520, y: 302, w: 132, h: 84, cat: 'get', ic: '☑️', t: 'TodoItem', s: 'text · is_done · due_date · order_position' },
+    { id: 'sitem', x: 690, y: 302, w: 150, h: 84, cat: 'dec', ic: '🥛', t: 'ShopItem', s: 'name · quantity · unit · estimated_price · is_purchased' },
+    { id: 'rem', x: 190, y: 424, w: 200, h: 60, cat: 'resp', ic: '⏰', t: 'Reminder', s: 'remind_at · message · repeat_pattern' },
+  ],
+  E: [
+    { from: 'notebook', to: 'user', t: 'req', kind: 'up', dx2: -305, label: 'user', lp: .5 },
+    { from: 'note', to: 'user', t: 'req', kind: 'up', dx2: -200, label: 'user', lp: .82 },
+    { from: 'tag', to: 'user', t: 'req', kind: 'up', dx2: -100, label: 'user' },
+    { from: 'todo', to: 'user', t: 'req', kind: 'up', dx1: -36, dx2: 79, label: 'user' },
+    { from: 'todo', to: 'user', t: 'read', dash: true, kind: 'up', dx1: 36, dx2: 151, label: 'shared_with' , lo: [8, 0] },
+    { from: 'shop', to: 'user', t: 'req', kind: 'up', dx1: -40, dx2: 260, label: 'user' },
+    { from: 'shop', to: 'user', t: 'read', dash: true, kind: 'up', dx1: 30, dx2: 330, label: 'shared_with', lo: [4, 0] },
+    { from: 'profile', to: 'user', t: 'req', kind: 'up', dx2: -6, label: 'user · 1:1', lp: .2 },
+    { from: 'note', to: 'notebook', t: 'write', kind: 'up', dx1: -60, dx2: 0, label: 'notebook · SET_NULL', lo: [-22, 4] },
+    { from: 'note', to: 'tag', t: 'read', dash: true, kind: 'up', dx1: 60, dx2: 0, label: 'tags', lo: [14, 4] },
+    { from: 'rem', to: 'note', t: 'req', kind: 'up', label: 'note' },
+    { from: 'titem', to: 'todo', t: 'req', kind: 'up', dx2: 15, label: 'todo_list' },
+    { from: 'sitem', to: 'shop', t: 'req', kind: 'up', label: 'shopping_list' },
+  ],
+};
+const DCARD = {
+  note: { t: '📝 Note — нотатка', rows: [
+    ['Що це за річ', 'Один запис людини: заголовок і текст.'],
+    ['Що знає', '<code>title</code> (до 200), <code>content</code>, <code>priority</code> 1–4, <code>is_pinned</code>, <code>is_archived</code>, <code>created_at</code>, <code>updated_at</code>; власника <code>user</code>, записник <code>notebook</code> (може бути порожнім), теги <code>tags</code>.'],
+    ['Що вміє', 'Сама — лише <code>__str__</code>. Дії над нею — у <code>services.py</code>: <code>create_note</code>, <code>update_note</code>, <code>delete_note</code>. Ще є <code>toggle_pin_note</code> і <code>archive_note</code>, але view їх не викликають.'],
+    ['Правила', 'Завжди має власника. <code>priority</code> лише 1–4 (валідатори і <code>CheckConstraint</code>). Теги — тільки свої (<code>create_note</code>). Порядок: закріплені → вищий пріоритет → новіші.'],
+    ['Чого не робить', 'Не знає про запит, шаблон і повідомлення. Не вирішує, хто її бачить, — це <code>selectors.get_user_notes</code> і view.'],
+  ] },
+  notebook: { t: '📓 Notebook — записник', rows: [
+    ['Що це за річ', 'Папка для нотаток однієї людини.'],
+    ['Що знає', '<code>title</code> (до 100), <code>description</code>, <code>color</code> (типово <code>#4A90E2</code>), <code>is_default</code>, <code>created_at</code>, власника <code>user</code>.'],
+    ['Що вміє', 'Сама — <code>__str__</code> (додає <code>[Default]</code>). Дії — у <code>services.py</code>: <code>create_notebook</code>, <code>update_notebook</code>, <code>delete_notebook</code>.'],
+    ['Правила', 'Записник за замовчуванням у людини один — попередній знімається в тій самій транзакції. Видалили записник — нотатки лишаються без записника (<code>SET_NULL</code>).'],
+    ['Чого не робить', 'Не рахує свої нотатки: <code>note_count</code> додає <code>selectors.get_user_notebooks</code> через <code>annotate</code>.'],
+  ] },
+  todo: { t: '📋 TodoList — список справ', rows: [
+    ['Що це за річ', 'Список із пунктами (<code>TodoItem</code>), яким можна поділитись.'],
+    ['Що знає', '<code>title</code> (до 200), <code>description</code>, <code>is_completed</code>, <code>created_at</code>, власника <code>user</code> і тих, кому відкрито, — <code>shared_with</code>.'],
+    ['Що вміє', 'Сама — <code>__str__</code>. Дії — у <code>services.py</code>: <code>create_todo_list</code>, <code>update_todo_list</code>, <code>delete_todo_list</code>, <code>share_todo_list</code>, <code>unshare_todo_list</code>, <code>add_todo_item</code>, <code>toggle_todo_item</code>.'],
+    ['Правила', 'Ділитися із собою не можна; користувач має існувати. Гість бачить список, додає й відмічає пункти. Редагувати, видаляти і ділитися може тільки власник.'],
+    ['Чого не робить', 'Не знає, скільки пунктів виконано: <code>total_items</code> і <code>done_items</code> рахує selector. <code>complete_todo_list</code> написано, але не підключено.'],
+  ] },
+  user: { t: '👤 User — користувач', rows: [
+    ['Що це за річ', 'Готова модель Django (<code>django.contrib.auth</code>). У проєкті її не описано — лише використано.'],
+    ['Зв’язки', 'Власник усього: <code>notes</code>, <code>notebooks</code>, <code>tags</code>, <code>todo_lists</code>, <code>shopping_lists</code>. Видалили користувача — зникає все його (<code>CASCADE</code>).'],
+    ['Спільне', '<code>shared_todo_lists</code> і <code>shared_shopping_lists</code> — списки, якими з ним поділились.'],
+  ] },
+  tag: { t: '🏷️ Tag — тег', rows: [
+    ['Що знає', '<code>name</code> (до 50), <code>color</code> (типово <code>#808080</code>), власника <code>user</code>.'],
+    ['Правила', 'Назва унікальна в межах користувача: <code>unique_together = [(\'user\', \'name\')]</code>. Сервіс <code>create_or_get_tag</code> зводить назву до малих літер і не створює дубля.'],
+    ['Зв’язок', '<code>Note.tags</code> — багато-до-багатьох: Django сам створює проміжну таблицю.'],
+  ] },
+  rem: { t: '⏰ Reminder — нагадування', rows: [
+    ['Що знає', '<code>note</code>, <code>remind_at</code>, <code>message</code>, <code>repeat_pattern</code> (none, daily, weekly, monthly), <code>is_sent</code>.'],
+    ['Правила', 'Живе тільки разом із нотаткою (<code>CASCADE</code>). На сторінці нотатки видно лише майбутні — <code>note.upcoming_reminders</code>.'],
+    ['Чесно', 'Надсилати нагадування ще нікому: <code>selectors.get_pending_reminders</code> чекає на фонову задачу, <code>is_sent</code> ніхто не змінює.'],
+  ] },
+  titem: { t: '☑️ TodoItem — пункт списку', rows: [
+    ['Що знає', '<code>todo_list</code>, <code>text</code> (до 500), <code>is_done</code>, <code>order_position</code>, <code>due_date</code>.'],
+    ['Правила', 'Новий пункт стає в кінець: <code>add_todo_item</code> бере найбільший <code>order_position</code> + 1. Видаляється разом зі списком (<code>CASCADE</code>).'],
+  ] },
+  shop: { t: '🛒 ShoppingList — список покупок', rows: [
+    ['Що знає', '<code>title</code>, <code>store_name</code>, <code>created_at</code>, власника <code>user</code>, <code>shared_with</code>.'],
+    ['Правила', 'Ділитись — так само, як списком справ (<code>share_shopping_list</code>). Орієнтовну суму некуплених товарів рахує view <code>shopping_list_detail</code>.'],
+  ] },
+  sitem: { t: '🥛 ShopItem — товар', rows: [
+    ['Що знає', '<code>shopping_list</code>, <code>name</code>, <code>quantity</code>, <code>unit</code> (шт, кг, л, г), <code>is_purchased</code>, <code>estimated_price</code>.'],
+    ['Правила', 'Кількість більша за нуль: <code>CheckConstraint cshop_item_positive_qty</code>. Видаляється разом зі списком.'],
+  ] },
+  profile: { t: '🪪 UserProfile — профіль', rows: [
+    ['Що знає', '<code>user</code> (один-до-одного), <code>display_name</code>, <code>avatar_url</code>, <code>timezone</code>, <code>bio</code>.'],
+    ['Чесно', 'Модель і таблиця є, але жодна view, форма чи шаблон її не використовує. В <code>admin.py</code> вона теж не зареєстрована.'],
+  ] },
+};
+add('domain', 'Рівень 3 · Домен', (el, ctx) => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Домен: які речі живуть у базі</h2><p class="lead">Це розгорнутий блок <code>models.py</code>. Тисни <b>«Наступна модель →»</b>: підсвітяться модель і її сусіди, праворуч — картка.</p></div>
+  <div class="mgrid even">
+    <div class="widget mboardw">
+      <div class="mlegend"><span><i style="border-color:${MCOL.req}"></i>ForeignKey, on_delete=CASCADE</span><span><i style="border-color:${MCOL.write}"></i>ForeignKey, SET_NULL</span><span><i class="d" style="border-color:${MCOL.read}"></i>ManyToManyField</span></div>
+      <div id="bd"></div>
+    </div>
+    <div class="widget mpanel"><div class="controls mk2-main"><button class="btn" id="f" type="button">Наступна модель →</button><button class="btn ghost" id="all" type="button">Уся схема</button></div><div class="dcard" id="card"></div><p class="tip blue">Картка — це опис речі словами ще до коду: що знає, що вміє, які правила.</p></div>
+  </div>`;
+  let k = 'note', full = true;
+  const bd = mapBoard($('#bd', el), DOM, id => { ctx.run++; full = !full && id === k; k = id; show(); });
+  const show = () => {
+    const near = new Set([k]); const act = new Map();
+    DOM.E.forEach((e, j) => { if (e.from === k || e.to === k) { near.add(e.from); near.add(e.to); act.set(j, false); } });
+    bd.show(full ? { also: [k] } : { on: near, also: [k], seen: new Set(), active: act });
+    const c = DCARD[k];
+    $('#card', el).innerHTML = `<h3>${c.t}</h3><div class="kv">${c.rows.map(r => `<b>${r[0]}</b><span>${r[1]}</span>`).join('')}</div>`;
+  };
+  const DK = DOM.N.map(n => n.id).filter(id => DCARD[id]);
+  $('#f', el).onclick = () => { ctx.run++; k = full ? k : DK[(DK.indexOf(k) + 1) % DK.length]; full = false; show(); };
+  $('#all', el).onclick = () => { ctx.run++; full = true; show(); };
+  show();
+});
+
+/* ───── ДОВІДНИК: файл → роль ───── */
+const FILES = [
+  ['Налаштування і запуск', 'cfg'],
+  ['manage.py', 'Команди Django', 'cfg', 'runserver, migrate, makemigrations, test, createsuperuser'],
+  ['requirements.txt', 'Залежності: Django, django-crispy-forms, crispy-bootstrap5, django-debug-toolbar', 'cfg', 'Ставиш проєкт або додаєш пакет'],
+  ['hello_project/settings.py', 'Налаштування: застосунки, MIDDLEWARE, шаблони, база, crispy, статика, адреси входу', 'cfg', 'Додаєш застосунок чи context processor, міняєш LOGIN_URL, MESSAGE_TAGS'],
+  ['hello_project/urls.py', 'Кореневі маршрути: admin/, accounts/, решта → hello_app.urls', 'http', 'Підключаєш новий застосунок або готові маршрути Django'],
+  ['hello_project/wsgi.py, asgi.py', 'Точка входу для сервера', 'cfg', 'На уроках — ніколи'],
+  ['README.md', 'Покрокова побудова проєкту', 'cfg', 'Збираєш проєкт своїми руками'],
+  ['docs/ARCHITECTURE.md', 'Ця сама карта текстом і діаграмами', 'cfg', 'Потрібна загальна картина без презентації'],
+  ['Застосунок hello_app: Python', 'py'],
+  ['hello_app/urls.py', '32 маршрути з іменами, app_name = "hello_app"', 'http', 'Додаєш сторінку або міняєш адресу'],
+  ['hello_app/views.py', '32 view-функції і помічник found(): HTTP-шар, у базу не ходить', 'views', 'Міняєш, що відбувається на сторінці: яка форма, який сервіс, куди redirect, який текст повідомлення'],
+  ['hello_app/forms.py', '9 форм: NoteForm, NotebookForm, TagForm, TodoListForm, TodoItemForm, ShoppingListForm, ShopItemForm, ReminderForm, ShareForm', 'forms', 'Міняєш поля форми, підписи, перевірку або розкладку (Layout)'],
+  ['hello_app/selectors.py', '23 функції читання; правило «хто бачить об’єкт»', 'sel', 'Міняєш, що і в якому порядку показується, хто що бачить'],
+  ['hello_app/services.py', '28 функцій запису і бізнес-правила', 'svc', 'Міняєш, як щось створюється, оновлюється, видаляється; додаєш правило'],
+  ['hello_app/models.py', '9 моделей: UserProfile, Tag, Notebook, Note, Reminder, TodoList, TodoItem, ShoppingList, ShopItem', 'models', 'Додаєш поле, зв’язок чи обмеження (потім — міграція)'],
+  ['hello_app/migrations/0001_initial.py, 0002_…shared_with.py', 'Історія змін таблиць', 'models', 'Руками не редагуєш; створює makemigrations'],
+  ['hello_app/context_processors.py', 'sidebar_context: дані бічної панелі для кожної сторінки', 'tpl', 'Міняєш, що видно в sidebar на всіх сторінках'],
+  ['hello_app/admin.py', 'Реєструє 8 моделей в адмінці (без UserProfile)', 'models', 'Хочеш бачити модель у /admin/'],
+  ['hello_app/apps.py', 'Назва застосунку для Django', 'cfg', 'Майже ніколи'],
+  ['hello_app/tests.py', '19 тестів: сторінки, форми, сервіси, селектори, правило доступу', 'cfg', 'Перевіряєш, що нічого не зламалось: python manage.py test'],
+  ['Шаблони проєкту: templates/', 'tpl'],
+  ['templates/base.html', 'Рівень 1: head, Bootstrap із CDN, app.css, блоки', 'tpl', 'Підключаєш CSS чи JS для всього сайту'],
+  ['templates/layouts/dashboard.html', 'Рівень 2: sidebar, topbar, пошук, повідомлення', 'tpl', 'Міняєш меню, верхню панель, вигляд повідомлень'],
+  ['templates/registration/login.html', 'Сторінка входу для вбудованої LoginView; поля написані вручну', 'tpl', 'Міняєш вигляд входу'],
+  ['templates/registration/register.html', 'Реєстрація: {{ form|crispy }} для UserCreationForm', 'tpl', 'Міняєш вигляд реєстрації'],
+  ['templates/components/confirm_modal.html', 'Модальне вікно підтвердження — не підключене', 'tpl', 'Коли захочеш замінити сторінки *_confirm_delete'],
+  ['templates/components/empty_state.html', 'Блок «тут порожньо» — не підключений', 'tpl', 'Коли захочеш однакові порожні стани'],
+  ['templates/components/pagination.html', 'Перемикач сторінок — не підключений (списки не діляться на сторінки)', 'tpl', 'Коли з’явиться пагінація'],
+  ['Сторінки: hello_app/templates/hello_app/', 'tpl'],
+  ['index.html', 'Перша сторінка для аноніма (view index)', 'tpl', 'Міняєш лендинг'],
+  ['note_list.html', 'Список нотаток із фільтрами (note_list)', 'tpl', 'Міняєш картку нотатки у списку'],
+  ['note_detail.html', 'Одна нотатка, нагадування, {% crispy reminder_form %} (note_detail)', 'tpl', 'Міняєш сторінку нотатки'],
+  ['note_form.html', 'Створення і редагування: {% crispy form %} (note_create, note_edit)', 'tpl', 'Міняєш рамку навколо форми; саму форму — у forms.py'],
+  ['note_confirm_delete.html', 'Підтвердження видалення (note_delete)', 'tpl', 'Міняєш текст підтвердження'],
+  ['notebook_list.html, notebook_form.html, notebook_confirm_delete.html', 'Записники: список, форма, підтвердження', 'tpl', 'Працюєш із записниками'],
+  ['tag_form.html', 'Новий тег (tag_create)', 'tpl', 'Міняєш сторінку тегу'],
+  ['todo_list.html, todo_detail.html, todo_form.html, todo_confirm_delete.html', 'Списки справ: власні і спільні, пункти, форма', 'tpl', 'Працюєш зі списками справ'],
+  ['shopping_list.html, shopping_detail.html, shopping_form.html, shopping_confirm_delete.html', 'Списки покупок: товари, сума, форма', 'tpl', 'Працюєш зі списками покупок'],
+  ['share_form.html', 'Поділитись списком: одна сторінка для справ і покупок', 'tpl', 'Міняєш сторінку доступу'],
+  ['Статика', 'static'],
+  ['hello_app/static/hello_app/css/app.css', 'Власні стилі: темна палітра, sidebar, картки, форми', 'static', 'Міняєш кольори й відступи'],
+  ['static/css/project.css', 'Дві CSS-змінні; жоден шаблон файл не підключає', 'static', 'Поки що ніколи'],
+];
+const LNAME = { cfg: 'запуск', http: 'вхід', views: 'views', forms: 'forms', sel: 'selectors', svc: 'services', models: 'дані', tpl: 'шаблони', static: 'статика', py: '', };
+const LCLS = { cfg: '', http: 'http', views: 'http', forms: 'form', sel: 'sel', svc: 'svc', models: 'orm', tpl: 'tpl', static: 'tpl' };
+add('files', 'Довідник', el => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Файл → роль</h2><p class="lead">Усі файли проєкту: що це, який шар і коли його відкриваєш. Колір шару — як у блоку на головній схемі.</p></div>
+  <div class="mgrid half">
+    <div class="widget">
+      <div class="controls mk2-main"><button class="btn" id="f" type="button">Наступна група →</button><span class="ptag" id="pt"></span></div>
+      <div class="mk2-groups" id="gr"></div>
+    </div>
+    <div class="widget"><span class="wlabel" id="gl"></span><div class="mscroll mk2-cards" id="fl"></div></div>
+  </div>`;
+  const GR = []; FILES.forEach(f => { if (f.length === 2) GR.push({ t: f[0], items: [] }); else GR[GR.length - 1].items.push(f); });
+  let g = 0;
+  $('#gr', el).innerHTML = GR.map((x, j) => `<button type="button" class="mk2-g" data-j="${j}"><span class="mk2-folder"></span><b>${x.t}</b><small>${x.items.length} ${x.items.length === 1 ? 'файл' : x.items.length < 5 ? 'файли' : 'файлів'}</small></button>`).join('');
+  const show = () => {
+    $$('.mk2-g', el).forEach((b, j) => b.classList.toggle('sel', j === g));
+    $('#pt', el).textContent = `група ${g + 1} з ${GR.length}`; $('#gl', el).textContent = GR[g].t;
+    $('#fl', el).innerHTML = GR[g].items.map(f => { const nm = f[0].split('/').pop(), dir = f[0].slice(0, f[0].length - nm.length);
+      return `<div class="mk2-fcard"><div class="mk2-ficon ${LCLS[f[2]] || ''}"><i></i><i></i><i></i><span>${esc((nm.split('.').pop() || '').slice(0, 4))}</span></div><div><b>${esc(nm)}</b> <span class="lay ${LCLS[f[2]]}">${LNAME[f[2]]}</span><small>${esc(dir)}</small><p>${esc(f[1])}</p><p class="mk2-when">Відкриваєш, коли: ${esc(f[3])}</p></div></div>`; }).join('');
+    $('#fl', el).scrollTop = 0;
+  };
+  $$('.mk2-g', el).forEach(b => b.onclick = () => { g = +b.dataset.j; show(); });
+  $('#f', el).onclick = () => { g = (g + 1) % GR.length; show(); };
+  show();
+});
+
+/* ───── ДОВІДНИК: де шукати, якщо… ───── */
+const WHERE = [
+  ['додати або змінити поле нотатки', 'hello_app/models.py → class Note', 'Потім makemigrations і migrate. Далі поле треба провести шарами: forms.py (Meta.fields і Layout), services.py (create_note, update_note), виклик у views.py, шаблон.'],
+  ['змінити вигляд форми', 'hello_app/forms.py → self.helper.layout', 'Layout, Fieldset, Row, Column, Field у __init__ форми. У шаблоні лишається {% crispy form %}.'],
+  ['змінити підпис або підказку поля', 'hello_app/forms.py → class Meta: labels, help_texts', 'Текст помилки власної перевірки — у методі clean_…, наприклад TagForm.clean_name.'],
+  ['змінити, хто бачить нотатку', 'hello_app/selectors.py → get_user_notes, get_note_detail', 'Фільтр user=user. Редагування і видалення: selectors.get_own_note; view лише робить found(...) → 404. Вхід узагалі — @login_required.'],
+  ['змінити, хто бачить спільний список', 'hello_app/selectors.py → get_todo_list_detail, get_shared_todo_lists', 'Умова Q(user=user) | Q(shared_with=user). Хто може відмічати пункти — selectors.get_accessible_todo_item, хто видаляти — get_own_todo_item.'],
+  ['змінити правило «кому можна ділитися»', 'hello_app/services.py → share_todo_list, share_shopping_list', 'Тут же тексти відмови: сервіс повертає (False, "текст"), view показує його на сторінці.'],
+  ['змінити лічильники в sidebar', 'hello_app/context_processors.py → sidebar_context', 'todo_count і shopping_count дає selectors.get_sidebar_counts. Число нотаток біля записника і тегу — note_count у selectors.get_user_notebooks і get_user_tags. Показ — templates/layouts/dashboard.html.'],
+  ['змінити адресу сторінки', 'hello_app/urls.py → path(…, name=…)', 'Міняй перший аргумент path. Посилання в шаблонах ({% url %}) і redirect у view працюють через name — їх чіпати не треба.'],
+  ['змінити, куди веде вхід і вихід', 'hello_project/settings.py → LOGIN_URL, LOGIN_REDIRECT_URL, LOGOUT_REDIRECT_URL', 'Сама сторінка входу — templates/registration/login.html.'],
+  ['змінити текст повідомлення', 'hello_app/views.py → messages.success(…) у потрібній view', 'Колір alert — MESSAGE_TAGS у settings.py. Місце на сторінці — templates/layouts/dashboard.html.'],
+  ['змінити кольори', 'hello_app/static/hello_app/css/app.css → :root', 'CSS-змінні темної палітри. Темну тему вмикає data-bs-theme="dark" у templates/base.html. Колір записника чи тегу — поле color у базі.'],
+  ['змінити меню або верхню панель', 'templates/layouts/dashboard.html', 'Один файл — зміниться на всіх 17 сторінках, що його розширюють.'],
+  ['змінити порядок нотаток у списку', 'hello_app/selectors.py → get_user_notes → order_by', 'Типовий порядок моделі — Note.Meta.ordering у models.py.'],
+  ['змінити бізнес-правило', 'hello_app/services.py', '«Записник за замовчуванням один» — create_notebook і update_notebook. «Теги тільки свої» — create_note і update_note.'],
+  ['додати нову сторінку', 'urls.py → views.py → шаблон', 'Маршрут з name, view з @login_required, шаблон, що розширює layouts/dashboard.html. Читання — через selector, запис — через service.'],
+];
+add('where', 'Довідник', el => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Де шукати, якщо хочеш…</h2><p class="lead">Спершу подумай, який це шар: вигляд, перевірка, читання, запис чи дані. Шар підкаже файл.</p></div>
+  <div class="mgrid half">
+    <div class="widget"><span class="wlabel">Хочу…</span><div class="mscroll mk2-q" id="ql">${WHERE.map((w, j) => `<button type="button" class="mk2-qb" data-j="${j}">${esc(w[0])}</button>`).join('')}</div></div>
+    <div class="widget">
+      <div class="controls mk2-main"><button class="btn" id="f" type="button">Наступне «хочу» →</button><span class="ptag" id="pt"></span></div>
+      <p class="mk2-say" id="qs"></p>
+      <div class="mk2-strip" id="sp"></div>
+      <div id="fc"></div>
+      <p class="tip blue" id="qn"></p>
+    </div>
+  </div>`;
+  const layerOf = f => /models\.py/.test(f) ? ['дані', 'orm'] : /forms\.py/.test(f) ? ['форма', 'form'] : /selectors\.py/.test(f) ? ['читання', 'sel'] : /services\.py/.test(f) ? ['запис і правила', 'svc'] : /views\.py|urls\.py|settings\.py/.test(f) ? ['HTTP', 'http'] : ['показ', 'tpl'];
+  let q = 0;
+  const show = () => {
+    const w = WHERE[q], parts = w[1].split(' → '), file = parts[0], place = parts.slice(1).join(' → '), L = layerOf(w[1]);
+    $$('.mk2-qb', el).forEach((b, j) => b.classList.toggle('sel', j === q));
+    $('#pt', el).textContent = `${q + 1} з ${WHERE.length}`;
+    $('#qs', el).innerHTML = `Хочу <b>${esc(w[0])}</b> — це шар «${L[0]}».`;
+    $('#sp', el).innerHTML = `<span class="lay ${L[1]}">шар: ${L[0]}</span><i>→</i><span class="mk2-chip">${esc(file)}</span>${place ? `<i>→</i><span class="mk2-chip hot">${esc(place)}</span>` : ''}`;
+    $('#fc', el).innerHTML = mk2file(file, place ? ['…', place, '…'] : ['…'], place ? 1 : null);
+    $('#qn', el).textContent = w[2];
+  };
+  $$('.mk2-qb', el).forEach(b => b.onclick = () => { q = +b.dataset.j; show(); });
+  $('#f', el).onclick = () => { q = (q + 1) % WHERE.length; show(); const b = $$('.mk2-qb', el)[q], box = $('#ql', el); box.scrollTop = Math.max(0, b.offsetTop - box.offsetTop - 60); };
+  show();
+});
+
+/* ───── ПРАВИЛО ЗАЛЕЖНОСТЕЙ ───── */
+const DEP = {
+  alt: 'Імпорти: hello_project/urls.py підключає hello_app/urls.py, той імпортує views.py; views.py імпортує forms.py, services.py і selectors.py, але не models.py; forms, services і selectors імпортують models.py; context_processors.py імпортує лише selectors.py; models.py не імпортує нічого з проєкту.',
+  W: 730, H: 428, minScale: 0.5, maxScale: 1.05,
+  N: [
+    { id: 'purl', x: 88, y: 120, w: 160, h: 56, cat: 'url', ic: '🗺️', t: 'hello_project/ urls.py', s: '' },
+    { id: 'aurl', x: 88, y: 222, w: 160, h: 56, cat: 'url', ic: '🗺️', t: 'hello_app/ urls.py', s: '' },
+    { id: 'views', x: 280, y: 222, w: 130, h: 56, cat: 'view', ic: '🧭', t: 'views.py', s: '' },
+    { id: 'forms', x: 470, y: 104, w: 150, h: 52, cat: 'form', ic: '📝', t: 'forms.py', s: '' },
+    { id: 'svc', x: 470, y: 192, w: 150, h: 52, cat: 'svc', ic: '⚙️', t: 'services.py', s: '' },
+    { id: 'sel', x: 470, y: 280, w: 150, h: 52, cat: 'get', ic: '🔎', t: 'selectors.py', s: '' },
+    { id: 'ctx', x: 470, y: 388, w: 214, h: 52, cat: 'dec', ic: '🧮', t: 'context_processors.py', s: '' },
+    { id: 'models', x: 655, y: 192, w: 130, h: 64, cat: 'orm', ic: '🧱', t: 'models.py', s: 'нікого не імпортує' },
+  ],
+  E: [
+    { from: 'purl', to: 'aurl', t: 'req', label: 'include' },
+    { from: 'aurl', to: 'views', t: 'req' },
+    { from: 'views', to: 'forms', t: 'req', kind: 'r', dy1: -14 },
+    { from: 'views', to: 'svc', t: 'req', kind: 'r' },
+    { from: 'views', to: 'sel', t: 'req', kind: 'r', dy1: 14 },
+    { from: 'forms', to: 'models', t: 'req', kind: 'r', dy2: -18 },
+    { from: 'svc', to: 'models', t: 'req', kind: 'r' },
+    { from: 'sel', to: 'models', t: 'req', kind: 'r', dy2: 18 },
+    { from: 'ctx', to: 'sel', t: 'req', kind: 'up' },
+  ],
+};
+const IMPORTS = [
+  ['# hello_project/urls.py', 'dim'], ['path("", include("hello_app.urls", namespace="hello_app"))'],
+  ['# hello_app/urls.py', 'dim'], ['from . import views'],
+  ['# hello_app/views.py — моделей не імпортує', 'dim'], ['from .forms import (NoteForm, NotebookForm, TagForm, ...)'], ['from . import selectors, services', 'ok'],
+  ['# hello_app/forms.py', 'dim'], ['from .models import Note, Notebook, Tag, TodoList, ShoppingList, Reminder'],
+  ['# hello_app/selectors.py', 'dim'], ['from .models import Note, Notebook, Tag, TodoList, TodoItem, ...'],
+  ['# hello_app/services.py', 'dim'], ['from .models import Note, Notebook, Tag, TodoList, TodoItem, ...'],
+  ['# hello_app/context_processors.py', 'dim'], ['from .selectors import get_user_notebooks, get_user_tags, get_sidebar_counts', 'ok'],
+  ['# hello_app/models.py', 'dim'], ['from django.db import models   # жодного імпорту з проєкту', 'ok'],
+];
+const VIOL = [
+  ['h', 'Так було → так стало', 'fx'],
+  ['f', '16 view брали об’єкт через <code>get_object_or_404(Модель, ..., user=request.user)</code>. Тепер: <code>found(selectors.get_own_note(request.user, pk))</code> — селектор повертає <code>None</code>, view відповідає 404.'],
+  ['f', '<code>views.note_list</code> робив <code>Tag.objects.get(...)</code> і <code>Notebook.objects.get(...)</code>. Тепер: <code>get_own_tag</code>, <code>get_own_notebook</code>; сміття в <code>?tag=</code> → фільтр не діє.'],
+  ['f', '<code>todo_item_toggle</code>, <code>shop_item_toggle</code> перевіряли «власник або гість» у view. Тепер: <code>get_accessible_todo_item</code>, <code>get_accessible_shop_item</code>.'],
+  ['f', '<code>sidebar_context</code> рахував <code>TodoList.objects…count()</code> сам. Тепер: <code>selectors.get_sidebar_counts(user)</code>.'],
+  ['f', '<code>notebook_create</code> сама зберігала <code>description</code>. Тепер: <code>services.create_notebook(..., description=...)</code>.'],
+  ['h', 'Що ще лишилось', 'rest'],
+  ['v', '<code>views.notebook_delete</code> — <code>notebook.notes.count()</code>; <code>todo_list_share</code> і <code>shopping_list_share</code> — <code>.shared_with.all()</code>.'],
+  ['v', '<code>forms.NoteForm.__init__</code> — <code>Notebook.objects.filter(user=user)</code> і <code>Tag.objects.filter(user=user)</code> для списків вибору.'],
+  ['v', '<code>views.register</code> — <code>form.save()</code> для <code>UserCreationForm</code>: користувача створює форма, сервісу немає.'],
+  ['v', '<code>views.shopping_list_detail</code> — <code>total_price</code> рахується у view.'],
+  ['v', '<code>views.todo_list_share</code>, <code>views.shopping_list_share</code> — після вдалого POST немає redirect.'],
+  ['h', 'Написано, але не підключено', 'un'],
+  ['u', '<code>services.toggle_pin_note</code>, <code>services.complete_todo_list</code> — ніхто не викликає; <code>services.archive_note</code> — лише <code>tests.py</code>.'],
+  ['u', '<code>selectors.get_pinned_notes</code>, <code>selectors.get_pending_reminders</code> — ніхто не викликає.'],
+  ['u', '<code>templates/components/</code> — три файли, жодного <code>{% include %}</code>.'],
+  ['u', '<code>static/css/project.css</code> — жоден шаблон не підключає.'],
+  ['u', 'Модель <code>UserProfile</code> — ніде не використана.'],
+];
+add('rule', 'Правило', (el, ctx) => {
+  el.classList.add('wide', 'mapstage');
+  el.innerHTML = `
+  <div class="mhead"><h2>Правило залежностей: стрілки в один бік</h2><p class="lead">Стрілка = рядок <code>import</code>. Верхній шар знає про нижній, нижній про верхній — ніколи. Тому <code>models.py</code> можна читати першим, а сервіс — тестувати без HTTP.</p></div>
+  <div class="mgrid half">
+    <div class="widget mboardw">
+      <div class="mlegend"><span><i style="border-color:${MCOL.req}"></i>імпорт за правилом</span><span>urls → views → forms, services, selectors → models · views.py моделей не імпортує</span></div>
+      <div id="bd"></div>
+      <div class="controls"><button class="btn ghost sc" data-k="map" type="button">Схема імпортів</button><button class="btn ghost sc" data-k="code" type="button">Справжні рядки import</button></div>
+      <div id="imp" class="scrolly">${codeLines(IMPORTS)}</div>
+    </div>
+    <div class="widget mpanel">
+      <span class="wlabel">Шари в проєкті: як було і як є</span>
+      <div class="mscroll viol" id="vl">${(() => { let g = -1; const S = [
+        '<span class="lay http">view</span><i>→</i><span class="lay sel">selector</span><i>→</i><span class="lay orm">ORM</span><i>·</i><span class="lay http">None → 404</span>',
+        '<span class="lay http">view / form</span><i>⤳</i><s class="lay sel">selector · service</s><i>⤳</i><span class="lay orm">ORM</span>',
+        '<span class="mk2-chip">файл є</span><i>·</i><span class="mk2-chip off">жодна стрілка не веде</span>'];
+        return VIOL.map(v => { if (v[0] === 'h') { g++; return `<h4${v[2] === 'fx' ? ' style="color:#1b7a47"' : ''}>${v[1]}</h4>`; } return `<div class="${v[0] === 'u' ? 'un' : ''}"${v[0] === 'f' ? ' style="border-left-color:#2f9e62"' : ''}><span class="mk2-strip sm">${S[g]}</span>${v[1]}</div>`; }).join(''); })()}</div>
+      <p class="tip">Раніше views ходили в базу самі — це виправлено: тепер <b>view у базу не ходить</b>, а стереже це тест <code>AccessRuleTests</code>. Рядки «Що ще лишилось» — готові вправи.</p>
+    </div>
+  </div>`;
+  const bd = mapBoard($('#bd', el), DEP, () => {});
+  bd.show({});
+  let k = 'map';
+  const show = () => { $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#bd', el).style.display = k === 'map' ? '' : 'none'; $('#imp', el).style.display = k === 'code' ? '' : 'none'; };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; show(); });
+  show();
+});
+
+/* ───── ПОРЯДОК МАТЕРІАЛІВ ───── */
+add('order', 'Далі', el => {
+  const TH = {
+    1: '<span class="mk2-th"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="w"></i></span>',
+    2: '<span class="mk2-th t2"><b>GET</b><b>POST</b><b>302</b></span>',
+    3: '<span class="mk2-th t3"><b>Layout</b><em>→</em><b>&lt;form&gt;</b></span>',
+    4: '<span class="mk2-th t4"><b>view</b><b>service</b><b>model</b></span>',
+    5: '<span class="mk2-th t5"><b>$ git add</b><b>$ git commit</b></span>',
+  };
+  const row = (n, html) => `<div class="sumrow"><span class="sn">${n}</span><span class="mk2-row">${TH[n]}<span>${html}</span></span></div>`;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порядок матеріалів уроку</p>
+    <h2>Спершу карта, потім — деталі</h2>
+    <p class="lead">Кожна наступна презентація розгортає один блок цієї карти. Загубився в деталях — повернись сюди і знайди, де ти на схемі.</p>
+    <p class="tip blue">Та сама карта текстом: <a href="${encodeURI('crispy_notes_project/docs/ARCHITECTURE.md')}">docs/ARCHITECTURE.md</a> у папці проєкту.</p>
+    <p class="note">Глибше про шаблони й форми — у Django-книзі: ${book('tutorials/04_templates_and_forms/', 'шаблони і форми')}, ${book('tutorials/04_templates_and_forms/template_inheritance/', 'наслідування шаблонів')}, ${book('tutorials/04_templates_and_forms/context_processor/', 'context processor')}.</p>
+  </div>
+  <div class="widget">
+    <div class="sumlist">
+      ${row(1, `Карта проєкту — ти тут<small>загальна картина: блоки, стрілки, чотири подорожі</small>`)}
+      ${row(2, `${deck('forms')}<small>блок «forms.py»: GET і POST, перевірка, PRG. Велика схема — ${deck('dff')}</small>`)}
+      ${row(3, `${deck('crispy')}<small>FormHelper, Layout, <code>{% crispy form %}</code>. Якщо незрозумілі класи CSS — ${deck('bs')}</small>`)}
+      ${row(4, `${deck('layers')}<small>блоки «views.py», «selectors.py», «services.py»: хто що робить</small>`)}
+      ${row(5, `<a href="${encodeURI('crispy_notes_project/README.md')}">crispy_notes_project/README.md</a><small>покрокова побудова проєкту своїми руками</small>`)}
+    </div>
+  </div>`;
+});
+
+add('quiz', 'Далі', el => quizScene(el, [
+  ['Анонім відкриває /notes/. Який блок не пускає його до списку нотаток?', ['urls.py — не знаходить маршрут', 'Декоратор @login_required над view note_list', 'selectors.get_user_notes — повертає порожній список', 'Шаблон note_list.html'], 1, 'Маршрут знайдено, але декоратор бачить аноніма і відповідає 302 на LOGIN_URL — /accounts/login/?next=/notes/. Сама view не запускається.'],
+  ['Форма нотатки не пройшла is_valid(). Що сталося з базою?', ['Записалась нотатка з порожнім заголовком', 'Нічого: сервіс create_note не викликано', 'Записалась чернетка', 'База повернула помилку'], 1, 'View викликає services.create_note лише всередині if form.is_valid(). Інакше вона рендерить той самий note_form.html з помилками.'],
+  ['Де записано правило «ділитися списком із собою не можна»?', ['forms.py — ShareForm', 'views.py — todo_list_share', 'services.py — share_todo_list', 'models.py — TodoList'], 2, 'ShareForm перевіряє лише формат імені. Правило живе в сервісі: він повертає (False, «Не можна поділитись із собою.»), а view показує цей текст.'],
+  ['Звідки в шаблоні береться sidebar_notebooks, якщо view його не передає?', ['З base.html', 'З context processor sidebar_context', 'З Middleware', 'З forms.py'], 1, 'Функція sidebar_context з context_processors.py підключена в settings.py. Django викликає її для кожного render(request, …).'],
+  ['Який файл не імпортує нічого з проєкту?', ['views.py', 'forms.py', 'selectors.py', 'models.py'], 3, 'models.py — нижній шар. Про нього знають forms, selectors і services, а він про них — ні. Стрілки залежностей ідуть в один бік.'],
+], 'Перевір, чи бачиш карту', 'П’ять питань. Відповідь на кожне є на головній схемі.'));
+
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  main.replaceChildren(el); main.scrollTop = 0;
+  sc.render(el, ctx);
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+  if (e.key === 'Home') { e.preventDefault(); go(0); }
+  if (e.key === 'End') { e.preventDefault(); go(S.length - 1); }
+});
+/* свайп на телефоні: горизонтальний жест гортає екрани (не всередині блоків із власною прокруткою) */
+let tx = 0, ty = 0, tOk = false;
+main.addEventListener('touchstart', e => {
+  const t = e.touches[0]; tx = t.clientX; ty = t.clientY;
+  let n = e.target, scroll = false;
+  for (; n && n !== main; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) { scroll = true; break; }
+  tOk = e.touches.length === 1 && !scroll;
+}, { passive: true });
+main.addEventListener('touchend', e => {
+  if (!tOk) return;
+  const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(cur + (dx < 0 ? 1 : -1));
+}, { passive: true });
+const fromHash = () => { const id = decodeURIComponent(location.hash.slice(1)); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

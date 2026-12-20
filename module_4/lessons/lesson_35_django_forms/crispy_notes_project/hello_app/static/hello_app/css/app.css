@@ -1,190 +1,356 @@
 /*
- * app.css — головний CSS файл CrispyNotes (темна тема)
+ * app.css — головний файл стилів застосунку CrispyNotes (темна тема)
+ * ══════════════════════════════════════════════════════════════════
  *
- * Bootstrap 5.3 dark mode активується через data-bs-theme="dark" на <html>.
- * Тут — кастомізація поверх Bootstrap: кольорові токени, типографіка, картки.
+ * ДЛЯ ЧОГО ЦЕЙ ФАЙЛ
+ *   Майже весь вигляд сторінок дає Bootstrap 5.3 (сітка, кнопки, картки,
+ *   поля форм). Тут лежить тільки те, чого Bootstrap не дає "з коробки":
+ *   власна темна палітра, бічна панель (sidebar), верхня панель (topbar),
+ *   картка нотатки, заголовки секцій форми, тонка смуга прокрутки.
  *
- * Структура:
- *   1. CSS Custom Properties (dark palette)
- *   2. Layout (body, topbar)
- *   3. Sidebar
- *   4. Main Content
- *   5. Note Cards
- *   6. Crispy Forms tweaks
- *   7. Focus & Accessibility
- *   8. Scrollbar
+ * ЯК ЦЕЙ ФАЙЛ ПОВ'ЯЗАНИЙ З BOOTSTRAP
+ *   - Темний режим Bootstrap вмикає атрибут data-bs-theme="dark" на тегу
+ *     <html> у templates/base.html. Це робить Bootstrap, не цей файл.
+ *   - Ми НЕ змінюємо змінні Bootstrap (--bs-...). Ми оголошуємо свої
+ *     змінні (--main-bg, --accent ...) у блоці :root і пишемо свої правила.
+ *   - Там, де Bootstrap уже задав колір чи рамку, ми перекриваємо його
+ *     значення через !important. Тому в файлі так багато !important.
+ *   - Класи Bootstrap (card, nav-link, card-footer ...) ми не переписуємо
+ *     глобально. Ми уточнюємо їх тільки всередині своїх блоків:
+ *     ".sidebar .nav-link", ".note-card .card-text".
+ *
+ * ЯК ФАЙЛ ПОТРАПЛЯЄ НА СТОРІНКУ
+ *   У templates/base.html, у <head>, стилі підключено в такому порядку:
+ *     1) bootstrap.min.css        — з CDN (jsdelivr), версія 5.3.3
+ *     2) bootstrap-icons.min.css  — з CDN, іконки "bi bi-..."
+ *     3) {% load static %}
+ *        <link rel="stylesheet" href="{% static 'hello_app/css/app.css' %}">
+ *     4) {% block extra_css %}{% endblock %} — порожній слот для сторінок
+ *   Наш файл іде ПІСЛЯ Bootstrap. Коли два правила однаково "сильні",
+ *   перемагає те, що написане пізніше. Тому перемагає app.css.
+ *
+ * ЯК DJANGO ЗНАХОДИТЬ ЦЕЙ ФАЙЛ
+ *   Django шукає статику у двох місцях (hello_project/settings.py):
+ *     а) у папці static/ кожного застосунку з INSTALLED_APPS. Це працює
+ *        автоматично, так само як APP_DIRS для шаблонів.
+ *        Наш шлях: hello_app/static/hello_app/css/app.css
+ *        Друга папка hello_app усередині static/ — це "простір імен".
+ *        Вона потрібна, щоб файли різних застосунків не збігалися за
+ *        іменем. У шаблоні пишемо шлях уже від неї: 'hello_app/css/app.css'.
+ *     б) у папках зі списку STATICFILES_DIRS = [BASE_DIR / "static"].
+ *        Це статика рівня проєкту. Там лежить static/css/project.css.
+ *        У шаблоні шлях до нього був би 'css/project.css'.
+ *
+ * ДВА ФАЙЛИ СТИЛІВ: ЯК ВОНИ ПОДІЛЕНІ
+ *   - app.css (цей файл)       — стилі застосунку hello_app. Він підключений.
+ *   - static/css/project.css   — задуманий для загальних змінних проєкту
+ *                                (ширина sidebar, висота topbar).
+ *   УВАГА: зараз project.css НЕ підключений у жодному шаблоні. У base.html
+ *   немає для нього тегу <link>. Отже на сторінках працює тільки app.css,
+ *   і питання "хто перемагає" між двома файлами поки не виникає.
+ *   Якщо додати <link> на project.css ПІСЛЯ app.css — перемагатиме
+ *   project.css. Якщо ДО app.css — перемагатиме app.css.
+ *
+ * АДАПТИВНІСТЬ
+ *   У цьому файлі немає жодного @media. Зміну розкладки на різних екранах
+ *   роблять класи Bootstrap у шаблонах (наприклад col-md-6 col-xl-4:
+ *   md — від 768px, xl — від 1200px).
+ *
+ * ПОЗНАЧКИ §1, §8 У КОМЕНТАРЯХ
+ *   Це номери розділів чек-листа з дизайну, за яким робили інтерфейс:
+ *   §1 — типографіка і контраст, §8 — фокус і плавність.
+ *   Такі самі позначки є в шаблонах (наприклад у note_list.html).
+ *
+ * СТРУКТУРА ФАЙЛУ (у тому порядку, як ідуть правила)
+ *   1. Змінні CSS (темна палітра)
+ *   2. Розкладка: body, кільце фокуса, topbar
+ *   3. Бічна панель (sidebar)
+ *   4. Основний вміст (заголовок сторінки)
+ *   5. Картки нотаток
+ *   6. Правки для Crispy Forms
+ *   7. Смуга прокрутки
+ *   8. Дрібниці (код у блоці pre)
  */
 
 /* ══════════════════════════════════════════════════════════
-   1. CSS CUSTOM PROPERTIES (dark palette)
+   1. ЗМІННІ CSS (темна палітра)
+   ──────────────────────────────────────────────────────────
+   :root — це тег <html>. Змінні, оголошені тут, видно на всій сторінці.
+   Змінна починається з двох дефісів: --name. Читаємо її так: var(--name).
+   Навіщо: колір записано в одному місці. Змінив тут — змінилось усюди.
+   Де використано: у правилах нижче і ще в templates/layouts/dashboard.html
+   (там є style="color: var(--text-primary);" та var(--accent)).
    ══════════════════════════════════════════════════════════ */
 :root {
-    --sidebar-bg:          #16161e;
-    --sidebar-hover:       rgba(255,255,255,0.06);
-    --sidebar-border:      rgba(255,255,255,0.07);
-    --sidebar-label:       #6060a0;
-    --sidebar-accent:      #7c6efa;
-    --sidebar-active-bg:   rgba(124,110,250,0.15);
+    /* --- Бічна панель --- */
+    --sidebar-bg:          #16161e;                /* фон панелі: найтемніший синьо-чорний */
+    --sidebar-hover:       rgba(255,255,255,0.06); /* фон пункту меню під мишкою: білий, 6% видимості */
+    --sidebar-border:      rgba(255,255,255,0.07); /* тонкі лінії: край панелі, низ topbar, <hr> */
+    --sidebar-label:       #6060a0;                /* приглушений колір підписів груп меню */
+    --sidebar-accent:      #7c6efa;                /* фіолетовий акцент панелі. Зараз ніде не використовується: правила беруть --accent */
+    --sidebar-active-bg:   rgba(124,110,250,0.15); /* фон активного пункту: той самий фіолетовий, 15% видимості */
 
-    --topbar-bg:           #0f0f18;
-    --main-bg:             #1a1a27;
-    --card-bg:             #1e1e2e;
-    --card-border:         rgba(255,255,255,0.08);
-    --card-hover-border:   rgba(124,110,250,0.55);
+    /* --- Поверхні сторінки --- */
+    --topbar-bg:           #0f0f18;                /* фон верхньої панелі: темніший за сторінку, щоб відділити */
+    --main-bg:             #1a1a27;                /* фон усієї сторінки (body) */
+    --card-bg:             #1e1e2e;                /* фон картки нотатки: трохи світліший за сторінку */
+    --card-border:         rgba(255,255,255,0.08); /* ледь помітна рамка картки і лінії всередині неї */
+    --card-hover-border:   rgba(124,110,250,0.55); /* рамка картки під мишкою: фіолетова, 55% видимості */
 
-    --text-primary:        #e2e8f0;
-    --text-secondary:      #9a9ac0;  /* WCAG 4.5:1 на #1e1e2e */
-    --accent:              #7c6efa;
-    --focus-ring:          0 0 0 3px rgba(124,110,250,0.35);
+    /* --- Текст і акцент --- */
+    --text-primary:        #e2e8f0;  /* основний текст: майже білий, не ріже око на темному фоні */
+    --text-secondary:      #9a9ac0;  /* другорядний текст. Контраст 4.5:1 на фоні #1e1e2e (вимога WCAG) */
+    --accent:              #7c6efa;  /* головний акцентний колір: активне меню, hover посилань, іконка бренду */
+    --focus-ring:          0 0 0 3px rgba(124,110,250,0.35); /* готове значення для box-shadow: кільце 3px навколо елемента у фокусі */
 }
 
 /* ══════════════════════════════════════════════════════════
-   2. LAYOUT
+   2. РОЗКЛАДКА: body, кільце фокуса, topbar
    ══════════════════════════════════════════════════════════ */
+
+/* body — уся сторінка.
+   Де: тег <body> у templates/base.html, тобто КОЖНА сторінка проєкту:
+   і ті, що з панеллю (layouts/dashboard.html), і login.html,
+   register.html, index.html.
+   Навіщо: задати наш фон, колір і розмір тексту для всього сайту. */
 body {
-    background: var(--main-bg) !important;
-    color: var(--text-primary);
-    /* §1 Typography: 16px base, 1.6 line-height */
-    font-size: 1rem;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    background: var(--main-bg) !important; /* наш фон замість фону Bootstrap; !important — бо Bootstrap теж задає фон body */
+    color: var(--text-primary);            /* колір тексту за замовчуванням */
+    /* §1 Типографіка: базовий розмір 16px, висота рядка 1.6 */
+    font-size: 1rem;                       /* 1rem = розмір шрифту браузера, зазвичай 16px */
+    line-height: 1.6;                      /* рядок у 1.6 раза вищий за літеру: довгий текст легше читати */
+    -webkit-font-smoothing: antialiased;   /* Chrome/Safari на macOS: тонше згладжування світлих літер на темному фоні */
+    -moz-osx-font-smoothing: grayscale;    /* те саме для Firefox на macOS; інші системи ці два рядки ігнорують */
 }
 
-/* §8 Focus ring — WCAG 2.1 доступність */
+/* §8 Кільце фокуса — доступність за WCAG 2.1.
+   :focus-visible спрацьовує, коли елемент у фокусі і користувач працює
+   з клавіатури (Tab). Від кліку мишкою по кнопці кільце не з'являється.
+   Де: будь-який елемент на будь-якій сторінці — посилання, кнопки, поля.
+   Навіщо: людина без мишки має бачити, де вона зараз на сторінці. */
 :focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
-    border-radius: 4px;
+    outline: none;                  /* прибираємо стандартну рамку браузера */
+    box-shadow: var(--focus-ring);  /* замість неї — м'яке фіолетове кільце з блоку :root */
+    border-radius: 4px;             /* заокруглюємо кути, щоб кільце не було гострим */
 }
 
+/* .topbar — верхня панель: назва сторінки, пошук, меню користувача.
+   Де: templates/layouts/dashboard.html → <header class="topbar ...">.
+   Навіщо: у Bootstrap такого готового блока немає, це наш клас. */
 .topbar {
-    min-height: 56px;
-    background: var(--topbar-bg) !important;
-    border-bottom: 1px solid var(--sidebar-border) !important;
+    min-height: 56px;                                           /* панель не нижча за 56px, навіть коли в ній мало вмісту */
+    background: var(--topbar-bg) !important;                    /* темніший фон, щоб панель відрізнялась від сторінки */
+    border-bottom: 1px solid var(--sidebar-border) !important;  /* тонка лінія знизу відділяє панель від вмісту */
 }
 
 /* ══════════════════════════════════════════════════════════
-   3. SIDEBAR
+   3. БІЧНА ПАНЕЛЬ (sidebar)
+   ──────────────────────────────────────────────────────────
+   Уся панель живе в templates/layouts/dashboard.html.
+   Її бачать усі сторінки, що наслідують цей шаблон.
    ══════════════════════════════════════════════════════════ */
+
+/* .sidebar — сама панель зліва.
+   Де: dashboard.html → <nav id="sidebar" class="sidebar d-flex flex-column p-3">.
+   Ширину 260px задано не тут, а в атрибуті style цього тегу.
+   Навіщо: власний фон і лінія, що відділяє меню від вмісту. */
 .sidebar {
-    background: var(--sidebar-bg) !important;
-    border-right: 1px solid var(--sidebar-border);
-    flex-shrink: 0;
+    background: var(--sidebar-bg) !important;       /* найтемніший фон на сторінці */
+    border-right: 1px solid var(--sidebar-border);  /* лінія між панеллю і вмістом */
+    flex-shrink: 0;                                 /* панель стоїть у flex-рядку; 0 = не стискати її, коли вмісту багато */
 }
 
+/* .sidebar-label — маленький підпис групи меню: "Нотатки", "Задачі",
+   "Записники", "Теги".
+   Де: dashboard.html → <p class="sidebar-label text-uppercase ...">.
+   Навіщо: поділити меню на групи. Підпис тихий, щоб не відвертав уваги. */
 .sidebar-label {
-    /* §1 Typography: мінімум 0.7rem для section labels */
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--sidebar-label) !important;
+    /* §1 Типографіка: для підписів секцій — не менше 0.7rem */
+    font-size: 0.7rem;                        /* приблизно 11px: дрібно, але ще читається */
+    font-weight: 700;                         /* жирний, щоб дрібний текст не губився */
+    letter-spacing: 0.08em;                   /* трохи розсуваємо літери: великі літери так читати легше */
+    color: var(--sidebar-label) !important;   /* приглушений колір; !important — щоб його не перебили інші правила */
 }
 
+/* .sidebar .nav-link — пункт меню в панелі.
+   nav-link — клас Bootstrap. Ми змінюємо його тільки всередині .sidebar,
+   тому інші nav-link на сайті лишаються стандартними.
+   Де: dashboard.html → <a class="nav-link ..."> у списках
+   <ul class="nav nav-pills flex-column">.
+   Навіщо: свої кольори, відступи і плавна зміна під мишкою. */
 .sidebar .nav-link {
-    color: #9898c8 !important;
-    padding: 0.42rem 1rem;
-    border-radius: 5px;
-    margin: 1px 6px;
-    /* §8 Без layout-shift на hover */
-    transition: background 0.12s, color 0.12s;
-    font-size: 0.875rem;
+    color: #9898c8 !important;                   /* спокійний сіро-фіолетовий замість синього кольору посилань Bootstrap */
+    padding: 0.42rem 1rem;                       /* відступи всередині: зверху/знизу і зліва/справа */
+    border-radius: 5px;                          /* трохи заокруглені кути */
+    margin: 1px 6px;                             /* проміжок між пунктами і від країв панелі */
+    /* §8 Під мишкою нічого не "стрибає": міняємо лише кольори */
+    transition: background 0.12s, color 0.12s;   /* фон і колір змінюються плавно, за 0.12 секунди */
+    font-size: 0.875rem;                         /* 14px: трохи менше за основний текст */
 }
 
+/* Пункт меню під мишкою.
+   Де: ті самі посилання в dashboard.html.
+   Навіщо: показати, що по пункту можна клацнути. */
 .sidebar .nav-link:hover {
-    background: var(--sidebar-hover);
-    color: #d8d8f8;
+    background: var(--sidebar-hover);  /* ледь помітна світла підкладка */
+    color: #d8d8f8;                    /* текст мав би світлішати. Але тут немає !important, а в правилі вище він є.
+                                          Тому колір тексту під мишкою не змінюється — видно лише підкладку */
 }
 
+/* Активний пункт меню — сторінка, на якій ми зараз.
+   Клас active додає шаблон: dashboard.html порівнює
+   request.resolver_match.url_name з назвою маршруту.
+   Навіщо: користувач бачить, де він. Bootstrap фарбує активну
+   "пігулку" (nav-pills) у суцільний синій — ми це перекриваємо. */
 .sidebar .nav-link.active {
-    background: var(--sidebar-active-bg) !important;
-    color: var(--accent) !important;
-    border-left: 3px solid var(--accent);
-    padding-left: calc(1rem - 3px);  /* компенсуємо border */
+    background: var(--sidebar-active-bg) !important;  /* напівпрозорий фіолетовий замість синього від Bootstrap */
+    color: var(--accent) !important;                  /* фіолетовий текст */
+    border-left: 3px solid var(--accent);             /* кольорова смужка зліва — позначка "ви тут" */
+    padding-left: calc(1rem - 3px);  /* смужка додала 3px ширини; забираємо 3px відступу, щоб текст не зсунувся */
 }
 
+/* Лінія-роздільник у панелі.
+   Де: два теги <hr> у dashboard.html — після бренду і після блоку "Задачі".
+   Навіщо: відділити групи меню тонкою лінією в кольорах панелі. */
 .sidebar hr {
-    border-color: var(--sidebar-border);
-    margin: 0.4rem 0;
+    border-color: var(--sidebar-border);  /* колір лінії як у решти ліній панелі */
+    margin: 0.4rem 0;                     /* менші відступи зверху і знизу, ніж дає Bootstrap (1rem) */
 }
 
 /* ══════════════════════════════════════════════════════════
-   4. MAIN CONTENT
+   4. ОСНОВНИЙ ВМІСТ
    ══════════════════════════════════════════════════════════ */
-/* §1 Візуальна ієрархія: заголовок сторінки */
+
+/* §1 Візуальна ієрархія: заголовок сторінки.
+   .page-title — заголовок над списком.
+   Де: hello_app/templates/hello_app/note_list.html →
+   <h5 class="page-title mb-0"> (назва записника, тегу або "Пошук: ...").
+   В інших шаблонах цей клас зараз не використовується.
+   Навіщо: заголовок має бути помітнішим за текст карток, але не величезним. */
 .page-title {
-    font-size: 1.2rem;
-    font-weight: 600;
-    line-height: 1.3;
-    color: var(--text-primary);
+    font-size: 1.2rem;            /* трохи більше за основний текст (1rem) */
+    font-weight: 600;             /* напівжирний */
+    line-height: 1.3;             /* щільніше, ніж у тексті (1.6): заголовки короткі */
+    color: var(--text-primary);   /* основний колір тексту */
 }
 
 /* ══════════════════════════════════════════════════════════
-   5. NOTE CARDS
+   5. КАРТКИ НОТАТОК
+   ──────────────────────────────────────────────────────────
+   Усі правила цієї секції працюють лише всередині .note-card.
+   Де: hello_app/templates/hello_app/note_list.html →
+   <div class="card h-100 note-card ... shadow-sm">.
+   Картки на інших сторінках (записники, справи, покупки) мають
+   тільки клас card від Bootstrap і цих стилів не отримують.
    ══════════════════════════════════════════════════════════ */
+
+/* .note-card — сама картка нотатки.
+   Навіщо: власний фон, рамка і підготовка до руху під мишкою. */
 .note-card {
-    background: var(--card-bg) !important;
-    border: 1px solid var(--card-border) !important;
-    border-radius: 10px;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    background: var(--card-bg) !important;               /* фон картки замість фону Bootstrap */
+    border: 1px solid var(--card-border) !important;     /* ледь помітна рамка. Вона сильніша за клас border-warning,
+                                                            який шаблон додає закріпленій нотатці: жовтої рамки навколо картки не буде */
+    border-radius: 10px;                                 /* кути кругліші, ніж у стандартної картки Bootstrap */
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; /* рух, рамка і тінь змінюються плавно, за 0.18 с */
 }
 
+/* Картка під мишкою.
+   Навіщо: картка "піднімається" — видно, що з нею можна працювати. */
 .note-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--card-hover-border) !important;
-    box-shadow: 0 6px 24px rgba(124,110,250,0.15) !important;
+    transform: translateY(-2px);                                  /* зсув на 2px угору. transform не штовхає сусідні картки */
+    border-color: var(--card-hover-border) !important;            /* рамка стає фіолетовою */
+    box-shadow: 0 6px 24px rgba(124,110,250,0.15) !important;     /* м'яка фіолетова тінь знизу; перекриває shadow-sm від Bootstrap */
 }
 
-/* §1 Типографіка: заголовок картки */
+/* §1 Типографіка: заголовок картки.
+   Селектор шукає посилання <a> ВСЕРЕДИНІ елемента .card-title.
+   Зараз у шаблонах не використовується: у note_list.html навпаки —
+   <a> стоїть зовні, а <h6 class="card-title"> лежить усередині нього.
+   Тому це правило поки не спрацьовує ні на одному елементі.
+   Навіщо задумано: назва нотатки — біла, без підкреслення. */
 .note-card .card-title a {
-    font-size: 0.95rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--text-primary);
-    text-decoration: none;
+    font-size: 0.95rem;           /* трохи менше за основний текст */
+    font-weight: 600;             /* напівжирний */
+    letter-spacing: -0.01em;      /* літери трохи щільніше: заголовок виглядає зібранішим */
+    color: var(--text-primary);   /* білий замість синього кольору посилань */
+    text-decoration: none;        /* без підкреслення */
 }
 
+/* Заголовок картки під мишкою.
+   Зараз у шаблонах не використовується — з тієї ж причини, що й правило вище.
+   Навіщо задумано: назва стає фіолетовою — видно, що це посилання. */
 .note-card .card-title a:hover {
     color: var(--accent);
 }
 
-/* §1 Контраст: текст превью нотатки */
+/* §1 Контраст: текст прев'ю нотатки.
+   Де: note_list.html → <p class="card-text small"> (перші 120 символів нотатки).
+   Навіщо: прев'ю тихіше за заголовок, але його все ще можна прочитати. */
 .note-card .card-text {
-    color: var(--text-secondary) !important;
-    font-size: 0.85rem;
-    line-height: 1.55;
+    color: var(--text-secondary) !important;  /* другорядний колір із перевіреним контрастом */
+    font-size: 0.85rem;                       /* дрібніше за заголовок картки */
+    line-height: 1.55;                        /* трохи щільніше, ніж на сторінці (1.6) */
 }
 
+/* Нижня смужка картки: записник, дата, кнопки.
+   Де: note_list.html → <div class="card-footer bg-transparent ...">.
+   Навіщо: ледь відділити низ картки від тексту. */
 .note-card .card-footer {
-    background: rgba(255,255,255,0.03) !important;
-    border-top: 1px solid var(--card-border) !important;
+    background: rgba(255,255,255,0.03) !important;        /* білий, 3% видимості. Це правило сильніше за клас bg-transparent
+                                                             із шаблону: у селекторі два класи проти одного */
+    border-top: 1px solid var(--card-border) !important;  /* тонка лінія над смужкою */
 }
 
 /* ══════════════════════════════════════════════════════════
-   6. CRISPY FORMS TWEAKS
+   6. ПРАВКИ ДЛЯ CRISPY FORMS
    ══════════════════════════════════════════════════════════ */
+
+/* fieldset legend — заголовок секції форми.
+   Цих тегів немає в жодному файлі шаблонів. Їх створює crispy-forms.
+   У hello_app/forms.py, у NoteForm, Layout містить три Fieldset(...):
+   "Основна інформація", "Зміст нотатки", "Теги та параметри".
+   Кожен Fieldset стає в HTML таким: <fieldset><legend>Назва</legend>...</fieldset>.
+   Де видно: hello_app/templates/hello_app/note_form.html → {% crispy form %}.
+   Інші форми проєкту Fieldset не мають.
+   Селектор написано за тегами, а не за класом. Тому він спрацює
+   на будь-якому <legend> всередині <fieldset> на сайті.
+   Навіщо: стандартний legend у Bootstrap великий (близько 1.5rem).
+   Ми робимо з нього тихий підпис секції з лінією під ним. */
 fieldset legend {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--card-border);
-    margin-bottom: 1rem;
+    font-size: 0.9rem;                            /* менше за основний текст — це підпис, а не заголовок */
+    font-weight: 600;                             /* напівжирний */
+    color: var(--text-secondary);                 /* другорядний колір */
+    text-transform: uppercase;                    /* показує текст ВЕЛИКИМИ літерами; у forms.py текст лишається звичайним */
+    letter-spacing: 0.03em;                       /* трохи розсуваємо великі літери */
+    padding-bottom: 0.4rem;                       /* проміжок між текстом і лінією */
+    border-bottom: 1px solid var(--card-border);  /* лінія під підписом на всю ширину секції */
+    margin-bottom: 1rem;                          /* відступ від лінії до першого поля */
 }
 
 /* ══════════════════════════════════════════════════════════
-   7. SCROLLBAR (webkit)
+   7. СМУГА ПРОКРУТКИ (WebKit)
+   ──────────────────────────────────────────────────────────
+   Селектори ::-webkit-scrollbar розуміють Chrome, Edge і Safari.
+   Firefox їх пропускає і показує свою звичайну смугу.
+   Де: усі смуги прокрутки на всіх сторінках. Найпомітніша — у колонці
+   вмісту в dashboard.html (блок із класом overflow-auto).
+   Навіщо: стандартна світла смуга погано виглядає на темній темі.
    ══════════════════════════════════════════════════════════ */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+::-webkit-scrollbar { width: 6px; }                       /* сама смуга: тонка, 6px. Це ширина вертикальної смуги */
+::-webkit-scrollbar-track { background: transparent; }    /* доріжка, по якій їздить повзунок: прозора */
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; } /* повзунок: білий, 12% видимості; радіус 3px = половина ширини, тому краї круглі */
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }  /* повзунок під мишкою: трохи яскравіший */
 
 /* ══════════════════════════════════════════════════════════
-   8. UTILITY
+   8. ДРІБНИЦІ
    ══════════════════════════════════════════════════════════ */
+
+/* pre code — код усередині блоку <pre> (багаторядковий приклад коду).
+   Зараз у шаблонах не використовується: тегу <pre> немає в жодному шаблоні.
+   У hello_app/templates/hello_app/index.html є <code>, але без <pre>,
+   тому це правило його не зачіпає.
+   Навіщо задумано: трохи зменшити шрифт у блоках коду,
+   щоб довгі рядки краще вміщались. */
 pre code {
-    font-size: 0.82rem;
+    font-size: 0.82rem;  /* близько 13px */
 }

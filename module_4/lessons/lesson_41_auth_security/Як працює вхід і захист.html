@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працює вхід і захист</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32) і «Як працює Django» (урок 34): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову (як у «Як працюють форми», урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; min-width: 0; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr !important; } }
+
+/* --- додатки для «Як працює вхід і захист» --- */
+.node.stop { border-color: var(--bad); background: var(--bad-soft); }
+.raw .ln.hl { background: rgba(244,177,131,.25); }
+#tok { word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працює вхід і захист</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+/* Застосунок нотаток уроку 41: ті самі люди й нотатки, що в прикладах уроку (manage.py shell) */
+const PEOPLE = {
+  olena: ['👩', 'Олена', 1, 'автор нотатки 1, у групі «Сім’я»'],
+  taras: ['🧑', 'Тарас', 2, 'у групі «Сім’я», нотатку не писав'],
+  ivan: ['👨', 'Іван', 3, 'не в групі, нотаток Олени не стосується'],
+};
+const NOTES = [
+  {id: 1, title: 'Пароль від Wi-Fi', user: 'olena', group: 'Сім’я'},
+  {id: 2, title: 'Подарунок Тарасу', user: 'olena', group: null},
+];
+const TOKEN = {
+  h: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+  p: 'eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzk2NDMxOTkzLCJpYXQiOjE3OTY0MzE2OTMsImp0aSI6IjU5OTQyM2YyNDFiYjQ2ODBiNjNlMWFjMDE1NThjNDVmIiwidXNlcl9pZCI6IjIifQ',
+  s: '6_A-81EcxJMbztDUdEVqeQqK2HOAWLM6UCJ23CL9jfI',
+  hj: '{"alg": "HS256", "typ": "JWT"}',
+  pj: '{"token_type": "access", "exp": 1796431993, "iat": 1796431693,\n "jti": "599423f241bb4680b63e1ac01558c45f", "user_id": "2"}',
+};
+const BAD_TOKEN = '{"detail": "Given token not valid for any token type",\n "code": "token_not_valid", ...}';
+
+/* ===================== Навіщо безпека ===================== */
+
+/* 1. Титул: запит проходить ворота */
+add('start', 'Навіщо безпека', (el, ctx) => {
+  const G = [
+    ['🌐', 'Запит', 'POST /notes/1/delete/ — «видали нотатку 1»'],
+    ['🍪', 'Хто ти?', 'cookie sessionid → request.user'],
+    ['🚪', 'Чи ти увійшов?', '@login_required'],
+    ['🔎', 'Що тобі видно?', 'selectors: свої + нотатки твоїх груп'],
+    ['✋', 'Що тобі можна змінювати?', 'note.user == request.user ?'],
+    ['💾', 'Дія', 'services.delete_note(note)'],
+  ];
+  const PASS = [
+    'Браузер надсилає форму видалення. Cookie сесії він додає <b>сам</b>.',
+    '<b>Автентифікація</b>: Django знаходить сесію за ключем з cookie і кладе користувача в <code>request.user</code>.',
+    '<code>@login_required</code> пропускає далі, бо <code>request.user</code> — не анонім.',
+    'Селектор шукає нотатку 1 серед «своїх і нотаток моїх груп» — знайшов.',
+    'Автор нотатки — той самий користувач. Можна.',
+    'Нотатку видалено.',
+  ];
+  const SC = {
+    anon: ['🕶️ Анонім', 2, '<span class="pill warn">302</span> → <code>/accounts/login/?next=/notes/1/delete/</code>. Без входу далі не пускають.'],
+    ivan: ['👨 Іван', 3, '<span class="pill bad">404</span> — для Івана нотатки 1 <b>не існує</b>. Він навіть не дізнається, що вона є.'],
+    taras: ['🧑 Тарас', 4, '<span class="pill warn">302</span> → <code>/notes/</code> і повідомлення «Ти не можеш видалити нотатку іншого користувача.» Нотатку Тарас <b>бачить</b>, але вона на місці.'],
+    olena: ['👩 Олена', 6, '<span class="pill ok">302</span> → <code>/notes/</code> і «🗑️ Нотатку "Пароль від Wi-Fi" видалено.» Олена — автор.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 41 · автентифікація і security basics</p>
+    <h1>Як працює вхід і захист</h1>
+    <p class="lead">Олена записала в застосунок нотаток пароль від Wi-Fi і поділилась ним із групою «Сім’я». Тарас у групі, Іван — ні. Хто що має бачити й змінювати — і як Django це перевіряє?</p>
+    <p>Кожен запит проходить кілька «воріт». Перші двоє питають <b>хто ти</b>, наступні — <b>що тобі можна</b>. Сьогодні розберемо кожні ворота: паролі, сесії, групи, JWT для API і налаштування безпеки.</p>
+    <p class="tip">Головне речення уроку: <span class="key">увійти ≠ отримати доступ</span>. Вхід лише каже, хто ти. Що тобі можна, вирішує <b>твій код</b> — на кожному вході в застосунок.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Хто натискає «Видалити» на нотатці 1?</span>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="flow">${G.map(g => `<div class="node"><span class="ic">${g[0]}</span><span><span class="nt">${g[1]}</span><br><span class="nd">${esc(g[2])}</span></span></div>`).join('')}</div>
+    <div class="caption" id="cap">Обери людину — і запит піде крізь ворота.</div>
+  </div>`;
+  $$('.sc', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, k = b.dataset.k, stop = SC[k][1], nodes = $$('.node', el);
+    $$('.sc', el).forEach(x => x.classList.toggle('sel', x === b));
+    nodes.forEach(n => n.classList.remove('on', 'done', 'stop'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      if (i === stop) { nodes[i].classList.add('stop'); $('#cap', el).innerHTML = SC[k][2]; return; }
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = PASS[i];
+      await sleep(1100); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+    $('#cap', el).innerHTML = SC[k][2];
+  });
+});
+
+/* 2. AuthN vs AuthZ */
+add('authnz', 'Навіщо безпека', (el) => {
+  const R = [
+    ['Олена вводить логін і пароль на /accounts/login/', 'n', 'Перевіряємо, що це справді Олена.'],
+    ['Тарас хоче видалити нотатку 1', 'z', 'Хто він — уже відомо. Питання: чи можна йому.'],
+    ['Django знаходить сесію за cookie sessionid', 'n', 'З ключа сесії — «це Тарас».'],
+    ['Сервер перевіряє підпис JWT-токена', 'n', 'Підпис правильний → токен видав наш сервер → це користувач з <code>user_id</code> у токені.'],
+    ['@login_required на view', 'n', 'Перевіряє лише «чи ти увійшов». Не перевіряє, чия нотатка!'],
+    ['Q(user=user) | Q(group__in=user.groups.all())', 'z', 'Які нотатки тобі видно.'],
+    ['if note.user != request.user', 'z', 'Чи можна тобі змінювати цю нотатку.'],
+    ['5 спроб входу за хвилину, далі 429', 'n', 'Захищає сам вхід від перебору паролів.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Два різні питання</p>
+    <h2>Автентифікація і авторизація</h2>
+    <p class="lead"><b>Автентифікація</b> (AuthN) — «хто ти?». <b>Авторизація</b> (AuthZ) — «що тобі можна?». Слова схожі, але це два різні кроки, і помилки в них різні.</p>
+    <p>У Django автентифікацію роблять сесії (сайт) або JWT (API). Авторизацію в нашому проєкті роблять <b>selectors</b> (що бачиш) і <b>перевірка автора</b> (що змінюєш).</p>
+    <table class="tbl"><tbody>
+      <tr><td><span class="pill bad">401</span></td><td>«не знаю, хто ти» — увійди або дай токен</td></tr>
+      <tr><td><span class="pill warn">403</span></td><td>«знаю, хто ти, але це тобі не можна»</td></tr>
+      <tr><td><span class="pill wait">404</span></td><td>«для тебе цього не існує» — приховуємо чуже</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Що це: «хто ти» чи «що можна»? Натисни рядок</span>
+    <table class="tbl"><tbody>${R.map((r, i) => `<tr class="click" data-i="${i}"><td>${r[0].startsWith('Q(') || r[0].startsWith('if') || r[0].startsWith('@') ? `<code>${esc(r[0])}</code>` : esc(r[0])}<div class="note fx"></div></td><td style="width:120px"><span class="pill wait">?</span></td></tr>`).join('')}</tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; tr.lastElementChild.innerHTML = r[1] === 'n' ? '<span class="pill info pop">хто ти</span>' : '<span class="pill hot pop">що можна</span>'; $('.fx', tr).innerHTML = r[2]; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 3. Як ламали вхід */
+add('history', 'Навіщо безпека', (el, ctx) => {
+  const T = [
+    ['1990-ті', 'Паролі відкритим текстом', 'Ранні сайти клали пароль у базу як є. Витекла база — витекли всі паролі, а люди використовують їх і деінде.'],
+    ['2000', 'PBKDF2', 'Стандарт RFC 2898 описує «повільне» хешування паролів із сіллю і тисячами повторів. Його й сьогодні за замовчуванням використовує Django.'],
+    ['2012', 'Витік LinkedIn', 'Злили близько 6,5 млн хешів паролів: SHA-1 <b>без солі</b>. Більшість швидко «зламали» перебором — швидкий хеш без солі майже не захищає.'],
+    ['2015', 'JWT і Argon2', 'Вийшов стандарт JWT (RFC 7519) — токени для API. Того ж року Argon2 переміг у конкурсі алгоритмів хешування паролів (Django вміє і його).'],
+    ['2021', 'OWASP Top 10', 'У рейтингу ризиків вебзастосунків на перше місце виходить <b>Broken Access Control</b>: увійти можна, а от «що можна» перевірили не скрізь.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки ці правила</p>
+    <h2>Як ламали вхід — і що з цього вивчили</h2>
+    <p class="lead">Усе, що Django робить «з коробки» для безпеки, — це відповідь на реальні зломи. Кожне правило колись коштувало комусь бази користувачів.</p>
+    <p>Найчастіше ламають не шифри, а <b>забуті перевірки</b>: «увійшов — значить, можна все».</p>
+    <p class="tip blue"><b>OWASP</b> — некомерційна спільнота з безпеки вебзастосунків. Її <b>Top 10</b> — список найпоширеніших ризиків. У кінці уроку прикладемо його до нашого коду.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від паролів у відкритому вигляді до JWT</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1500); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 4. Що Django робить сам, а що — ти */
+add('split', 'Навіщо безпека', (el) => {
+  const D = [
+    ['🔐 Хешує паролі', 'PBKDF2 + сіль, <code>set_password</code>, <code>check_password</code>', 'dj'],
+    ['🍪 Сесії і request.user', 'SessionMiddleware + AuthenticationMiddleware', 'dj'],
+    ['🛡️ CSRF', '<code>CsrfViewMiddleware</code> + <code>{% csrf_token %}</code>', 'dj'],
+    ['🧾 Екранує шаблони', '<code>{{ note.title }}</code> не стане скриптом', 'dj'],
+    ['🗄️ Параметри в SQL', 'ORM не склеює рядки — без SQL-ін’єкцій', 'dj'],
+    ['🔎 Хто що бачить', 'selectors: <code>Q(user) | Q(group__in=…)</code>', 'me'],
+    ['✋ Хто що змінює', 'перевірка автора у views.py <b>і</b> api.py', 'me'],
+    ['🔑 SECRET_KEY і DEBUG', 'зі змінних середовища, не з git', 'me'],
+    ['⏱️ Ліміт спроб входу', 'throttle на <code>/api/token/</code>', 'me'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Слабке місце</p>
+    <h2>Що Django захищає сам — а що лише ти</h2>
+    <p class="lead">Django закриває «технічні» атаки за тебе. Але він <b>не знає правил твого застосунку</b>: що нотатку групи можна читати, а змінювати — лише автору.</p>
+    <p>Натисни картку — побачиш, хто за неї відповідає.</p>
+    <p class="tip">Більшість реальних дірок — у правій колонці: доступ розширили, а одну перевірку забули. Саме це сьогодні й станеться з нашим API.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Дев’ять захистів</span>
+    <div class="cards">${D.map((d, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${d[0]}</h3><span class="note">${d[1]}</span><span class="fx"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    const who = D[+c.dataset.i][2];
+    $('.fx', c).innerHTML = c.classList.contains('sel') ? (who === 'dj' ? '<span class="pill ok pop">Django — з коробки</span>' : '<span class="pill hot pop">ти — у своєму коді</span>') : '';
+  });
+});
+
+/* ===================== Наш проєкт ===================== */
+
+/* 5. Що змінилось у crispy_notes_project */
+add('project', 'Наш проєкт', (el) => {
+  const F = [
+    ['models.py, міграція 0003', '<code>Note.group</code>, <code>ShoppingList.group</code> → <code>ForeignKey(Group, SET_NULL, null=True)</code>. Видалили групу — нотатка лишається особистою.'],
+    ['selectors.py', 'Нотатки й списки: <code>Q(user=user) | Q(group__in=user.groups.all())</code> — свої плюс нотатки моїх груп.'],
+    ['views.py', 'Редагувати й видаляти — лише автор: для учасника групи — повідомлення і redirect. Сторінки груп.'],
+    ['forms.py', 'Поле <code>group</code> пропонує лише <b>свої</b> групи: <code>user.groups.all()</code>. Чужу групу підставити не вийде.'],
+    ['services.py', '<code>create_group</code>, <code>add_user_to_group</code>, <code>remove_user_from_group</code>; <code>group</code> у create/update нотатки.'],
+    ['templates/registration/', '7 шаблонів: зміна і скидання пароля для <code>django.contrib.auth.urls</code>.'],
+    ['api.py', '<code>_get_note</code> (читати) і <code>_get_own_note</code> (змінювати — лише автор, інакше 403).'],
+    ['auth_api.py + urls.py', '<code>/api/token/</code> — видача JWT з обмеженням 5 спроб за хвилину; <code>/api/token/refresh/</code> — оновлення.'],
+    ['settings.py', '<code>SIMPLE_JWT</code>, JWT першим в автентифікаторах DRF, <code>SECRET_KEY</code>/<code>DEBUG</code>/<code>ALLOWED_HOSTS</code> зі змінних середовища, блок налаштувань безпеки.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт · рефакторинг 4</p>
+    <h2>Той самий застосунок нотаток — тепер із групами і JWT</h2>
+    <p class="lead">Беремо <code>crispy_notes_project</code> з попередніх уроків: форми (35) і JSON API на DRF (36). Вхід і «кожен бачить своє» вже є. Сьогодні додаємо:</p>
+    <p>👨‍👩‍👦 <b>спільний доступ</b> групами · 🔐 <b>паролі</b>: як зберігаються, зміна і скидання · 🔏 <b>JWT</b> для програм · ⚙️ <b>налаштування безпеки</b> і <code>check --deploy</code>.</p>
+    <p class="tip green">Навіщо групи? Сім’я хоче спільну нотатку «Пароль від Wi-Fi», команда — спільний список покупок. А з групами старе правило <code>user=request.user</code> розпадається на два — і саме тут з’являються помилки доступу.</p>
+    <p class="note">Покроковий запуск — у <code>crispy_notes_project/README.md</code>; вправи — у ноутбуці уроку поруч із цією презентацією.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Файли проєкту: що змінилось (натисни)</span>
+    <table class="tbl"><tbody>${F.map((f, i) => `<tr class="click" data-i="${i}"><td class="mono" style="width:40%">${f[0]}</td><td class="fx note">…</td></tr>`).join('')}</tbody></table>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { tr.classList.add('sel'); $('.fx', tr).innerHTML = F[+tr.dataset.i][1]; tr.querySelector('.fx').classList.remove('note'); });
+});
+
+/* 6. Правила доступу — передбач */
+add('rules', 'Наш проєкт', (el) => {
+  const COLS = ['Бачить у /notes/', 'GET /notes/1/', 'Видалити на сайті', 'DELETE /api/notes/1/'];
+  const V = {
+    olena: ['«Пароль від Wi-Fi», «Подарунок Тарасу»', '<span class="pill ok">200</span>', '<span class="pill ok">302</span> видалено', '<span class="pill ok">204</span> видалено'],
+    taras: ['лише «Пароль від Wi-Fi»', '<span class="pill ok">200</span>', '<span class="pill warn">302</span> «Ти не можеш видалити…», нотатка на місці', '<span class="pill warn">403</span> «…лише її автор»'],
+    ivan: ['нічого', '<span class="pill bad">404</span>', '<span class="pill bad">404</span>', '<span class="pill bad">404</span>'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Правило, яке будуємо</p>
+    <h2>Хто що бачить і що змінює</h2>
+    <p class="lead">Нотатка 1 «Пароль від Wi-Fi» — Олени, у групі «Сім’я». Нотатка 2 «Подарунок Тарасу» — особиста.</p>
+    <table class="tbl"><thead><tr><th>Хто</th><th>Бачить</th><th>Змінює й видаляє</th></tr></thead><tbody>
+      <tr><td>автор</td><td>так</td><td>так</td></tr>
+      <tr><td>учасник групи нотатки</td><td>так</td><td>ні</td></tr>
+      <tr><td>інший користувач</td><td>ні — 404</td><td>ні — 404</td></tr>
+    </tbody></table>
+    <p class="tip">🔮 Спершу передбач відповідь у клітинці, потім натисни. Усі відповіді — справжній вивід проєкту з прикладів уроку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Три користувачі × чотири дії</span>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th></th>${COLS.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>
+      ${Object.entries(PEOPLE).map(([k, p]) => `<tr><td><b>${p[0]} ${p[1]}</b><br><span class="note">${p[3]}</span></td>${COLS.map((_, j) => `<td class="cell" data-k="${k}" data-j="${j}" style="cursor:pointer"><span class="pill wait">?</span></td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+    <p class="note">Зверни увагу на Тараса: <b>бачить — так, змінює — ні</b>. А Іван отримує 404 навіть на видалення: йому навіть не підтверджують, що нотатка існує.</p>
+  </div>`;
+  const open = td => { td.innerHTML = `<span class="pop" style="display:inline-block">${V[td.dataset.k][+td.dataset.j]}</span>`; };
+  $$('.cell', el).forEach(td => td.onclick = () => open(td));
+  $('#all', el).onclick = () => $$('.cell', el).forEach(open);
+});
+
+/* 7. Архітектура: карта компонентів */
+add('arch', 'Наш проєкт', (el) => {
+  const A = {
+    browser: ['🌐', 'Браузер', 'клієнт', 'Людина на сайті. Після входу тримає cookie <code>sessionid</code> і <code>csrftoken</code> і сам додає їх до кожного запиту.', '—', 'HTML-сторінки, cookie', 'GET/POST з cookie'],
+    client: ['🤖', 'Застосунок / бот / скрипт', 'клієнт', 'Програма без браузера. Спершу <code>POST /api/token/</code> з логіном і паролем, далі кожен запит — з заголовком <code>Authorization: Bearer …</code>.', '—', 'JSON, пара токенів', 'запити з Bearer-токеном'],
+    mw: ['🧅', 'Middleware', 'Django', 'Охорона на вході для кожного запиту: <code>SessionMiddleware</code> (сесія з cookie), <code>CsrfViewMiddleware</code> (POST без CSRF-токена → 403), <code>AuthenticationMiddleware</code> (<code>request.user</code>), <code>XFrameOptionsMiddleware</code>.', 'settings.py → MIDDLEWARE', 'сирий HttpRequest', 'request.session, request.user'],
+    urls: ['🗺️', 'urls.py', 'Django', 'Розводить запити: сторінки → <code>hello_app.urls</code>, <code>/accounts/</code> → вбудований вхід і скидання пароля, <code>/api/token/</code> → JWT, <code>/api/notes/</code> → роутер DRF.', 'hello_project/urls.py', 'шлях запиту', 'потрібна view'],
+    token: ['🎟️', '/api/token/', 'наш код', '<code>ThrottledTokenObtainPairView</code>: перевіряє логін і пароль, видає <code>access</code> + <code>refresh</code>. Не більше 5 спроб за хвилину.', 'hello_app/auth_api.py', 'username + password', 'access, refresh або 401 / 429'],
+    views: ['🧭', 'views.py', 'наш код', 'Сторінки сайту. <code>@login_required</code> на кожній; у <code>note_edit</code>/<code>note_delete</code> — перевірка автора.', 'hello_app/views.py', 'request з request.user', 'HTML, redirect, 404'],
+    api: ['🔌', 'api.py · NoteViewSet', 'наш код', 'JSON API. DRF спершу автентифікує (JWT, потім сесія), перевіряє <code>IsAuthenticated</code>; <code>_get_note</code> — читати, <code>_get_own_note</code> — змінювати.', 'hello_app/api.py', 'request + токен', 'JSON, 401/403/404'],
+    sel: ['🔎', 'selectors.py', 'наш код', 'Усе читання: <code>get_user_notes</code>, <code>get_note_detail</code>. Тут живе правило <b>видимості</b>: свої + нотатки моїх груп.', 'hello_app/selectors.py', 'user, id', 'QuerySet / Note або DoesNotExist'],
+    svc: ['⚙️', 'services.py', 'наш код', 'Усі зміни: <code>create_note</code>, <code>update_note</code>, <code>delete_note</code>, <code>create_group</code>, <code>add_user_to_group</code>.', 'hello_app/services.py', 'перевірені дані', 'збережені об’єкти'],
+    db: ['💾', 'База (SQLite)', 'дані', 'Таблиці <code>auth_user</code> (хеші паролів), <code>auth_group</code>, <code>auth_user_groups</code>, <code>django_session</code>, <code>hello_app_note</code> (з <code>user_id</code> і <code>group_id</code>).', 'db.sqlite3', 'SQL', 'рядки'],
+    secret: ['🔑', 'SECRET_KEY', 'налаштування', 'Один секрет підписує сесії, токени скидання пароля і JWT. Хто його знає — підробить будь-який токен.', 'settings.py ← змінна DJANGO_SECRET_KEY', '—', 'підписи'],
+  };
+  const ROWS = [['Клієнти', ['browser', 'client']], ['Вхід у Django', ['mw', 'urls', 'token']], ['Наш код: два входи', ['views', 'api']], ['Правила і дані', ['sel', 'svc', 'db', 'secret']]];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>Два входи — одні правила</h2>
+    <p class="lead">До тих самих нотаток ведуть <b>два входи</b>: сайт (<code>views.py</code>, сесія) і API (<code>api.py</code>, JWT). Обидва читають через одні <code>selectors</code> і змінюють через одні <code>services</code>. Натисни компонент.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px;align-items:start">
+    <div class="widget">
+      ${ROWS.map(r => `<span class="wlabel">${r[0]}</span><div class="fgrid" style="grid-template-columns:repeat(${r[1].length},minmax(0,1fr))">${r[1].map(k => `<button type="button" class="fn ${A[k][2] === 'наш код' ? 'c-s' : A[k][2] === 'Django' ? 'c-m' : A[k][2] === 'клієнт' ? 'c-g' : 'c-e'}" data-k="${k}"><span class="ic">${A[k][0]}</span><span><b>${esc(A[k][1])}</b><br><span class="nd">${A[k][2]}</span></span></button>`).join('')}</div>`).join('')}
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nd"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:110px"><span class="pill info">Файл</span></td><td class="mono" id="nf"></td></tr>
+        <tr><td><span class="pill wait">Отримує</span></td><td id="ni"></td></tr>
+        <tr><td><span class="pill ok">Повертає</span></td><td id="no"></td></tr>
+      </tbody></table>
+      <p class="tip blue">Читання — завжди через <code>selectors</code>, зміни — через <code>services</code>. А перевірка «автор?» стоїть у <b>обох</b> входах — і її легко забути в одному з них.</p>
+    </div>
+  </div>`;
+  const show = k => {
+    const a = A[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).textContent = a[2]; $('#nt', el).textContent = `${a[0]} ${a[1]}`; $('#nd', el).innerHTML = a[3];
+    $('#nf', el).textContent = a[4]; $('#ni', el).textContent = a[5]; $('#no', el).textContent = a[6];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('api');
+});
+
+/* ===================== Паролі й сесії ===================== */
+
+/* 8. Як би ти зберіг пароль? */
+add('naive', 'Паролі й сесії', (el) => {
+  const O = [
+    ['A', 'Як є, відкритим текстом', ['Sup3r-secret!', 'Sup3r-secret!'], 'Витекла база — зловмисник одразу має паролі. І пробує їх на пошті й у банку: люди повторюють паролі.'],
+    ['B', 'sha256(пароль)', ['6a6325293173a6efeae4641bd26943ff…', '6a6325293173a6efeae4641bd26943ff…'], 'Однакові паролі → однакові хеші: видно, хто з ким має той самий пароль. І SHA-256 <b>швидкий</b>: мільйони спроб за секунду, плюс готові таблиці хешів популярних паролів.'],
+    ['C', 'sha256(сіль + пароль)', ['a4f3d1de48c27e6cd89f9ac755a93ec0…', '3d4bfeb3f5d7d282046ca9ebabe8860a…'], 'Сіль зробила хеші різними, готові таблиці марні. Але хеш досі швидкий: перебір словника для одного користувача — секунди.'],
+    ['D', 'PBKDF2: сіль + 1 000 000 повторів', ['pbkdf2_sha256$1000000$EybnBct2BLcF…', 'pbkdf2_sha256$1000000$zp2BlxbFUsLm…'], 'Так робить Django. Хеші різні, а кожна спроба коштує мільйон обчислень SHA-256. Для входу — непомітно, для перебору — роки.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема → як би ти розв’язав?</p>
+    <h2>Як зберегти пароль, щоб витік бази не був катастрофою</h2>
+    <p class="lead">Олена і Тарас обидва вибрали пароль <code>Sup3r-secret!</code>. Уяви, що файл бази вкрали. Що побачить зловмисник у колонці <code>password</code>?</p>
+    <p>Хеш-функцію ти знаєш з уроку 17: з хешу не можна отримати вхідні дані — можна лише порахувати хеш іншого рядка й порівняти. Але цього замало.</p>
+    <p class="tip">🔮 Перш ніж натиснути, вирішіть, що не так з кожним варіантом.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Чотири варіанти колонки auth_user.password</span>
+    <div class="tabs">${O.map((o, i) => `<button class="btn ghost t" data-i="${i}" type="button">${o[0]}. ${o[1]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    const o = O[i];
+    $('#out', el).innerHTML = `<span class="dim">username | password</span>\nolena    | <span class="${i === 3 ? 'ok' : 'warn'}">${esc(o[2][0])}</span>\ntaras    | <span class="${i === 3 ? 'ok' : 'warn'}">${esc(o[2][1])}</span>`;
+    $('#cap', el).innerHTML = `<b>${o[0]}.</b> ${o[3]}`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(+b.dataset.i)); show(0);
+});
+
+/* 9. Рядок пароля в Django */
+add('hash', 'Паролі й сесії', (el) => {
+  const SAMPLES = [
+    'pbkdf2_sha256$1000000$EybnBct2BLcFSRYY6fiwyi$VPM+pTX+xXa15ZavE3s5+aGXqo64+H6F+zTpg1o+hxI=',
+    'pbkdf2_sha256$1000000$zp2BlxbFUsLmLJYym26tfV$Fh1F9VTXHt2pYvYFIitAAyL9o1KJh67Z5X+uls9yb08=',
+    'pbkdf2_sha256$1000000$Gb2zMvy6MAInoPgDWUEW26$/3mpDC6WbXCF5I+GEZzIMChRmKlI2Np75iNcTVklffg=',
+  ];
+  let n = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Паролі в Django</p>
+    <h2>Django ніколи не зберігає пароль</h2>
+    <p class="lead">У полі <code>password</code> лежить рядок <code>алгоритм$ітерації$сіль$хеш</code>. Усе, що потрібно, щоб <b>перевірити</b> пароль, — і нічого, щоб його <b>відновити</b>.</p>
+    <p><code>check_password(введений, рядок)</code> бере сіль і число ітерацій з рядка, рахує хеш введеного пароля і порівнює. Зворотного шляху немає.</p>
+    <p class="note">Число ітерацій записане в самому рядку. Нова версія Django підвищує його — і старі паролі тихо перехешуються при наступному вході. У Django 5.2 це <code>1000000</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Пароль «Sup3r-secret!» — make_password()</span>
+    <div class="urlparts" id="parts" style="font-size:14px"></div>
+    <div class="controls"><button class="btn" id="again" type="button">Ще раз той самий пароль</button></div>
+    <p class="note" id="cnt"></p>
+    <span class="wlabel">check_password(…, рядок Олени)</span>
+    <div class="controls"><button class="btn ghost c" data-p="Sup3r-secret!" type="button">"Sup3r-secret!"</button><button class="btn ghost c" data-p="sup3r-secret!" type="button">"sup3r-secret!"</button></div>
+    <pre class="log" id="chk"><span class="dim">… обери, що ввела людина</span></pre>
+  </div>`;
+  const draw = () => {
+    const [alg, it, salt, hash] = SAMPLES[n].split('$');
+    $('#parts', el).innerHTML = `<span class="u-scheme" data-l="алгоритм">${alg}</span>$<span class="u-port" data-l="ітерації">${it}</span>$<span class="u-host pop" data-l="сіль (випадкова)">${salt}</span>$<span class="u-path pop" data-l="хеш">${hash.slice(0, 20)}…</span>`;
+    $('#cnt', el).innerHTML = `Виклик ${n + 1}: сіль <b>інша</b> — і хеш інший, хоча пароль той самий.`;
+  };
+  $('#again', el).onclick = () => { n = (n + 1) % SAMPLES.length; draw(); };
+  $$('.c', el).forEach(b => b.onclick = () => {
+    const ok = b.dataset.p === 'Sup3r-secret!';
+    $('#chk', el).innerHTML = `>>> check_password("${esc(b.dataset.p)}", olena.password)\n<span class="${ok ? 'ok' : 'bad'}">${ok ? 'True' : 'False'}</span>   <span class="dim"># ${ok ? 'хеш з тією ж сіллю збігся' : 'одна інша літера — зовсім інший хеш'}</span>`;
+  });
+  draw();
+});
+
+/* 10. Навмисно повільно */
+add('slow', 'Паролі й сесії', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чому повільно — це добре</p>
+    <h2>Мільйон повторів — проти перебору</h2>
+    <p class="lead">Після витоку бази зловмисник перебирає словник популярних паролів: для кожного рахує хеш з сіллю користувача і порівнює. Наша зброя — зробити <b>кожну спробу дорогою</b>.</p>
+    <p>Справжньому користувачу — одна перевірка при вході, частка секунди. Зловмиснику — мільйони перевірок на <b>кожного</b> користувача окремо (сіль у всіх різна).</p>
+    <p class="note">Заміри — Python, одне ядро ноутбука: 1 000 000 SHA-256 ≈ 0,32 с; один PBKDF2-хеш Django ≈ 0,17 с (у прикладі уроку — 0,79 с, залежить від машини). Відеокарти рахують у рази швидше, але співвідношення між швидким і повільним хешем лишається.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перебір словника для ОДНОГО користувача</span>
+    <div class="range"><span>Розмір словника</span><input type="range" id="r" min="3" max="9" step="1" value="6" aria-label="розмір словника"><b id="rv"></b></div>
+    <div class="stats">
+      <div class="stat"><span class="sl">sha256(сіль + пароль)</span><span class="big" id="fast"></span></div>
+      <div class="stat"><span class="sl">PBKDF2, 1 000 000 ітерацій</span><span class="big" id="slowv" style="color:var(--ok)"></span></div>
+    </div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const fmt = s => s < 1 ? '< 1 с' : s < 60 ? `${s.toFixed(0)} с` : s < 3600 ? `${(s / 60).toFixed(0)} хв` : s < 86400 ? `${(s / 3600).toFixed(1)} год` : s < 86400 * 365 ? `${(s / 86400).toFixed(0)} дн` : `${(s / 86400 / 365).toFixed(0)} р.`;
+  const upd = () => {
+    const n = 10 ** +$('#r', el).value;
+    $('#rv', el).textContent = n.toLocaleString('uk-UA');
+    $('#fast', el).textContent = fmt(n * 0.32e-6);
+    $('#slowv', el).textContent = fmt(n * 0.17);
+    $('#cap', el).innerHTML = `Словник з <b>${n.toLocaleString('uk-UA')}</b> паролів: швидкий хеш — <b>${fmt(n * 0.32e-6)}</b>, хеш Django — <b>${fmt(n * 0.17)}</b> на одне ядро. І це лише для одного користувача з бази.`;
+  };
+  $('#r', el).oninput = upd; upd();
+});
+
+/* 11. Сесія крок за кроком */
+add('sessions', 'Паролі й сесії', (el) => {
+  const ST = [
+    ['Вхід', 'POST /accounts/login/ HTTP/1.1\nCookie: csrftoken=…\n\ncsrfmiddlewaretoken=…&username=taras&password=Sup3r-secret!', 'Тарас надсилає форму входу. Django бере рядок пароля з <code>auth_user</code> і робить <code>check_password</code>.'],
+    ['Відповідь', 'HTTP/1.1 302 Found\nLocation: /notes/\nSet-Cookie: sessionid=fnkg1nxq5jtc12dmzrmslp1kw37s5dy6; expires=…;\n  HttpOnly; Max-Age=1209600; Path=/; SameSite=Lax', 'Пароль правильний → Django створює сесію і віддає браузеру лише <b>випадковий ключ</b>. <code>Max-Age=1209600</code> — два тижні; <code>HttpOnly</code> — JavaScript її не прочитає.'],
+    ['Сервер', 'django_session["fnkg1nxq…"] = {\n  "_auth_user_id": "2",\n  "_auth_user_backend": "django.contrib.auth.backends.ModelBackend",\n  "_auth_user_hash": "69c58f6270f5d98e…"\n}', 'Дані сесії — на сервері, у таблиці <code>django_session</code>. <code>_auth_user_hash</code> пораховано з хешу пароля: змінив пароль — старі сесії більше не діють.'],
+    ['Наступний запит', 'GET /notes/1/ HTTP/1.1\nCookie: sessionid=fnkg1nxq5jtc12dmzrmslp1kw37s5dy6', 'Браузер сам додає cookie до кожного запиту на цей сайт. Тарас більше не вводить пароль.'],
+    ['Middleware', 'SessionMiddleware        → request.session = {_auth_user_id: "2", …}\nAuthenticationMiddleware → request.user = <User: taras>', 'Дві «цибулини» перетворюють ключ на користувача. Твоя view просто читає <code>request.user</code>.'],
+    ['Без входу', 'GET /notes/1/ HTTP/1.1      (без cookie)\n\nHTTP/1.1 302 Found\nLocation: /accounts/login/?next=/notes/1/', 'Анонім: <code>@login_required</code> відправляє на вхід і запам’ятовує, куди людина йшла (<code>next</code>).'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Сесії і вхід</p>
+    <h2>Як сайт пам’ятає, що ти увійшов</h2>
+    <p class="lead">HTTP не пам’ятає попередніх запитів. Тому після входу браузер тримає <b>номерок</b> (cookie <code>sessionid</code>), а «чий він» — записано на сервері.</p>
+    <p class="tip blue">Як у гардеробі: на номерку нічого не написано. Щоб дізнатись, чиє пальто, гардеробник дивиться у свій список — таблицю <code>django_session</code>.</p>
+    <p class="note">Справжній вивід проєкту: вхід Тараса через тестовий клієнт Django. Поглиблено: ${book('07_auth_and_security/sessions_flow_full/', 'Сесії, Login/Logout')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+  </div>`;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length} · ${ST[i][0]}`;
+    $('#out', el).textContent = ST[i][1];
+    $('#cap', el).innerHTML = ST[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 12. Скидання пароля */
+add('reset', 'Паролі й сесії', (el, ctx) => {
+  const ST = [
+    ['👤→🧭', 'POST /accounts/password_reset/', 'email=olena@example.com'],
+    ['🧭', 'Django шукає користувача', 'є такий email? так → лист'],
+    ['✉️', 'Лист (console backend)', 'посилання /accounts/reset/<uid>/<token>/'],
+    ['🔗', 'Олена відкриває посилання', 'токен: SECRET_KEY + хеш пароля + час → форма'],
+    ['🔐', 'POST новий пароль', 'set_password → новий хеш → старий токен більше не діє'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Зміна й скидання пароля</p>
+    <h2>«Забула пароль» — без жодного рядка view</h2>
+    <p class="lead"><code>path("accounts/", include("django.contrib.auth.urls"))</code> уже дає вхід, вихід, зміну і скидання пароля. Стартовий код додав 7 шаблонів у <code>templates/registration/</code>.</p>
+    <p><code>EMAIL_BACKEND = "…console.EmailBackend"</code> — лист друкується в термінал <code>runserver</code> замість справжньої пошти.</p>
+    <p class="tip">Хитрість безпеки: на <b>будь-який</b> email відповідь однакова. Інакше форма скидання стала б способом перевірити, хто зареєстрований (user enumeration, OWASP A07).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">П’ять кроків скидання</span>
+    <div class="flow">${ST.map(s => `<div class="node"><span class="ic">${s[0].slice(-2)}</span><span><span class="nt">${esc(s[1])}</span><br><span class="nd">${esc(s[2])}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+    <span class="wlabel">🔮 Що відповість сервер на невідомий email?</span>
+    <div class="controls"><button class="btn ghost e" data-e="olena@example.com" type="button">olena@example.com</button><button class="btn ghost e" data-e="nobody@example.com" type="button">nobody@example.com</button></div>
+    <pre class="log" id="out"><span class="dim">… обери email</span></pre>
+  </div>`;
+  let sent = 0;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1100); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+  $$('.e', el).forEach(b => b.onclick = () => {
+    const known = b.dataset.e.startsWith('olena');
+    if (known) sent = 1;
+    $('#out', el).innerHTML = `${esc(b.dataset.e).padEnd(20)} → <span class="ok">302 /accounts/password_reset/done/</span>\n<span class="dim">листів у mail.outbox:</span> ${sent}${sent ? " | кому: ['olena@example.com']" : ''}\n<span class="dim">${known ? '# лист пішов' : '# відповідь та сама, але листа немає'}</span>`;
+  });
+});
+
+/* ===================== Доступ і браузер ===================== */
+
+/* 13. login_required — ще не дозвіл (IDOR) */
+add('idor', 'Доступ і браузер', (el) => {
+  let mode = 'naive';
+  const CODE = {
+    naive: [['@login_required', 'warn'], ['def note_detail(request, pk):', ''], ['    note = get_object_or_404(Note, pk=pk)   # ← будь-яка нотатка!', 'bad'], ['    return render(request, "hello_app/note_detail.html", {"note": note})', '']],
+    fixed: [['@login_required', 'warn'], ['def note_detail(request, pk):', ''], ['    try:', ''], ['        note = selectors.get_note_detail(request.user, pk)', 'ok'], ['    except Note.DoesNotExist:', ''], ['        raise Http404("Нотатку не знайдено")', ''], ['    ...', 'dim']],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Помилка №1 у вебі</p>
+    <h2><code>login_required</code> — це ще не дозвіл</h2>
+    <p class="lead">Іван чесно увійшов. В адресах нотаток стоять числа: <code>/notes/&lt;id&gt;/</code>. Він думає: «а що, якщо написати 1? а 2?»</p>
+    <p><code>@login_required</code> перевіряє лише, що <b>хтось</b> увійшов. Якщо view бере нотатку просто за <code>pk</code>, Іван читає чужі нотатки, перебираючи числа. Це <b>IDOR</b> — Insecure Direct Object Reference.</p>
+    <p class="tip">Правило: об’єкт шукаємо <b>тільки серед дозволених</b> цьому користувачу. Чужий — <code>404</code>, ніби його немає.</p>
+    <p class="note">Поглиблено: ${book('07_auth_and_security/auth_sessions_permissions/', 'Автентифікація, сесії й права: IDOR')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-m="naive" type="button">Наївна view</button><button class="btn ghost m" data-m="fixed" type="button">Наш код: selectors</button></div>
+    <div id="code"></div>
+    <span class="wlabel">👨 Іван увійшов. 🔮 Що він побачить?</span>
+    <div class="controls">${[1, 2, 99].map(n => `<button class="btn ghost u" data-n="${n}" type="button">GET /notes/${n}/</button>`).join('')}</div>
+    <pre class="log" id="out"><span class="dim">… передбач і натисни адресу</span></pre>
+  </div>`;
+  const draw = () => { $$('.m', el).forEach(b => b.classList.toggle('sel', b.dataset.m === mode)); $('#code', el).innerHTML = codeLines(CODE[mode]); $('#out', el).innerHTML = '<span class="dim">… передбач і натисни адресу</span>'; };
+  $$('.m', el).forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+  $$('.u', el).forEach(b => b.onclick = () => {
+    const n = +b.dataset.n, note = NOTES.find(x => x.id === n);
+    let out;
+    if (!note) out = '<span class="bad">404 Not Found</span>  <span class="dim"># такої нотатки немає взагалі</span>';
+    else if (mode === 'naive') out = `<span class="ok">200 OK</span>\n<span class="bad">«${esc(note.title)}»</span> — нотатка Олени!  <span class="dim"># витік</span>`;
+    else out = '<span class="bad">404 Not Found</span>  <span class="dim"># для Івана її «немає»</span>';
+    $('#out', el).innerHTML = `GET /notes/${n}/  (Іван)\n${out}`;
+  });
+  draw();
+});
+
+/* 14. Групи: Q(user) | Q(group__in) */
+add('qfix', 'Доступ і браузер', (el) => {
+  const G = { olena: '[1 «Сім’я»]', taras: '[1 «Сім’я»]', ivan: '[] — порожньо' };
+  const ROWS = {
+    olena: [['1', 'Пароль від Wi-Fi', 'user_id = 1 ✔'], ['2', 'Подарунок Тарасу', 'user_id = 1 ✔']],
+    taras: [['1', 'Пароль від Wi-Fi', 'group_id = 1 у моїх групах ✔'], ['2', 'Подарунок Тарасу', '✘ не моя, без групи']],
+    ivan: [['1', 'Пароль від Wi-Fi', '✘'], ['2', 'Подарунок Тарасу', '✘']],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 4a · нотатки групи</p>
+    <h2>Чому <code>user=request.user</code> вже не досить</h2>
+    <p class="lead">До уроку 41 правило було одне: «бачиш лише свої». Тепер Тарас має бачити нотатку Олени, бо вона в їхній групі. Фільтр лише за автором її сховає.</p>
+    ${codeLines([
+      [' def get_user_notes(user, *, archived=False, ...):', ''],
+      ['+    user_groups = user.groups.all()', 'ok'],
+      [' qs = Note.objects.filter(', ''],
+      ['-        user=user, is_archived=archived', 'bad'],
+      ['+        Q(user=user) | Q(group__in=user_groups), is_archived=archived', 'ok'],
+      [' ).select_related("notebook", "group").prefetch_related("tags")', ''],
+    ])}
+    <p class="tip"><code>Q</code> — умова, яку можна поєднувати: <code>|</code> — «АБО», <code>&amp;</code> — «І». Видимість тепер «автор <b>АБО</b> учасник групи». А зміни — окремою перевіркою автора.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(PEOPLE).map(([k, p]) => `<button class="btn ghost t" data-k="${k}" type="button">${p[0]} ${p[1]}</button>`).join('')}</div>
+    <span class="wlabel">SQL, який генерує ORM (колонки й умову архіву скорочено)</span>
+    <pre class="log" id="sql"></pre>
+    <table class="tbl"><thead><tr><th>id</th><th>Нотатка</th><th>Умова</th></tr></thead><tbody id="rows"></tbody></table>
+  </div>`;
+  const show = k => {
+    const id = PEOPLE[k][2];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#sql', el).innerHTML = `SELECT … FROM "hello_app_note" WHERE (\n  "hello_app_note"."user_id" = <span class="warn">${id}</span>\n  OR "hello_app_note"."group_id" IN (\n     SELECT U0."id" FROM "auth_group" U0\n     INNER JOIN "auth_user_groups" U1 ON (U0."id" = U1."group_id")\n     WHERE U1."user_id" = <span class="warn">${id}</span>)\n  )\n<span class="dim"># групи користувача: ${G[k]}</span>`;
+    $('#rows', el).innerHTML = ROWS[k].map(r => `<tr class="${r[2].includes('✔') ? 'sel' : ''}"><td class="mono">${r[0]}</td><td>${r[1]}</td><td class="note">${r[2]}</td></tr>`).join('');
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('taras');
+});
+
+/* 15. ФЛОВ — шлях запиту крізь перевірки (серце уроку) */
+add('flow', 'Доступ і браузер', (el, ctx) => {
+  const N = {
+    browser: ['🌐', 'Браузер', 'cookie sessionid', 'c-g'],
+    client: ['🤖', 'Клієнт API', 'Authorization: Bearer', 'c-g'],
+    mw: ['🧅', 'Middleware', 'Session · CSRF · Auth', 'c-m'],
+    urls: ['🗺️', 'urls.py', 'шлях → view', 'c-m'],
+    login: ['🚪', '@login_required', 'сайт: чи увійшов?', 'c-m'],
+    jwt: ['🔏', 'JWTAuthentication', 'API: підпис + exp', 'c-m'],
+    perm: ['🚪', 'IsAuthenticated', 'API: чи є user?', 'c-m'],
+    sel: ['🔎', 'selectors', 'Q(user) | Q(group__in)', 'c-s'],
+    db: ['💾', 'База', 'auth_user_groups, hello_app_note', 'c-s'],
+    author: ['✋', 'Перевірка автора', '_get_own_note', 'c-s'],
+    r200: ['✅', '200', 'сторінка нотатки', 'c-s'],
+    r404: ['🙈', '404', '«нотатки немає»', 'c-e'],
+    r403: ['⛔', '403', 'бачиш, але не можна', 'c-e'],
+    r401: ['🔑', '401', '«хто ти?»', 'c-e'],
+  };
+  const SQL = id => `SELECT … FROM "hello_app_note" WHERE (\n  "user_id" = ${id} OR "group_id" IN (\n    SELECT U0."id" FROM "auth_group" U0\n    INNER JOIN "auth_user_groups" U1 ON (U0."id" = U1."group_id")\n    WHERE U1."user_id" = ${id})\n) AND "hello_app_note"."id" = 1`;
+  const SC = {
+    read: ['① Тарас відкриває /notes/1/', [
+      ['browser', 'Тарас увійшов раніше. Браузер сам додає cookie з ключем сесії.', 'GET /notes/1/ HTTP/1.1\nHost: 127.0.0.1:8000\nCookie: sessionid=fnkg1nxq5jtc12dmzrmslp1kw37s5dy6', 'У cookie — лише випадковий ключ. Ні імені, ні пароля.'],
+      ['mw', 'SessionMiddleware знаходить сесію за ключем, AuthenticationMiddleware кладе користувача в запит.', 'django_session["fnkg1nxq…"] →\n  {"_auth_user_id": "2", "_auth_user_backend": "…ModelBackend", …}\n\nrequest.user = <User: taras>', 'Це <b>автентифікація</b>: Django знає, хто ти. Що тобі можна — ще невідомо.'],
+      ['urls', 'Маршрут знайдено — Django викликає view.', 'path("notes/<int:pk>/", views.note_detail)\n→ note_detail(request, pk=1)', 'Тепер працює наш код.'],
+      ['login', '<code>@login_required</code> перевіряє лише, чи користувач увійшов.', 'request.user.is_authenticated  →  True', 'Він <b>не</b> питає, чия нотатка 1. Це далі.'],
+      ['sel', '<code>selectors.get_note_detail(request.user, 1)</code> шукає нотатку лише серед «своїх і моїх груп».', SQL(2), 'Авторизація на читання — прямо в SQL: чужі рядки з бази навіть не приходять.'],
+      ['db', 'Тарас у групі 1, нотатка 1 належить групі 1 — рядок знайдено.', 'auth_user_groups: user_id=2 → group_id=1\nhello_app_note:   id=1 | user_id=1 | group_id=1\n                  title="Пароль від Wi-Fi"\n→ 1 рядок', 'Знайшли через <code>group_id</code>, а не через <code>user_id</code>: автор — Олена.'],
+      ['r200', 'View рендерить шаблон нотатки.', 'HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\n\n… сторінка «Пароль від Wi-Fi» …', 'Читати учаснику групи можна. Кнопки змін для нього все одно закриті — це наступний сценарій.'],
+    ]],
+    hide: ['② Іван відкриває /notes/1/', [
+      ['browser', 'Іван теж увійшов — у нього своя сесія.', 'GET /notes/1/ HTTP/1.1\nCookie: sessionid=…        (ключ сесії Івана)', 'Запит такий самий — різниця лише в тому, ЧИЯ cookie.'],
+      ['mw', 'Middleware знаходить сесію Івана.', 'request.user = <User: ivan>     (id = 3)', 'Автентифікація пройдена: Іван — справжній користувач.'],
+      ['urls', 'Той самий маршрут.', 'note_detail(request, pk=1)', ''],
+      ['login', 'Іван увійшов — <code>@login_required</code> пропускає.', 'request.user.is_authenticated  →  True', 'Ось чому <code>login_required</code> — ще не захист від чужих даних.'],
+      ['sel', 'Той самий селектор, але з id Івана.', SQL(3), 'Код однаковий для всіх. Різні лише дані — <code>request.user</code>.'],
+      ['db', 'Іван не в жодній групі, і нотатка 1 не його — рядків 0.', 'auth_user_groups: user_id=3 → (немає груп)\nhello_app_note:   id=1 | user_id=1 | group_id=1   ✘\n→ 0 рядків → Note.DoesNotExist', ''],
+      ['r404', 'View перетворює <code>DoesNotExist</code> на 404.', 'raise Http404("Нотатку не знайдено")\n\nNot Found: /notes/1/\nHTTP/1.1 404 Not Found', 'Не 403: інакше Іван дізнався б, що нотатка з id 1 <b>існує</b>. Це вже витік.'],
+    ]],
+    apidel: ['③ Тарас: DELETE /api/notes/1/', [
+      ['client', 'Скрипт Тараса раніше отримав токен на <code>/api/token/</code> і кладе його в заголовок.', `DELETE /api/notes/1/ HTTP/1.1\nAuthorization: Bearer ${TOKEN.h.slice(0, 20)}…${TOKEN.s.slice(-12)}`, 'Cookie немає — програма сама вирішує, що надіслати.'],
+      ['mw', 'Middleware теж проходить, але сесії немає.', 'request.user = AnonymousUser    (поки що)\nCSRF: view DRF звільнені від CsrfViewMiddleware', 'CSRF потрібен там, де браузер сам надсилає cookie. Заголовок з токеном сам не додається.'],
+      ['urls', 'Роутер DRF веде на метод ViewSet.', 'router.register("notes", NoteViewSet)\n→ NoteViewSet.destroy(request, pk="1")', ''],
+      ['jwt', '<code>JWTAuthentication</code> — перший у <code>DEFAULT_AUTHENTICATION_CLASSES</code>. Розбирає токен і перевіряє підпис та термін.', `header:  ${TOKEN.hj}\npayload: ${TOKEN.pj}\nпідпис HMAC-SHA256(SECRET_KEY) ✔   exp > зараз ✔\n→ request.user = <User: taras>`, 'Автентифікація для API: «хто ти» — з токена, без сесії і без бази сесій.'],
+      ['perm', '<code>permission_classes = [IsAuthenticated]</code> — користувач є.', 'IsAuthenticated.has_permission(...)  →  True', 'Це лише «увійшов», як <code>login_required</code> на сайті.'],
+      ['sel', '<code>_get_note</code> → той самий селектор, що й на сайті.', SQL(2), 'Тарас у групі — нотатку знайдено. Без наступного кроку він би її видалив!'],
+      ['db', 'Рядок знайдено через групу.', 'hello_app_note: id=1 | user_id=1 | group_id=1  → 1 рядок', ''],
+      ['author', '<code>_get_own_note</code>: змінювати й видаляти — лише автор.', 'note.user_id (1) != request.user.id (2)\n→ raise PermissionDenied(\n    "Змінювати й видаляти нотатку може лише її автор.")', 'Ця перевірка з’явилась в уроці 41. Без неї API пропускав зміни учасників групи.'],
+      ['r403', 'DRF перетворює виняток на відповідь.', 'Forbidden: /api/notes/1/\nHTTP/1.1 403 Forbidden\n{"detail": "Змінювати й видаляти нотатку може лише її автор."}', '403, а не 404: Тарас і так бачить нотатку — ховати нічого, чесна відповідь «заборонено».'],
+    ]],
+    noauth: ['④ Скрипт без токена', [
+      ['client', 'Хтось звертається до API без жодних облікових даних.', 'GET /api/notes/ HTTP/1.1\n(без Authorization, без cookie)', ''],
+      ['mw', 'Сесії немає.', 'request.user = AnonymousUser', ''],
+      ['urls', 'Роутер DRF.', '→ NoteViewSet.list(request)', ''],
+      ['jwt', 'JWT не знайшов заголовка, сесія — cookie. Ніхто не впізнав клієнта.', 'JWTAuthentication     → None   (заголовка немає)\nSessionAuthentication → None   (cookie немає)', 'Відмовити — ще не тут: це зробить перевірка прав.'],
+      ['perm', '<code>IsAuthenticated</code> → False.', 'IsAuthenticated.has_permission(...)  →  False\n→ NotAuthenticated', ''],
+      ['r401', 'Відповідь з підказкою, як автентифікуватись.', 'Unauthorized: /api/notes/\nHTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer realm="api"\n{"detail": "Реквізити перевірки достовірності не надані."}', '401, бо першим стоїть JWT і в нього є заголовок <code>WWW-Authenticate</code>. В уроці 36 першою була сесія — і та сама ситуація давала 403.'],
+    ]],
+  };
+  let sc = 'read', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · шлях даних</p>
+    <h2>Шлях запиту крізь «хто ти» і «що можна»</h2>
+    <p class="lead">Чотири реальні запити до нотатки 1 — два з браузера, два через API. Обери сценарій і йди кроками: праворуч — <b>справжні дані</b> на кожному кроці.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол на шляху)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  const ORDER = ['browser', 'client', 'mw', 'urls', 'login', 'jwt', 'perm', 'sel', 'db', 'author', 'r200', 'r404', 'r403', 'r401'];
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${N[k][3]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const path = () => SC[sc][1].map(s => s[0]);
+  const show = () => {
+    const P = path(), step = SC[sc][1][i], n = N[step[0]];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = P.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', j === i); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = P.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${P.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = step[1];
+    $('#nc', el).textContent = step[2];
+    $('#nn', el).innerHTML = step[3] || 'Йдемо далі.';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === P.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = path().indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].some(x => x[0] === b.dataset.k)); j = path().indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < path().length; i++) { show(); await sleep(1600); if (my !== ctx.run) return; } i = path().length - 1; };
+  show();
+});
+
+/* 16. Код флову: note_delete */
+add('outcomes', 'Доступ і браузер', (el) => {
+  const CODE = [
+    ['@login_required', 'warn', 'anon ivan taras oget opost'],
+    ['def note_delete(request, pk):', '', 'ivan taras oget opost'],
+    ['    user_groups = request.user.groups.all()', '', 'ivan taras oget opost'],
+    ['    note = get_object_or_404(', '', 'ivan taras oget opost'],
+    ['        Note.objects.filter(Q(user=request.user) | Q(group__in=user_groups)),', '', 'ivan taras oget opost'],
+    ['        pk=pk,', '', 'ivan taras oget opost'],
+    ['    )', '', 'ivan taras oget opost'],
+    ['    if note.user != request.user:', '', 'taras oget opost'],
+    ["        messages.error(request, 'Ти не можеш видалити нотатку іншого користувача.')", '', 'taras'],
+    ["        return redirect('hello_app:note_list')", '', 'taras'],
+    ['', '', ''],
+    ["    if request.method == 'POST':", '', 'oget opost'],
+    ['        title = note.title', '', 'opost'],
+    ['        services.delete_note(note)', '', 'opost'],
+    ["        messages.warning(request, f'🗑️ Нотатку \"{title}\" видалено.')", '', 'opost'],
+    ["        return redirect('hello_app:note_list')", '', 'opost'],
+    ['', '', ''],
+    ["    return render(request, 'hello_app/note_confirm_delete.html', {'note': note})", '', 'oget'],
+  ];
+  const O = {
+    anon: ['🕶️ Анонім', '<span class="pill warn">302</span> → <code>/accounts/login/?next=/notes/1/delete/</code>', 'Декоратор спрацював ще до першого рядка функції. Тіло view не виконується зовсім.'],
+    ivan: ['👨 Іван', '<span class="pill bad">404</span> Not Found', '<code>get_object_or_404</code> шукає лише серед «своїх і моїх груп». Для Івана рядків 0 → 404. До перевірки автора справа не доходить.'],
+    taras: ['🧑 Тарас', '<span class="pill warn">302</span> → <code>/notes/</code> + «Ти не можеш видалити нотатку іншого користувача.»', 'Нотатку знайдено (вона в його групі), але автор — Олена. Повідомлення й redirect; у базі нотатка на місці.'],
+    oget: ['👩 Олена · GET', '<span class="pill ok">200</span> сторінка «Точно видалити?»', 'Олена — автор, але це GET: лише сторінка підтвердження. Видаляє тільки POST.'],
+    opost: ['👩 Олена · POST', '<span class="pill ok">302</span> → <code>/notes/</code> + «🗑️ Нотатку "Пароль від Wi-Fi" видалено.»', 'Усі перевірки пройдено: <code>services.delete_note(note)</code>, повідомлення, PRG-redirect.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову</p>
+    <h2>Одна view — п’ять результатів</h2>
+    <p class="lead">Ось справжня <code>note_delete</code> з <code>hello_app/views.py</code>. Обери, хто натискає «Видалити» на нотатці 1, — підсвітяться рядки, які реально виконаються.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Три ворота по черзі: <b>увійшов?</b> (декоратор) → <b>бачиш?</b> (фільтр з <code>Q</code>) → <b>автор?</b> (<code>if</code>). Кожні ворота мають свою відповідь: 302 на вхід, 404, повідомлення.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">hello_app/views.py · note_delete</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>Результат: ${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('taras');
+});
+
+/* 17. API — забутий вхід */
+add('apibypass', 'Доступ і браузер', (el) => {
+  let fixed = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Помилка, яку ми знайшли · OWASP A01</p>
+    <h2>Групи відкрили ще один вхід — через API</h2>
+    <p class="lead">Сторінки перевіряють автора. А API уроку 36 бере нотатку тим самим <code>get_note_detail</code>, який тепер <b>віддає й нотатки групи</b>. Перевірки автора в API не було.</p>
+    <p>Доступ розширили в одному місці — і забули оновити один із входів. Класична <b>Broken Access Control</b>, перше місце OWASP Top 10.</p>
+    <p class="tip">Правило: HTML і API — <b>два входи до тих самих даних</b>. Перевіряти права треба на кожному. Тест <code>test_api_member_reads_but_cannot_write</code> тепер закріплює це правило.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-f="0" type="button">API без _get_own_note</button><button class="btn ghost m" data-f="1" type="button">API з _get_own_note</button></div>
+    <div id="code"></div>
+    <span class="wlabel">🔮 Тарас (учасник групи) через API</span>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const draw = () => {
+    $$('.m', el).forEach(b => b.classList.toggle('sel', +b.dataset.f === +fixed));
+    $('#code', el).innerHTML = fixed ? codeLines([
+      ['def _get_own_note(self, request, pk):', ''],
+      ['    """Змінювати й видаляти: лише автор. Нотатка групи видима учаснику, але не його — 403."""', 'dim'],
+      ['    note = self._get_note(request, pk)', ''],
+      ['    if note.user_id != request.user.id:', 'ok'],
+      ['        raise PermissionDenied("Змінювати й видаляти нотатку може лише її автор.")', 'ok'],
+      ['    return note', ''],
+      ['', ''],
+      ['# partial_update, destroy і pin беруть _get_own_note', 'dim'],
+    ]) : codeLines([
+      ['def destroy(self, request, pk=None):', ''],
+      ['    services.delete_note(self._get_note(request, pk))   # ← лише «бачиш?»', 'bad'],
+      ['    return Response(status=status.HTTP_204_NO_CONTENT)', ''],
+    ]);
+    $('#out', el).innerHTML = fixed
+      ? 'Тарас читає   → <span class="ok">200</span>\nТарас змінює  → <span class="warn">403</span>\nТарас видаляє → <span class="warn">403</span> Змінювати й видаляти нотатку може лише її автор.\nІван читає    → <span class="bad">404</span>\nОлена змінює  → <span class="ok">200</span>'
+      : 'Тарас через API: PATCH  → <span class="bad">200</span>, заголовок став «Зламано учасником групи»\nТарас через API: DELETE → <span class="bad">204</span>, нотатки більше немає';
+  };
+  $$('.m', el).forEach(b => b.onclick = () => { fixed = b.dataset.f === '1'; draw(); });
+  draw();
+});
+
+/* 18. CSRF */
+add('csrf', 'Доступ і браузер', (el, ctx) => {
+  const SC = {
+    none: ['Без захисту (уявно)', [
+      ['😈', 'Олена відкриває чужий сайт', 'evil.example, вона досі залогінена в нотатках'],
+      ['📝', 'Прихована форма відправляється сама', '<form action="http://127.0.0.1:8000/notes/1/delete/" method="post">'],
+      ['🍪', 'Браузер додає cookie Олени', 'для сервера це звичайний запит від Олени'],
+      ['💥', 'Нотатку видалено', 'Олена нічого не натискала'],
+    ]],
+    csrf: ['Django: CsrfViewMiddleware', [
+      ['😈', 'Олена відкриває чужий сайт', 'evil.example'],
+      ['📝', 'Прихована форма відправляється сама', 'але токена csrfmiddlewaretoken у неї немає — чужий сайт його не знає'],
+      ['🛡️', 'CsrfViewMiddleware перевіряє токен', 'POST без правильного CSRF-токена'],
+      ['⛔', '403 Forbidden', 'CSRF verification failed — view навіть не викликається'],
+    ]],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">CSRF · Cross-Site Request Forgery</p>
+    <h2>Чужий сайт натискає кнопку від твого імені</h2>
+    <p class="lead">Браузер додає cookie сесії до <b>будь-якого</b> запиту на наш сайт — навіть якщо форму відправила сторінка зловмисника.</p>
+    <p>Захист: у кожній нашій POST-формі є <code>{% csrf_token %}</code> — секрет, який знає лише наша сторінка. <code>CsrfViewMiddleware</code> відкидає POST без нього. Перевірено на проєкті: залогінена Олена, POST без токена → <b>403</b>.</p>
+    <p class="tip blue">Друга лінія — <code>SESSION_COOKIE_SAMESITE = "Lax"</code>: браузер не додає cookie сесії до POST з чужого сайту. А для API з JWT CSRF не потрібен: заголовок <code>Authorization</code> браузер сам не додає.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Обери варіант — і подивись, чим закінчиться атака.</div>
+  </div>`;
+  $$('.sc', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, S = SC[b.dataset.k][1];
+    $$('.sc', el).forEach(x => x.classList.toggle('sel', x === b));
+    $('#fl', el).innerHTML = S.map(s => `<div class="node"><span class="ic">${s[0]}</span><span><span class="nt">${esc(s[1])}</span><br><span class="nd">${esc(s[2])}</span></span></div>`).join('');
+    const nodes = $$('.node', el);
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1000); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', b.dataset.k === 'none' ? 'stop' : 'done');
+    $('#cap', el).innerHTML = b.dataset.k === 'none' ? '<span class="pill bad">💥</span> Без CSRF-токена сервер не відрізнить «Олена натиснула» від «чужий сайт відправив».' : '<span class="pill ok">✔</span> Нотатка на місці. Тому <code>{% csrf_token %}</code> — у <b>кожній</b> POST-формі.';
+  });
+});
+
+/* 19. Налаштування безпеки для cookie і браузера */
+add('cookies', 'Доступ і браузер', (el) => {
+  const S = [
+    ['SESSION_COOKIE_HTTPONLY = True', 'JavaScript не прочитає cookie сесії через <code>document.cookie</code>. Якщо на сторінку пролізе чужий скрипт (XSS), вкрасти вхід він не зможе.'],
+    ['SESSION_COOKIE_SAMESITE = "Lax"', 'Cookie сесії не йде з POST-запитами з чужих сайтів — друга лінія захисту від CSRF.'],
+    ['CSRF_COOKIE_HTTPONLY = False', 'Cookie <code>csrftoken</code> навмисно доступна JS: її читає <code>fetch</code>, щоб додати заголовок <code>X-CSRFToken</code>. Сам токен не дає входу.'],
+    ['X_FRAME_OPTIONS = "DENY"', 'Нашу сторінку не вставиш у <code>&lt;iframe&gt;</code> на чужому сайті. Захист від clickjacking: «невидима кнопка» поверх приманки.'],
+    ['SECURE_CONTENT_TYPE_NOSNIFF = True', 'Браузер не «вгадує» тип файлу: завантажений текст не стане скриптом.'],
+    ['# SESSION_COOKIE_SECURE = True', 'Закоментовано: cookie лише через HTTPS. Вмикають на сервері з сертифікатом (урок 50).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">settings.py · блок безпеки</p>
+    <h2>Шість рядків, які закривають браузерні атаки</h2>
+    <p class="lead">Стартовий код уроку додав у <code>settings.py</code> блок налаштувань безпеки. Кожен рядок — відповідь на конкретну атаку.</p>
+    <p>Натисни рядок — побачиш, від чого він захищає.</p>
+    <p class="note">Поглиблено: ${book('tutorials/05_auth_and_security/security_settings/', 'Security Settings (крок 5)')}, ${book('reference/settings_reference/', 'Settings Reference')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_project/settings.py</span>
+    ${codeLines(S.map(s => [s[0], s[0].startsWith('#') ? 'dim' : '']), 'sc')}
+    <div class="caption" id="cap">… натисни рядок коду</div>
+  </div>`;
+  $$('#sc .ln', el).forEach((ln, j) => ln.onclick = () => { $$('#sc .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = S[j][1]; });
+});
+
+/* ===================== JWT для API ===================== */
+
+/* 20. Навіщо токени */
+add('jwtwhy', 'JWT для API', (el) => {
+  const C = {
+    site: ['🌐 Сайт нотаток у браузері', 'Сесія', 'Браузер сам тримає cookie і сам її надсилає; CSRF-токен уже є у формах. Простіше не буває.'],
+    mobile: ['📱 Мобільний застосунок', 'JWT', 'Немає браузера і форми входу Django. Застосунок отримує токен один раз і додає заголовок до кожного запиту.'],
+    bot: ['🤖 Telegram-бот (урок 48)', 'JWT', 'Розбирати HTML-форму входу і CSRF боту незручно. Токен у заголовку — один рядок коду.'],
+    script: ['🐍 Скрипт експорту нотаток', 'JWT', '<code>requests.get(url, headers={"Authorization": f"Bearer {access}"})</code> — і все.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 4b · проблема</p>
+    <h2>Сесія зручна браузеру. А програмам?</h2>
+    <p class="lead">Мобільний застосунок, бот чи скрипт не мають браузера з cookie і не заповнюють форму входу. Їм потрібно сказати «це я» <b>в самому запиті</b>: заголовок <code>Authorization: Bearer …</code>.</p>
+    <table class="tbl"><thead><tr><th></th><th>Сесія (cookie)</th><th>JWT (Bearer)</th></tr></thead><tbody>
+      <tr><td>Де «я увійшов»</td><td>ключ у cookie, дані — в <code>django_session</code></td><td>усе в токені, підписаному <code>SECRET_KEY</code></td></tr>
+      <tr><td>Хто надсилає</td><td>браузер сам</td><td>клієнт явно, в заголовку</td></tr>
+      <tr><td>CSRF</td><td>потрібен захист</td><td>не потрібен</td></tr>
+      <tr><td>Вийти</td><td>видалити сесію на сервері</td><td>токен діє до <code>exp</code> → access короткий</td></tr>
+    </tbody></table>
+    <p class="note">Пакет — <code>djangorestframework-simplejwt</code>. Поглиблено: ${book('07_auth_and_security/jwt_tokens_full/', 'JWT і токени для API')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Хто що обере? Натисни клієнта</span>
+    <div class="cards">${Object.entries(C).map(([k, c]) => `<button type="button" class="card pickable" data-k="${k}"><h3>${c[0]}</h3><span class="fx"></span></button>`).join('')}</div>
+    <p class="tip blue">Метафора з книги: <b>сесія — номерок у гардеробі</b> (сервер дивиться у свій список), <b>JWT — посвідчення з печаткою</b> (на ньому все написано, сервер перевіряє лише печатку і термін).</p>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.add('sel'); const v = C[c.dataset.k];
+    $('.fx', c).innerHTML = `<span class="pill ${v[1] === 'JWT' ? 'hot' : 'info'} pop">${v[1]}</span> <span class="note">${v[2]}</span>`;
+  });
+});
+
+/* 21. Анатомія токена */
+add('anatomy', 'JWT для API', (el) => {
+  const P = {
+    h: ['header', 'warn', TOKEN.hj, 'Алгоритм підпису: HMAC-SHA256 (<code>HS256</code>) — підпис одним секретним ключем.'],
+    p: ['payload', 'ok', TOKEN.pj, 'Дані («claims»): тип токена, <code>user_id</code> Тараса, <code>iat</code> — коли видано, <code>exp</code> — до коли діє. <code>exp − iat = 300</code> с — 5 хвилин. Це <b>не шифрування</b>: прочитати може будь-хто.'],
+    s: ['signature', 'bad', 'HMAC-SHA256( header + "." + payload , SECRET_KEY )', 'Печатка. Порахувати її може лише той, хто знає <code>SECRET_KEY</code>. Змінив хоч символ у payload — підпис уже не збігається.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Анатомія JWT</p>
+    <h2>Три частини через крапку</h2>
+    <p class="lead">Справжній access-токен Тараса з <code>/api/token/</code>. Це <code>header.payload.signature</code>; перші дві частини — JSON у base64url.</p>
+    ${codeLines([
+      ['header, payload, signature = access.split(".")', ''],
+      ['decode = lambda part: json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))', ''],
+      ['decode(payload)    # без жодного ключа!', 'ok'],
+    ])}
+    <p class="tip">Payload читає будь-хто — тож <b>нічого секретного в токен не кладуть</b>: жодних паролів, лише <code>user_id</code>. Захищає токен не таємність, а <b>підпис</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">access-токен (натисни частину)</span>
+    <pre class="raw" id="tok"><span class="warn ln" data-k="h" style="display:inline;cursor:pointer">${TOKEN.h}</span>.<span class="ok ln" data-k="p" style="display:inline;cursor:pointer">${TOKEN.p}</span>.<span class="bad ln" data-k="s" style="display:inline;cursor:pointer">${TOKEN.s}</span></pre>
+    <div class="tabs">${Object.entries(P).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="dec"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#tok .ln', el).forEach(s => s.classList.toggle('hl', s.dataset.k === k));
+    $('#dec', el).innerHTML = `<span class="${P[k][1]}">${esc(P[k][2])}</span>`; $('#cap', el).innerHTML = P[k][3];
+  };
+  $$('.t, #tok .ln', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('p');
+});
+
+/* 22. Кордон довіри: токен ≠ користувач */
+add('trust', 'JWT для API', (el) => {
+  const T = {
+    ok: ['Справжній токен', `${TOKEN.h.slice(0, 10)}….${TOKEN.p.slice(0, 10)}…"user_id":"2"….${TOKEN.s.slice(0, 10)}…`, '200', '<User: taras>', 'Підпис збігся, термін не минув → користувач Тарас.'],
+    uid: ['user_id "2" → "1"', 'payload змінено: …"user_id":"1"…  (підпис старий)', '401', '—', 'Тарас хоче стати Оленою. Але підпис рахувався від старого payload — не збігається.'],
+    sig: ['Підправлений підпис', `….${TOKEN.s.slice(0, 10)}…AAAA  (останні 4 символи)`, '401', '—', 'Будь-яка зміна підпису — і перевірка не проходить.'],
+    key: ['Чужий ключ', 'jwt.encode({...claims, "user_id": "3"}, "зовсім-інший-ключ-…")', '401', '—', 'Токен правильної форми, але підписаний не нашим <code>SECRET_KEY</code>.'],
+    exp: ['Прострочений', 'AccessToken.for_user(olena); set_exp(lifetime=-1 с)', '401', '—', 'Підпис правильний, але <code>exp</code> у минулому.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>Рядок токена і request.user — дві різні зони</h2>
+    <p class="lead">Ліворуч — те, що прислав клієнт: будь-який рядок, який він міг зібрати сам. Праворуч — користувач, якому сервер повірив. Між ними — митниця <code>JWTAuthentication</code>.</p>
+    <table class="tbl"><thead><tr><th>🌐 Прийшло від клієнта</th><th>🛃</th><th>✅ Після перевірки</th></tr></thead><tbody>
+      <tr><td class="mono">Authorization: Bearer …</td><td>→</td><td class="mono">request.user</td></tr>
+      <tr><td>payload — може бути будь-яким</td><td>підпис</td><td>справжні claims</td></tr>
+      <tr><td><code>exp</code> — будь-яке число</td><td>час</td><td>токен ще живий</td></tr>
+      <tr><td><code>user_id</code></td><td>база</td><td>активний <code>User</code></td></tr>
+    </tbody></table>
+    <p class="tip">Усі відмови — з <b>однаковим</b> текстом: сервер не підказує, яка саме перевірка не пройшла.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Спробуй обдурити сервер: GET /api/notes/</span>
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    const t = T[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#out', el).innerHTML = `<span class="dim">Authorization: Bearer</span> ${esc(t[1])}\n\n${t[2] === '200' ? '<span class="ok">200 OK</span>  request.user = ' + esc(t[3]) : '<span class="bad">401 Unauthorized</span>\n' + esc(BAD_TOKEN)}`;
+    $('#cap', el).innerHTML = t[4];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('uid');
+});
+
+/* 23. Як сервер перевіряє токен */
+add('verify', 'JWT для API', (el, ctx) => {
+  const ST = [
+    ['1', 'Розібрати заголовок', 'Authorization: Bearer xxx.yyy.zzz → header . payload . signature'],
+    ['2', 'Перевірити підпис', 'HMAC-SHA256(header.payload, SECRET_KEY) == signature ?'],
+    ['3', 'Перевірити час', 'exp > зараз ?'],
+    ['4', 'Знайти користувача', 'user_id з payload → User, активний? → request.user'],
+  ];
+  const SC = {
+    ok: ['Справжній', 9, '<span class="pill ok">200</span> request.user = <code>&lt;User: olena&gt;</code>'],
+    tamp: ['Підправлений', 1, '<span class="pill bad">401</span> підпис не збігся'],
+    exp: ['Прострочений', 2, '<span class="pill bad">401</span> <code>exp</code> минув — клієнт іде на <code>/api/token/refresh/</code>'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевірка JWT</p>
+    <h2>Чотири кроки — і жодного запиту до таблиці сесій</h2>
+    <p class="lead">Сервер не пам’ятає виданих токенів. Він щоразу перевіряє підпис і термін — цього досить, щоб повірити payload.</p>
+    ${codeLines([
+      ['REST_FRAMEWORK = {', ''],
+      ['    "DEFAULT_AUTHENTICATION_CLASSES": [', ''],
+      ['        "rest_framework_simplejwt.authentication.JWTAuthentication",', 'ok'],
+      ['        "rest_framework.authentication.SessionAuthentication",', ''],
+      ['    ],  # BasicAuthentication прибрано: пароль з кожним запитом', 'dim'],
+      ['}', ''],
+    ])}
+    <p class="note">Порядок важливий: без облікових даних DRF відповідає за <b>першим</b> класом. JWT першим → <code>401</code> + <code>WWW-Authenticate: Bearer</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="flow">${ST.map(s => `<div class="node"><span class="ic mono">${s[0]}</span><span><span class="nt">${s[1]}</span><br><span class="nd">${esc(s[2])}</span></span></div>`).join('')}</div>
+    <div class="caption" id="cap">Обери токен.</div>
+  </div>`;
+  $$('.sc', el).forEach(b => b.onclick = async () => {
+    const my = ++ctx.run, k = b.dataset.k, stop = SC[k][1], nodes = $$('.node', el);
+    $$('.sc', el).forEach(x => x.classList.toggle('sel', x === b));
+    nodes.forEach(n => n.classList.remove('on', 'done', 'stop'));
+    $('#cap', el).textContent = '…';
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      if (i === stop) { nodes[i].classList.add('stop'); $('#cap', el).innerHTML = SC[k][2]; return; }
+      nodes[i].classList.add('on'); await sleep(900); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done'); $('#cap', el).innerHTML = SC[k][2];
+  });
+});
+
+/* 24. access і refresh */
+add('lifetime', 'JWT для API', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">access + refresh</p>
+    <h2>Короткий токен для запитів, довгий — для оновлення</h2>
+    <p class="lead">Виданий JWT не можна «забрати назад» — він діє до <code>exp</code>. Тому <b>access</b> живе 5 хвилин: вкрадений швидко згорає. <b>Refresh</b> (доба) обмінюють на новий access без пароля.</p>
+    ${codeLines([
+      ['SIMPLE_JWT = {', ''],
+      ['    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),', 'ok'],
+      ['    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),', 'ok'],
+      ['    "ROTATE_REFRESH_TOKENS": True,     # з кожним оновленням — новий refresh', ''],
+      ['    "AUTH_HEADER_TYPES": ("Bearer",),', ''],
+      ['}', ''],
+    ])}
+    <p class="note">«Вийти на всіх пристроях» — додаток <code>token_blacklist</code>: завдання «Спробуй самостійно» з уроку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Скільки минуло після POST /api/token/?</span>
+    <div class="range"><span>Хвилин</span><input type="range" id="r" min="0" max="1500" step="1" value="3" aria-label="хвилин"><b id="rv"></b></div>
+    <div class="stats">
+      <div class="stat"><span class="sl">access</span><span id="a"></span></div>
+      <div class="stat"><span class="sl">refresh</span><span id="rf"></span></div>
+    </div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const upd = () => {
+    const t = +$('#r', el).value, a = t < 5, r = t < 1440;
+    $('#rv', el).textContent = t < 60 ? `${t} хв` : `${(t / 60).toFixed(1)} год`;
+    $('#a', el).innerHTML = a ? '<span class="pill ok">діє</span>' : '<span class="pill bad">прострочений</span>';
+    $('#rf', el).innerHTML = r ? '<span class="pill ok">діє</span>' : '<span class="pill bad">прострочений</span>';
+    $('#out', el).innerHTML = a
+      ? 'GET /api/notes/  Bearer access → <span class="ok">200</span>'
+      : 'GET /api/notes/  Bearer access → <span class="bad">401</span> Given token not valid for any token type\n' + (r
+        ? 'POST /api/token/refresh/ {"refresh": …} → <span class="ok">200</span> [\'access\', \'refresh\']\n<span class="dim"># новий access + новий refresh (ROTATE_REFRESH_TOKENS)</span>'
+        : 'POST /api/token/refresh/ → <span class="bad">401</span>\n<span class="dim"># refresh теж минув — знову логін і пароль на /api/token/</span>');
+  };
+  $('#r', el).oninput = upd; upd();
+});
+
+/* 25. Throttle */
+add('throttle', 'JWT для API', (el) => {
+  let n = 0, log = [];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перебір паролів · OWASP A07</p>
+    <h2>5 спроб за хвилину — далі 429</h2>
+    <p class="lead"><code>/api/token/</code> приймає логін і пароль. Без обмеження це ідеальна ціль: скрипт пробує тисячі паролів за хвилину.</p>
+    ${codeLines([
+      ['class ThrottledTokenObtainPairView(TokenObtainPairView):', ''],
+      ['    throttle_classes = [ScopedRateThrottle]', 'ok'],
+      ['    throttle_scope = "login"', 'ok'],
+      ['', ''],
+      ['# settings.py: "DEFAULT_THROTTLE_RATES": {"login": "5/min"}', 'dim'],
+    ])}
+    <p class="tip">Після 5 спроб — <code>429</code> навіть з <b>правильним</b> паролем. Зловмисник не може перебирати швидко, а справжній користувач зачекає хвилину. Лічильник живе в кеші.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Яка спроба отримає 429?</span>
+    <div class="controls"><button class="btn" id="bad" type="button">Спроба з паролем guess-N</button><button class="btn ghost" id="good" type="button">Правильний пароль</button><button class="btn ghost" id="clr" type="button">Минула хвилина</button></div>
+    <div class="stats"><div class="stat"><span class="sl">Спроб за хвилину</span><span class="big" id="cnt">0</span></div></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const attempt = good => {
+    n++;
+    let line;
+    if (n > 5) line = `<span class="bad">429</span> {"detail": "Запит було проігноровано. Expected available in 60 seconds."}  Retry-After: 60`;
+    else if (good) line = '<span class="ok">200</span> {"access": "eyJ…", "refresh": "eyJ…"}';
+    else line = '<span class="warn">401</span> {"detail": "No active account found with the given credentials"}';
+    log.push(`#${n} ${good ? 'Sup3r-secret!' : 'guess-' + (n - 1)}  → ${line}`);
+    $('#out', el).innerHTML = log.slice(-7).join('\n'); $('#cnt', el).textContent = n;
+  };
+  $('#bad', el).onclick = () => attempt(false);
+  $('#good', el).onclick = () => attempt(true);
+  $('#clr', el).onclick = () => { n = 0; log = []; $('#cnt', el).textContent = 0; $('#out', el).innerHTML = '<span class="dim"># cache: лічильник скинуто</span>'; };
+  $('#out', el).innerHTML = '<span class="dim">POST /api/token/ {"username": "olena", "password": …}</span>';
+});
+
+/* ===================== Продакшн і OWASP ===================== */
+
+/* 26. check --deploy */
+add('deploy', 'Продакшн і OWASP', (el) => {
+  const W = [
+    ['W004', 'SECURE_HSTS_SECONDS не задано', 'https'],
+    ['W008', 'SECURE_SSL_REDIRECT не True', 'https'],
+    ['W009', 'SECRET_KEY короткий або з префіксом django-insecure-', 'key'],
+    ['W012', 'SESSION_COOKIE_SECURE не True', 'https'],
+    ['W016', 'CSRF_COOKIE_SECURE не True', 'https'],
+    ['W018', 'DEBUG = True у deployment', 'debug'],
+    ['W020', 'ALLOWED_HOSTS порожній', 'hosts'],
+  ];
+  const E = { key: ['DJANGO_SECRET_KEY', '"$(python -c \'import secrets; print(secrets.token_urlsafe(50))\')"'], debug: ['DJANGO_DEBUG', '0'], hosts: ['DJANGO_ALLOWED_HOSTS', 'notes.example.com'] };
+  const on = { key: false, debug: false, hosts: false };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перед сервером</p>
+    <h2><code>manage.py check --deploy</code> — список справ перед деплоєм</h2>
+    <p class="lead">Django сам перевіряє, що ще не готово до справжнього сервера. Урок 41 бере <code>SECRET_KEY</code>, <code>DEBUG</code> і <code>ALLOWED_HOSTS</code> зі змінних середовища.</p>
+    ${codeLines([
+      ['SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-crispy-notes-dev-key-change-in-production")', ''],
+      ['DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"', ''],
+      ['ALLOWED_HOSTS = [host for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host]', ''],
+    ])}
+    <p class="note">Попередження про HTTPS (W004, W008, W012, W016) закривають на сервері з сертифікатом — урок 50.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Встав змінні середовища — і запусти перевірку</span>
+    <div class="controls">${Object.keys(E).map(k => `<button class="btn ghost e" data-k="${k}" type="button">${E[k][0]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const draw = () => {
+    $$('.e', el).forEach(b => b.classList.toggle('sel', on[b.dataset.k]));
+    const env = Object.keys(E).filter(k => on[k]).map(k => `${E[k][0]}=${E[k][1]}`).join(' ');
+    const left = W.filter(w => w[2] === 'https' || !on[w[2]]);
+    $('#out', el).innerHTML = `$ ${esc(env ? env + ' ' : '')}python manage.py check --deploy\n` + left.map(w => `<span class="${w[2] === 'https' ? 'warn' : 'bad'}">?: (security.${w[0]})</span> ${esc(w[1])}`).join('\n') + `\n\nSystem check identified <b>${left.length}</b> issues (0 silenced).`;
+  };
+  $$('.e', el).forEach(b => b.onclick = () => { on[b.dataset.k] = !on[b.dataset.k]; draw(); });
+  draw();
+});
+
+/* 27. OWASP Top 10 на нашому коді */
+add('owasp', 'Продакшн і OWASP', (el) => {
+  const R = [
+    ['A01', 'Broken Access Control', 'чужа нотатка; нотатка групи в API', '<code>404</code> для чужих через selectors, <code>_get_own_note</code> → <code>403</code> для учасників, у формі — лише свої групи.'],
+    ['A02', 'Cryptographic Failures', 'паролі, <code>SECRET_KEY</code>', 'PBKDF2 з сіллю і мільйоном ітерацій; ключ зі змінної середовища.'],
+    ['A03', 'Injection', 'фільтри й пошук нотаток', 'ORM передає значення параметрами (без склеювання SQL); шаблони автоматично екранують <code>{{ }}</code>.'],
+    ['A05', 'Security Misconfiguration', '<code>DEBUG</code>, <code>ALLOWED_HOSTS</code>, заголовки', '<code>check --deploy</code>, блок налаштувань безпеки в <code>settings.py</code>.'],
+    ['A07', 'Identification and Authentication Failures', 'вхід, скидання пароля, API', 'throttle на <code>/api/token/</code>, однакова відповідь для невідомого email, короткий access-токен, валідатори пароля.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">OWASP Top 10</p>
+    <h2>Карта ризиків — на нашому коді</h2>
+    <p class="lead">OWASP Top 10 — рейтинг найпоширеніших ризиків вебзастосунків. Тут — п’ять, які вже є в застосунку нотаток (нумерація редакції 2021, як у книзі).</p>
+    <p>Натисни ризик — побачиш, що саме в проєкті його закриває.</p>
+    <p class="note">Решта пунктів (A04, A06, A08–A10) і розбір кожного — ${book('07_auth_and_security/owasp_top_10_full/', 'OWASP Top 10 у Django-книзі')}; поглиблено — урок 47.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">П’ять ризиків застосунку нотаток</span>
+    <table class="tbl"><thead><tr><th></th><th>Ризик</th><th>Де в проєкті</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono"><b>${r[0]}</b></td><td>${r[1]}</td><td class="note">${r[2]}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="caption" id="cap">… натисни рядок</div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); const r = R[+tr.dataset.i]; $('#cap', el).innerHTML = `<b>${r[0]} · захист:</b> ${r[3]}`; });
+});
+
+/* 28. Знайди помилку */
+add('findbug', 'Продакшн і OWASP', (el) => {
+  const FIX = [
+    ['Зараз', 'Новий ключ (<code>secrets.token_urlsafe(50)</code>) у змінну <code>DJANGO_SECRET_KEY</code> на сервері й перезапуск. Усі токени, сесії й посилання скидання, підписані старим ключем, стають недійсними — користувачі входять знову.'],
+    ['Назавжди', 'Ключ — лише в оточенні сервера (урок 50); <code>check --deploy</code> попереджає про префікс <code>django-insecure-</code>; у репозиторії — лише значення для навчання.'],
+    ['Пам’ятай', 'Ключ, що потрапив у git, скомпрометований <b>назавжди</b>: видалення коміту не допомагає, історію вже могли скопіювати.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Проєкт у публічному репозиторії, сервер — без DJANGO_SECRET_KEY</h2>
+    <p class="lead">Хтось прочитав <code>settings.py</code> на GitHub. Жодного пароля, жодного виклику <code>/api/token/</code>:</p>
+    ${codeLines([
+      ['forged = jwt.encode({"token_type": "access", "user_id": str(olena.id),', ''],
+      ['                     "exp": 4102444800, "jti": "x"},', 'warn'],
+      ['                    settings.SECRET_KEY, algorithm="HS256")', 'bad'],
+      ['api.credentials(HTTP_AUTHORIZATION=f"Bearer {forged}")', ''],
+      ['api.get("/api/notes/")', ''],
+    ])}
+    <p class="note"><code>4102444800</code> — це 1 січня 2100 року.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Що поверне сервер?</span>
+    <div class="controls"><button class="btn" id="run" type="button">Запустити</button></div>
+    <pre class="log" id="out"><span class="dim">… спершу передбач: 401 чи 200?</span></pre>
+    <div id="fix"></div>
+    <div class="controls"><button class="btn ghost" id="how" type="button">Що робити?</button></div>
+  </div>`;
+  $('#run', el).onclick = () => { $('#out', el).innerHTML = 'ключ з репозиторію: django-insecure-cris…\nпідроблений токен → <span class="bad">200</span> [\'Пароль від Wi-Fi (новий)\', \'Подарунок Тарасу\']\n<span class="dim"># підпис правильний — бо ключ той самий</span>'; };
+  $('#how', el).onclick = () => { $('#fix', el).innerHTML = `<table class="tbl"><tbody>${FIX.map(f => `<tr><td style="width:100px"><span class="pill hot">${f[0]}</span></td><td>${f[1]}</td></tr>`).join('')}</tbody></table>`; };
+});
+
+/* 29. Поглиблення: правило автора в одному місці */
+add('permission', 'Продакшн і OWASP', (el) => {
+  const M = {
+    get: ['GET від Тараса', 'request.method in SAFE_METHODS → True', 'ok', '200 — видимість уже вирішили selectors'],
+    patch: ['PATCH від Тараса', 'obj.user_id (1) == request.user.id (2) → False', 'bad', '403 «Змінювати й видаляти нотатку може лише її автор.»'],
+    del: ['DELETE від Олени', 'obj.user_id (1) == request.user.id (1) → True', 'ok', '204 — нотатку видалено'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · розібраний приклад з практики</p>
+    <h2>Правило автора — в одному місці</h2>
+    <p class="lead">Правило «змінює лише автор» записане в кількох місцях — колись його забудуть в одному з них (як уже сталося з API). У DRF для цього є <b>permission-клас</b>.</p>
+    <p>У <code>ViewSet</code>: <code>permission_classes = [IsAuthenticated, IsAuthorOrReadOnly]</code> і <code>self.check_object_permissions(request, note)</code> після того, як нотатку знайдено — у <code>ViewSet</code> без <code>get_object()</code> DRF сам його не викликає.</p>
+    <p class="note">Тоді <code>_get_own_note</code> не потрібен, а той самий клас можна повісити на майбутній API списків покупок. Поглиблено: ${book('07_auth_and_security/permissions_full/', 'Дозволи та групи')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/permissions.py (розв’язок)</span>
+    ${codeLines([
+      ['from rest_framework import permissions', ''],
+      ['', ''],
+      ['class IsAuthorOrReadOnly(permissions.BasePermission):', ''],
+      ['    message = "Змінювати й видаляти нотатку може лише її автор."', ''],
+      ['', ''],
+      ['    def has_object_permission(self, request, view, obj):', ''],
+      ['        if request.method in permissions.SAFE_METHODS:', 'ok'],
+      ['            return True', 'ok'],
+      ['        return obj.user_id == request.user.id', 'warn'],
+    ], 'pc')}
+    <div class="tabs">${Object.entries(M).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#pc .ln', el).forEach((ln, j) => ln.classList.toggle('pick', k === 'get' ? (j === 6 || j === 7) : (j === 6 || j === 8)));
+    $('#out', el).innerHTML = `${esc(M[k][1])}\n<span class="${M[k][2]}">${esc(M[k][3])}</span>`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('patch');
+});
+
+/* ===================== Що далі ===================== */
+add('route', 'Що далі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут і книга</p>
+    <h2>Де читати далі</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях — книга <a href="${TUT}" target="_blank" rel="noopener"><b>Notes Chat App: Zero to Hero</b></a>, крок 5 «Auth і безпека».</p>
+    <p><b>Порядок читання після уроку:</b> крок 5 від початку до ${book('tutorials/05_auth_and_security/checkpoint/', 'контрольної точки')} → ${book('07_auth_and_security/', 'частина VII')} (теорія) → ${book('07_auth_and_security/owasp_top_10_full/', 'OWASP Top 10')}.</p>
+    <p class="tip green">Практика: ноутбук уроку поруч із презентацією — хеші паролів, JWT по частинах, групи й права в API. Завдання: дозволити учасникам групи <code>pin</code>, але не зміни; «вийти на всіх пристроях» через <code>token_blacklist</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Тема → книга</span>
+    <table class="tbl"><thead><tr><th>Тема</th><th>Практика</th><th>Як працює</th></tr></thead><tbody>
+      <tr><td>Групи, спільний доступ</td><td>${book('tutorials/05_auth_and_security/group_sharing/', 'Group Sharing')}, ${book('tutorials/05_auth_and_security/object_permissions/', 'Object-Level Permissions')}</td><td>${book('07_auth_and_security/permissions_full/', 'Дозволи та групи')}</td></tr>
+      <tr><td>Паролі</td><td>${book('tutorials/05_auth_and_security/password_security/', 'Password Security')}</td><td>${book('07_auth_and_security/auth_basics_full/', 'Автентифікація vs Авторизація')}, ${book('07_auth_and_security/django_security_architecture_full/', 'Архітектура безпеки')}</td></tr>
+      <tr><td>Сесії й вхід</td><td>${book('tutorials/05_auth_and_security/auth_basics/', 'Auth Basics та Sessions')}</td><td>${book('07_auth_and_security/sessions_flow_full/', 'Сесії, Login/Logout')}</td></tr>
+      <tr><td>JWT і throttle</td><td>—</td><td>${book('07_auth_and_security/jwt_tokens_full/', 'JWT і токени для API')}, ${book('06_application_architecture/drf_rest_api_full/', 'DRF: автентифікація')}</td></tr>
+      <tr><td>Налаштування безпеки</td><td>${book('tutorials/05_auth_and_security/security_settings/', 'Security Settings')}, ${book('tutorials/09_deployment/production_checklist/', 'Production Checklist')}</td><td>${book('reference/settings_reference/', 'Settings Reference')}</td></tr>
+      <tr><td>OWASP</td><td>—</td><td>${book('07_auth_and_security/owasp_top_10_full/', 'OWASP Top 10')}, ${book('07_auth_and_security/security_misconceptions_full/', 'Типові помилки')}</td></tr>
+    </tbody></table>
+    <span class="wlabel">Наступні уроки</span>
+    <div class="route">
+      <span class="ls">42</span><span>Тестування API на агрегаторі новин: тестова база, підміна мережі, моки</span>
+      <span class="ls">45</span><span>Архітектура: services і selectors</span>
+      <span class="ls">47</span><span>Security advanced: SSRF, секрети, заголовки, JWT для адмін-ендпоінтів</span>
+      <span class="ls">50</span><span>Сервер з HTTPS — закриваємо решту попереджень <code>check --deploy</code></span>
+    </div>
+  </div>`;
+});
+
+/* ===================== Перевір себе ===================== */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Іван увійшов і відкрив /notes/1/ — нотатку Олени без групи Івана. Що він отримає?', ['200 і нотатку', '403 Forbidden', '404 Not Found', '302 на вхід'], 2, 'Селектор шукає лише серед «своїх і моїх груп» — рядків 0 → 404. 403 підтвердив би, що нотатка існує.'],
+    ['Тарас (учасник групи) робить DELETE /api/notes/1/. Що тепер поверне API?', ['204', '403', '404', '401'], 1, 'Нотатку він бачить, тож ховати нічого: <code>_get_own_note</code> → 403 «…лише її автор».'],
+    ['Олена і Тарас мають однаковий пароль. Що буде в колонці password?', ['Однакові рядки', 'Два різні рядки', 'Сам пароль', 'Порожньо'], 1, 'Сіль у кожного випадкова → хеші різні. З бази не видно, що паролі однакові.'],
+    ['Що можна зробити з JWT без SECRET_KEY?', ['Нічого', 'Прочитати payload', 'Змінити user_id', 'Продовжити exp'], 1, 'Payload — це base64, не шифр. А змінити його так, щоб підпис зійшовся, без ключа неможливо.'],
+    ['@login_required на note_detail. Чи захищає це від IDOR?', ['Так, повністю', 'Ні: перевіряє лише, що хтось увійшов', 'Так, якщо є CSRF', 'Лише для API'], 1, 'Декоратор — це «хто ти». Чия нотатка — вирішує фільтр у selectors.'],
+    ['Чому неавтентифікований запит до API тепер отримує 401, а в уроці 36 — 403?', ['Змінили статус вручну', 'Першим став JWTAuthentication з WWW-Authenticate', 'Через throttle', 'Через CSRF'], 1, 'DRF відповідає за першим класом автентифікації. JWT має заголовок <code>WWW-Authenticate: Bearer</code> → 401.'],
+    ['Шоста спроба входу за хвилину з правильним паролем. Результат?', ['200 і токени', '401', '429', '403'], 2, 'Throttle рахує всі спроби: після 5 — 429 і <code>Retry-After</code>, навіть з правильним паролем.'],
+    ['SECRET_KEY потрапив у публічний репозиторій. Що робити першим?', ['Видалити коміт', 'Новий ключ у змінну середовища і перезапуск', 'Скоротити ACCESS_TOKEN_LIFETIME', 'Нічого, він же в коді'], 1, 'Новий ключ робить недійсними всі старі токени й сесії. Видалення коміту не допомагає — історію вже могли скопіювати.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань про вхід і доступ</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>Автентифікація ≠ авторизація.</b> Сесія чи JWT кажуть «хто ти». «Що тобі можна» вирішує твій код.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Видимість — <code>Q(user) | Q(group__in=…)</code> у selectors; зміни — окрема перевірка автора. Не бачиш — 404, бачиш, але не можна — 403.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Правила — на <b>кожному</b> вході: сайт і API читають ті самі дані.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Пароль — лише повільний хеш із сіллю. JWT читає будь-хто, але підробити без <code>SECRET_KEY</code> не можна.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span><code>SECRET_KEY</code> — у змінній середовища, не в git; перед сервером — <code>check --deploy</code>.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['групи: Note.group + міграція 0003', 'selectors: Q(user) | Q(group__in=…)', 'views: змінює лише автор', 'API: _get_own_note → 403', 'паролі: PBKDF2 + сіль, скидання листом', 'JWT: /api/token/, access 5 хв, refresh 1 доба', 'throttle 5/хв → 429', 'SECRET_KEY, DEBUG, ALLOWED_HOSTS з оточення → check --deploy'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

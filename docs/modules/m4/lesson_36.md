@@ -24,7 +24,31 @@
 - отримати OpenAPI-схему API;
 - порівняти Django + DRF і FastAPI і обрати інструмент під задачу.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_36_drf_fastapi/note_lesson_36_drf_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_36_drf_fastapi/note_lesson_36_drf.ipynb){ .solutions-link } — серіалізатори й API з перевірками.
+**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_36_drf_fastapi/note_lesson_36_drf_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_36_drf_fastapi/note_lesson_36_drf.ipynb){ .solutions-link } — серіалізатори, API через `APIClient`, IDOR, OpenAPI-схема і той самий API на FastAPI; 3 задачі з перевірками.
+
+!!! tip "Презентація уроку"
+    Файл **`Як Django і FastAPI віддають JSON.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_36_drf_fastapi). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: від JSON «руками» до DRF, а потім той самий API на FastAPI. Карта архітектури API нотаток. Шлях запиту крок за кроком у чотирьох сценаріях (201, 400, чужа нотатка 404, анонім 403) з реальними даними на кожному кроці. Код `NoteViewSet` із підсвіченими рядками кожного сценарію. Межа між `request.data` і `validated_data`.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях Django веде книга [Notes Chat App: Zero to Hero](https://nikoriakviktor.github.io/notes_chat_app/tutorials/) — для цього уроку це довідник, частина VI. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| REST API на DRF: налаштування, ViewSet, router | — | [REST API: Django REST Framework](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) | навіщо DRF, як `ViewSet` і router дають усі дії, повний lifecycle API-запиту, типові помилки |
+| Серіалізатори | — | [Serializers](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/)<br>[Services, Selectors & Serializers](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/services_selectors_full/) | серіалізатор як транспортний шар, input/output серіалізатори, чому `ModelSerializer` «на все» — антипатерн |
+| Права в API: «чужа нотатка → 404» | [5 · Object-Level Permissions](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/object_permissions/) | [Дозволи та групи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | IDOR, фільтр за власником у `get_queryset`, чому 404, а не 403 |
+| Django + DRF чи FastAPI | — | [DRF: архітектурні наслідки](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/)<br>[Django Ninja](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_ninja_templates_full/)<br>[WSGI vs ASGI](https://nikoriakviktor.github.io/notes_chat_app/02_django_core/wsgi_vs_asgi/) | коли брати DRF, коли FastAPI; Django Ninja — FastAPI-стиль усередині Django |
+| Тести API | [6 · Тестування views](https://nikoriakviktor.github.io/notes_chat_app/tutorials/06_testing/test_views/) | [Django Testing](https://nikoriakviktor.github.io/notes_chat_app/08_testing_and_quality/django_testing_full/) | тестовий клієнт, `force_login`, перевірка статусів і JSON |
+
+**Порядок читання після уроку:**
+
+1. [REST API: Django REST Framework](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) — від «Яку проблему вирішує» до «Приклад із Notes Chat App»
+2. [Serializers](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/)
+3. [Object-Level Permissions](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/object_permissions/)
+
+!!! note "Чого в книзі немає"
+    Окремого кроку Zero to Hero для DRF у книзі немає: API розібрано в довіднику (частина VI), а покрокова практика — в цьому уроці.
 
 ## Пригадай
 
@@ -176,6 +200,7 @@ class NoteInputSerializer(serializers.Serializer):
 class NoteViewSet(viewsets.ViewSet):
     permission_classes = [permissions.IsAuthenticated]
     queryset = Note.objects.none()   # лише для схеми: тип {id} у шляху; дані беруть selectors
+    lookup_value_regex = r"\d+"      # /api/notes/abc/ → 404 від роутера, а не ValueError в ORM → 500
 
     def _get_note(self, request, pk):
         try:
@@ -362,6 +387,7 @@ Destroying test database for alias 'default'...
 
 !!! tip "Поглиблено"
     - Django-книга: [REST API: Django REST Framework](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) — `APIView.dispatch()` зсередини, об'єктні права, Input/Output-серіалізатори; [Serializers — Transport Layer](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/); [Services і Selectors](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/services_selectors_full/)
+    - FastAPI-книга: [FastAPI і DRF](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_vs_drf/) — той самий API двома інструментами; [від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/) — словник відповідностей
     - DRF: [Serializers](https://www.django-rest-framework.org/api-guide/serializers/), [ViewSets](https://www.django-rest-framework.org/api-guide/viewsets/), [Routers](https://www.django-rest-framework.org/api-guide/routers/), [Permissions](https://www.django-rest-framework.org/api-guide/permissions/); [drf-spectacular](https://drf-spectacular.readthedocs.io/)
 
 ## Django + DRF чи FastAPI { #architecture }
@@ -450,7 +476,7 @@ flowchart TD
     class E warning
 ```
 
-**Куди далі.** Django-гілка курсу продовжує нотатки: вхід і спільний доступ (урок 41), тести (41), архітектура services/selectors (44), чат на WebSocket (45). FastAPI-гілка з уроку 37 будує **новинний агрегатор** — стартовий парсер новин, який крок за кроком обростає Pydantic-моделями, FastAPI, базою, кешем, підсумками від Gemini і Telegram-ботом.
+**Куди далі.** Django-гілка курсу продовжує нотатки: вхід і спільний доступ (урок 41), тести (42), архітектура services/selectors (45), чат на WebSocket (46). FastAPI-гілка з уроку 37 будує **новинний агрегатор** — стартовий парсер новин, який крок за кроком обростає Pydantic-моделями, FastAPI, базою, кешем, підсумками від Gemini і Telegram-ботом.
 
 ## Практика { #practice }
 
@@ -592,6 +618,7 @@ title + updated_at → змінився updated_at? True
 
 - Код: [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_36_drf_fastapi/crispy_notes_project) — проєкт уроку 35 + `api.py` з Django-книги ([`notes_app/api.py`](https://github.com/NikoriakViktor/notes_chat_app/blob/main/notes_app/api.py)), доповнений до CRUD. Порівняльний [`fastapi_notes.py`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_36_drf_fastapi/fastapi_notes.py).
 - Django-книга: [REST API: Django REST Framework](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/), [Serializers — Transport Layer](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/)
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/): [FastAPI і DRF](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_vs_drf/), [FastAPI, Flask і Django](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_flask_django/), [від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/)
 - DRF: [Quickstart](https://www.django-rest-framework.org/tutorial/quickstart/), [Serializers](https://www.django-rest-framework.org/api-guide/serializers/), [ViewSets](https://www.django-rest-framework.org/api-guide/viewsets/), [Routers](https://www.django-rest-framework.org/api-guide/routers/), [Authentication](https://www.django-rest-framework.org/api-guide/authentication/), [Permissions](https://www.django-rest-framework.org/api-guide/permissions/), [Testing](https://www.django-rest-framework.org/api-guide/testing/), [Browsable API](https://www.django-rest-framework.org/topics/browsable-api/)
 - Django: [`Model.save(update_fields=…)`](https://docs.djangoproject.com/en/5.2/ref/models/instances/#specifying-which-fields-to-save), [`DateField.auto_now`](https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.DateField.auto_now)
 - [drf-spectacular](https://drf-spectacular.readthedocs.io/); FastAPI: [Tutorial](https://fastapi.tiangolo.com/tutorial/), [Alternatives, Inspiration and Comparisons](https://fastapi.tiangolo.com/alternatives/)

@@ -1,9 +1,208 @@
+# crispy_notes_project — урок 41. Автентифікація та безпека
+
+Менеджер нотаток з уроку 36 (сторінки + DRF API) отримує **спільний доступ через групи**, зміну й скидання
+пароля, налаштування безпеки і **JWT для API**. Головне правило уроку: бачити нотатку групи можуть усі її
+учасники, а змінювати й видаляти — лише автор, і на сторінках, і через API.
+
+**FastAPI-версія тих самих ідей — [`notes_auth/`](../notes_auth/README.md):** користувачі й хеш пароля, вхід і JWT,
+свої нотатки, ліміт входу, зібрані руками за 4 кроки, з порівнянням із цим проєктом у кожному кроці.
+
+- [Що змінилось порівняно з уроком 36](#що-змінилось-порівняно-з-уроком-36)
+- [Карта коду](#карта-коду)
+- [Книга](#книга)
+- [Запуск крок за кроком](#запуск-крок-за-кроком)
+- [Що відкрити](#що-відкрити)
+- [Ендпоінти API](#ендпоінти-api)
+- [Історія проєкту по уроках](#історія-проєкту-по-уроках) і далі — туторіал автентифікації
+
+## Що змінилось порівняно з уроком 36
+
+| Що | Урок 36 | Урок 41 | Навіщо |
+|---|---|---|---|
+| Спільний доступ | лише `shared_with` у списків | `Group` («Сім'я», «Команда»): поле `group` у `Note` і `ShoppingList` (міграція `0003`), сторінки `/groups/` | ділитися нотатками з групою людей |
+| Права на нотатку | бачить і змінює лише власник | бачать власник і учасники групи; змінює й видаляє лише автор: сторінка повертає не-автора з повідомленням, API — 403 (`_get_own_note`) | читати ≠ змінювати (OWASP A01, IDOR) |
+| Вхід в API | сесія + Basic (пароль у кожному запиті) | **JWT** (`djangorestframework-simplejwt`): `POST /api/token/`, `POST /api/token/refresh/`; access — 5 хв, refresh — 1 день з ротацією; сесія лишилась для браузера | токен замість пароля в кожному запиті |
+| Без входу в API | 403 | **401** (`WWW-Authenticate: Bearer`) — JWT стоїть першим у `DEFAULT_AUTHENTICATION_CLASSES` | клієнт знає, що треба отримати токен |
+| Перебір паролів | — | `hello_app/auth_api.py`: не більше 5 спроб за хвилину на `/api/token/` → 429 | захист від підбору пароля (OWASP A07) |
+| Пароль | лише вхід і реєстрація | зміна (`/accounts/password_change/`) і скидання (`/accounts/password_reset/`, лист — у консоль), посилання «Забули пароль?» на сторінці входу | повний життєвий цикл пароля |
+| Налаштування | ключ і `DEBUG` у коді | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` зі змінних середовища; блок безпеки: `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE`, `X_FRAME_OPTIONS = "DENY"`, `SECURE_CONTENT_TYPE_NOSNIFF` | ключ підпису JWT не лежить у git для production |
+| Swagger | опис операцій | + JWT-схема: кнопка **Authorize**, описи `/api/token/` і `/api/token/refresh/`, коди 401/403/429 | API можна пробувати з токеном |
+| Тести | 17 (сторінки + API) | 29: + `hello_app/tests_auth.py` — групи, 403 для учасника, JWT (підроблений і прострочений токен → 401), throttle, хеш пароля, скидання пароля | безпеку перевіряємо тестами, а не на око |
+
+## Карта коду
+
+| Файл | Роль |
+|---|---|
+| `hello_app/auth_api.py` | `ThrottledTokenObtainPairView` (видача JWT, 5 спроб/хв) і `DocumentedTokenRefreshView` (оновлення access) з описом для Swagger |
+| `hello_app/api.py` | `NoteViewSet`: читання — `_get_note` (своя або групи), зміни — `_get_own_note` (лише автор, інакше 403) |
+| `hello_app/selectors.py` | `get_note_detail` / `get_user_notes` з урахуванням груп, `get_user_groups`, `get_group_with_members` |
+| `hello_app/services.py` | `create_group`, `add_user_to_group`, `remove_user_from_group` + сервіси нотаток |
+| `hello_app/views.py` | сторінки груп (`group_list`, `group_create`, `group_detail`, `group_delete`); редагування/видалення нотатки — лише автор |
+| `hello_app/forms.py` | `NoteForm` з полем `group` (лише свої групи) |
+| `hello_app/models.py`, `migrations/0003_…` | `group` у `Note` і `ShoppingList` |
+| `templates/registration/password_*.html` | сторінки зміни й скидання пароля |
+| `hello_project/settings.py` | змінні середовища, `REST_FRAMEWORK` (JWT першим, throttle), `SIMPLE_JWT`, блок безпеки, `EMAIL_BACKEND` у консоль |
+| `hello_project/urls.py` | `/api/token/`, `/api/token/refresh/`, API, `/api/docs/`, `/api/redoc/`, `/api/schema/` |
+| `hello_app/tests.py` / `tests_api.py` / `tests_auth.py` | сторінки / API / автентифікація й безпека |
+
+## Книга
+
+| Тема | Де читати |
+|---|---|
+| Урок цілком | [урок 41 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_41/) |
+| Той самий шлях покроково | Django-книга, [крок 5 «Автентифікація і безпека»](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/): [групи](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/group_sharing/), [права на об'єкт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/object_permissions/), [паролі](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/password_security/), [налаштування безпеки](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/security_settings/) |
+| JWT у DRF | [JWT і кеш](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/jwt_and_cache/) · [JWT-токени](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/jwt_tokens_full/) |
+| Сесії й права | [Сесії](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) · [Права доступу](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) · [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) |
+| Те саме у FastAPI | книга FastAPI: [автентифікація](https://nikoriakviktor.github.io/news_hub/08_security/authentication/) · [авторизація](https://nikoriakviktor.github.io/news_hub/08_security/authorization/) · [паролі](https://nikoriakviktor.github.io/news_hub/08_security/passwords/) · [OWASP API Top 10](https://nikoriakviktor.github.io/news_hub/08_security/owasp_api_top10/) |
+
+## Запуск крок за кроком
+
+Усі команди — з кореня репозиторію курсу. Кожен блок — одна команда.
+
+**1. Перейди в папку проєкту.**
+
+Windows (PowerShell):
+
+```powershell
+cd module_4\lessons\lesson_41_auth_security\crispy_notes_project
+```
+
+Linux / macOS:
+
+```bash
+cd module_4/lessons/lesson_41_auth_security/crispy_notes_project
+```
+
+**2. Створи віртуальне середовище** (один раз):
+
+```bash
+python -m venv .venv
+```
+
+**3. Увімкни його** (у кожному новому терміналі).
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+**4. Встанови залежності:**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+**Змінні середовища (необов'язково).** Для навчального запуску нічого задавати не треба: без змінних працює
+`DEBUG=1` і навчальний `SECRET_KEY`. Щоб побачити режим «як на сервері», задай їх перед `runserver`:
+
+| Змінна | За замовчуванням | Що робить |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | навчальний `django-insecure-…` | ключ підпису сесій, скидання пароля і JWT |
+| `DJANGO_DEBUG` | `1` | `0` — сторінки помилок без коду й налаштувань |
+| `DJANGO_ALLOWED_HOSTS` | порожньо | через кому, напр. `127.0.0.1,localhost` (з `DJANGO_DEBUG=0` — обов'язково) |
+
+Windows (PowerShell):
+
+```powershell
+$env:DJANGO_SECRET_KEY = "довгий-випадковий-рядок"
+```
+
+Linux / macOS:
+
+```bash
+export DJANGO_SECRET_KEY="довгий-випадковий-рядок"
+```
+
+
+**5. Створи таблиці в базі** (SQLite-файл `db.sqlite3` з'явиться поруч):
+
+```bash
+python manage.py migrate
+```
+
+**6. Створи адміністратора:**
+
+```bash
+python manage.py createsuperuser
+```
+
+**7. Запусти сервер** і відкрий http://127.0.0.1:8000/ (зупинка — `Ctrl + C`):
+
+```bash
+python manage.py runserver
+```
+
+**8. Запусти тести** (у другому терміналі з увімкненим `.venv` або після `Ctrl + C`):
+
+```bash
+python manage.py test
+```
+
+**9. Перевір налаштування перед сервером** (список попереджень `security.W0xx` — що змінити для production):
+
+```bash
+python manage.py check --deploy
+```
+
+## Що відкрити
+
+Для перевірки прав створи на `/register/` ще двох користувачів, наприклад `olena` і `taras`.
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| http://127.0.0.1:8000/groups/ | групи | Superuser-ом створи групу «Сім'я» і додай `olena` на сторінці групи |
+| http://127.0.0.1:8000/notes/new/ | форма нотатки з полем «Група» | Створи нотатку для групи «Сім'я»; у списку груп — лише твої |
+| http://127.0.0.1:8000/notes/ | список | Увійди як `olena` — нотатку групи видно, а «Редагувати» повертає на сторінку нотатки з повідомленням «Ти не можеш редагувати…»; `taras` її не бачить зовсім (404) |
+| http://127.0.0.1:8000/accounts/password_reset/ | скидання пароля | Введи email — лист із посиланням з'явиться в терміналі з `runserver`; для невідомого email відповідь та сама |
+| http://127.0.0.1:8000/accounts/password_change/ | зміна пароля | Зміни пароль — сесія не розривається |
+| http://127.0.0.1:8000/api/docs/ | **Swagger UI** | `POST /api/token/` → «Try it out» з `{"username": "...", "password": "..."}` → скопіюй `access`; кнопка **Authorize** → встав токен (без слова `Bearer`) → `GET /api/notes/`. Як `olena`: `PATCH` нотатки групи → 403 |
+| http://127.0.0.1:8000/api/docs/ | throttle | 6 разів поспіль `POST /api/token/` з неправильним паролем — 401, потім 429 |
+| http://127.0.0.1:8000/api/redoc/ | ReDoc | Опис кодів 401 / 403 / 404 для кожної операції |
+| http://127.0.0.1:8000/api/schema/ | OpenAPI-схема | `components.securitySchemes.jwtAuth` — звідки кнопка Authorize |
+| http://127.0.0.1:8000/admin/auth/group/ | групи в адмінці | Хто в якій групі |
+
+Те саме з терміналу (Linux / macOS), підстав свої логін і пароль:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/token/ -H "Content-Type: application/json" -d '{"username": "admin", "password": "пароль"}'
+```
+
+```bash
+curl http://127.0.0.1:8000/api/notes/ -H "Authorization: Bearer <access>"
+```
+
+## Ендпоінти API
+
+| Метод і шлях | Що робить | Коди |
+|---|---|---|
+| `POST /api/token/` | логін і пароль → `access` + `refresh` | 200, 400, 401, 429 |
+| `POST /api/token/refresh/` | `refresh` → новий `access` (і новий `refresh`) | 200, 400, 401 |
+| `GET /api/notes/` | свої нотатки й нотатки своїх груп; `?search=`, `?notebook=<id>` | 200, 401, 404 |
+| `POST /api/notes/` | створити | 201, 400, 401, 403 (сесія без CSRF) |
+| `GET /api/notes/<id>/` | одна нотатка (своя або групи) | 200, 401, 404 |
+| `PATCH /api/notes/<id>/` | змінити — лише автор | 200, 400, 401, 403, 404 |
+| `DELETE /api/notes/<id>/` | видалити — лише автор | 204, 401, 403, 404 |
+| `POST /api/notes/<id>/pin/` | закріпити / відкріпити — лише автор | 200, 401, 403, 404 |
+
+Повні описи — у Swagger UI (`/api/docs/`): `extend_schema` в `hello_app/api.py` і `hello_app/auth_api.py`.
+
+## Історія проєкту по уроках
+
+Записи попередніх уроків про цей проєкт — як вони були на момент уроку.
+
 > **Урок 41 курсу — рефакторинг 4: автентифікація й безпека.** Це `crispy_notes_project` з уроку 36 (сторінки + DRF API) плюс стартовий код
 > автентифікації й безпеки (туторіал нижче — без змін): спільний доступ через `Group`, зміна й скидання пароля,
 > блок налаштувань безпеки. Урок 41 додає JWT для API (`djangorestframework-simplejwt`: `/api/token/`, `/api/token/refresh/`),
 > throttle на видачу токена, `SECRET_KEY`/`DEBUG` зі змінних середовища і тести `hello_app/tests_auth.py`.
 > Змінювати й видаляти нотатку — і на сторінках, і через API — може лише її автор (`403` для учасника групи).
-> Розбір змін: [урок 41 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_40/).
+> Розбір змін: [урок 41 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_41/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -12,6 +211,8 @@
 > python manage.py test             # сторінки (34) + API (35) + автентифікація й безпека (40)
 > python manage.py check --deploy   # що змінити в налаштуваннях перед сервером
 > ```
+
+---
 
 # CrispyNotes — Django Автентифікація та Безпека
 
@@ -1501,16 +1702,16 @@ crispy_notes_project/
 
 ## Документація уроку
 
-| Файл | Тема |
+| Сторінка Django-книги | Тема |
 |------|------|
-| [`../AUTH_BASICS.md`](../AUTH_BASICS.md) | authenticate(), @login_required, middleware — детально |
-| [`../SESSIONS_FLOW.md`](../SESSIONS_FLOW.md) | cookies, sessions, login/logout, password reset |
-| [`../PERMISSIONS.md`](../PERMISSIONS.md) | IDOR, object-level permissions, Q-filter для груп |
-| [`../SECURITY_FOUNDATIONS.md`](../SECURITY_FOUNDATIONS.md) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
-| [`../SECURITY_MISCONCEPTIONS.md`](../SECURITY_MISCONCEPTIONS.md) | 6 типових помилок безпеки |
-| [`../DJANGO_ADMIN.md`](../DJANGO_ADMIN.md) | is_staff, is_superuser, ModelAdmin |
-| [`../DJANGO_SECURITY_ARCHITECTURE.md`](../DJANGO_SECURITY_ARCHITECTURE.md) | middleware pipeline, ORM, CSRF/XSS |
-| [`../OWASP_TOP_10.md`](../OWASP_TOP_10.md) | 10 вразливостей та Django захист |
-| [`../ZERO_TRUST.md`](../ZERO_TRUST.md) | Zero Trust архітектура з Django кодом |
-| [`../SIEM.md`](../SIEM.md) | логування, rsyslog, ELK Stack |
-| [`../INDEX.md`](../INDEX.md) | навігація по всіх файлах |
+| [Основи автентифікації](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/) | authenticate(), @login_required, middleware — детально |
+| [Сесії](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) | cookies, sessions, login/logout, password reset |
+| [Права доступу](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | IDOR, object-level permissions, Q-filter для груп |
+| [Основи безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_foundations_full/) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
+| [Міфи про безпеку](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/) | 6 типових помилок безпеки |
+| [Django admin](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_admin_full/) | is_staff, is_superuser, ModelAdmin |
+| [Архітектура безпеки Django](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/) | middleware pipeline, ORM, CSRF/XSS |
+| [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) | 10 вразливостей та Django захист |
+| [Zero Trust](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/zero_trust_full/) | Zero Trust архітектура з Django кодом |
+| [SIEM](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/siem_full/) | логування, rsyslog, ELK Stack |
+| [Розділ «Автентифікація і безпека»](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/) | навігація по всіх файлах |

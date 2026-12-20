@@ -12,15 +12,15 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36–39 | парсер і модель, FastAPI, база, Redis |
-| 41–43 | тести; Claude Code і RSS; аналіз LLM |
-| 46 | безпека: адмін-JWT, SSRF, підписані webhook |
-| **47** | **Telegram-бот: `/news`, `/digest`, підписки й сповіщення, webhook у FastAPI** |
-| 48–50 | Docker, Compose, CI/CD |
+| 37–40 | парсер і модель, FastAPI, база, Redis |
+| 42–44 | тести; Claude Code і RSS; аналіз LLM |
+| 47 | безпека: адмін-JWT, SSRF, підписані webhook |
+| **48** | **Telegram-бот: `/news`, `/digest`, підписки й сповіщення, webhook у FastAPI** |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_48_telegram_bot/news_hub).
 
-**Що потрібно з попередніх уроків:** HTTP-запит і JSON (урок 32); `async`/`await` (27); `Depends` і `BackgroundTasks` (37, 39); rate limit на Redis (39); тести з локальним aiohttp-сервером (41); `analyze_news` (43); секрет webhook і `compare_digest` (46).
+**Що потрібно з попередніх уроків:** HTTP-запит і JSON (урок 32); `async`/`await` (28); `Depends` і `BackgroundTasks` (38, 40); rate limit на Redis (40); тести з локальним aiohttp-сервером (42); `analyze_news` (44); секрет webhook і `compare_digest` (47).
 
 **Після уроку ти зможеш:**
 
@@ -32,6 +32,36 @@
 - тестувати бота без мережі й токена — на двійнику Telegram Bot API.
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_48_telegram_bot/note_lesson_48_telegram_bot_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_48_telegram_bot/note_lesson_48_telegram_bot.ipynb){ .solutions-link } — бот розмовляє з двійником Telegram прямо в ноутбуці, без токена й мережі.
+
+!!! tip "Презентація уроку"
+    Файл **`Як працює Telegram-бот.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_48_telegram_bot). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 28 екранів: бот як HTTP API, polling проти webhook, анатомія Update. Карта архітектури і шлях update крок за кроком (`/news 3`, невідома команда, чужий запит без секрету → 401, ліміт) з реальними даними. Симулятор чату в телефоні, HTML-відповідь і межа довіри, підписки.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 9 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Бот: фабрики, роутер, залежності | [9 · Фабрики, роутер, залежності](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/bot_structure/) | [Telegram-бот](https://nikoriakviktor.github.io/news_hub/09_integrations/telegram_bots/) | як влаштовано бота над API |
+| HTML-відповіді: екранування і 4096 | [9 · HTML: екранування і 4096](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/html_replies/) | — | безпечний HTML, ліміт довжини повідомлення |
+| Підписки і сповіщення | [9 · Підписки і сповіщення](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/subscriptions_notify/) | — | хто що отримує і коли |
+| Polling і webhook у FastAPI | [9 · Polling і webhook](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/polling_webhook/) | [Webhook і підписи](https://nikoriakviktor.github.io/news_hub/08_security/webhooks_and_signatures/) | два способи отримувати оновлення, секрет webhook |
+
+**Порядок читання після уроку:**
+
+1. [Крок 9. Telegram-бот](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/checkpoint/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Telegram-бот | бібліотека та сама (aiogram / python-telegram-bot); webhook — звичайна view з `@csrf_exempt` і перевіркою секрету. У книзі django немає | — |
+| Сповіщення після події | сигнали `post_save` або явний виклик у сервісі + Celery | [8 · Реалізація](https://nikoriakviktor.github.io/notes_chat_app/tutorials/08_background_tasks/implementation/)<br>[8 · Browser Notifications](https://nikoriakviktor.github.io/notes_chat_app/tutorials/08_background_tasks/browser_notifications/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#middleware) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -160,7 +190,7 @@ flowchart TD
 
 Порядок має значення: aiogram перевіряє handler згори донизу і зупиняється на першому, чий фільтр підійшов. `F.text` («будь-який текст») пропускає й команди, тому він — останній.
 
-Поглиблено: aiogram — [Router](https://docs.aiogram.dev/en/latest/dispatcher/router.html), [Middlewares](https://docs.aiogram.dev/en/latest/dispatcher/middlewares.html), [Dependency injection](https://docs.aiogram.dev/en/latest/dispatcher/dependency_injection.html).
+Поглиблено: aiogram — [Router](https://docs.aiogram.dev/en/latest/dispatcher/router.html), [Middlewares](https://docs.aiogram.dev/en/latest/dispatcher/middlewares.html), [Dependency injection](https://docs.aiogram.dev/en/latest/dispatcher/dependency_injection.html); FastAPI-книга — [фабрики, роутер, залежності](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/bot_structure/).
 
 ## Рефакторинг 2. Відповідь у HTML: екранування і 4096 { #refactor-2 }
 
@@ -236,7 +266,7 @@ def split_message(lines: list[str], limit: int = MAX_MESSAGE) -> list[str]:
     return parts
 ```
 
-Поглиблено: Bot API — [Formatting options: HTML style](https://core.telegram.org/bots/api#html-style).
+Поглиблено: Bot API — [Formatting options: HTML style](https://core.telegram.org/bots/api#html-style); FastAPI-книга — [HTML: екранування і 4096](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/html_replies/).
 
 ## Рефакторинг 3. Підписки і сповіщення { #refactor-3 }
 
@@ -325,7 +355,7 @@ POST /api/scrape (Bearer адміна) {"source": "snapshot"}             → ne
 
 `/scrape` у боті — лише для `BOT_ADMIN_IDS`: бот — ще один вхід у застосунок, і правило «хто може змінювати» з уроку 47 діє й тут.
 
-Поглиблено: Telegram — [ліміти розсилки](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this); aiogram — [винятки](https://docs.aiogram.dev/en/latest/api/exceptions.html).
+Поглиблено: Telegram — [ліміти розсилки](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this); aiogram — [винятки](https://docs.aiogram.dev/en/latest/api/exceptions.html); FastAPI-книга — [підписки і сповіщення](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/subscriptions_notify/).
 
 ## Рефакторинг 4. Polling і webhook у FastAPI { #refactor-4 }
 
@@ -407,7 +437,7 @@ python -m news_hub.bot → webhook: ''  →  /news 1 → 📰 <b>Останні 
 
 `https://` у `TELEGRAM_WEBHOOK_URL` обов'язковий: Telegram не надсилає webhook на http. Виняток — коли задано `TELEGRAM_API_URL` (двійник або локальний Bot API server).
 
-Поглиблено: Bot API — [getUpdates](https://core.telegram.org/bots/api#getupdates), [setWebhook](https://core.telegram.org/bots/api#setwebhook), [Marvin's Patent Pending Guide to All Things Webhook](https://core.telegram.org/bots/webhooks); aiogram — [webhook](https://docs.aiogram.dev/en/latest/dispatcher/webhook.html).
+Поглиблено: Bot API — [getUpdates](https://core.telegram.org/bots/api#getupdates), [setWebhook](https://core.telegram.org/bots/api#setwebhook), [Marvin's Patent Pending Guide to All Things Webhook](https://core.telegram.org/bots/webhooks); aiogram — [webhook](https://docs.aiogram.dev/en/latest/dispatcher/webhook.html); FastAPI-книга — [polling і webhook у FastAPI](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/polling_webhook/).
 
 ## Архітектура { #architecture }
 
@@ -636,6 +666,7 @@ async def test_start_greets_user():
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_48_telegram_bot/news_hub) — `bot/` з `ai_bot/app/` і `echo_bot/`, `notify.py` з `production_bot/backend/workers/notifications.py`, webhook — з `production_bot/backend/api/webhook.py`.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 9 Zero to Hero: [огляд](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/), [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/09_telegram_bot/checkpoint/); теорія — [Telegram-бот](https://nikoriakviktor.github.io/news_hub/09_integrations/telegram_bots/)
 - Telegram: [Bot API](https://core.telegram.org/bots/api), [HTML style](https://core.telegram.org/bots/api#html-style), [setWebhook](https://core.telegram.org/bots/api#setwebhook), [webhooks](https://core.telegram.org/bots/webhooks), [Bots FAQ: ліміти](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this), [локальний Bot API server](https://github.com/tdlib/telegram-bot-api), [@BotFather](https://core.telegram.org/bots/features#botfather).
 - aiogram 3: [документація](https://docs.aiogram.dev/en/latest/), [Router](https://docs.aiogram.dev/en/latest/dispatcher/router.html), [Middlewares](https://docs.aiogram.dev/en/latest/dispatcher/middlewares.html), [Dependency injection](https://docs.aiogram.dev/en/latest/dispatcher/dependency_injection.html), [webhook](https://docs.aiogram.dev/en/latest/dispatcher/webhook.html).
-- Уроки курсу: [39 — Redis і rate limit](lesson_40.md), [43 — LLM API](lesson_44.md), [46 — Security advanced](lesson_47.md).
+- Уроки курсу: [40 — Redis і rate limit](lesson_40.md), [44 — LLM API](lesson_44.md), [47 — Security advanced](lesson_47.md).

@@ -13,13 +13,13 @@
 
 | Урок | Крок |
 |---|---|
-| 48 | образ `news_hub`: `Dockerfile`, `.dockerignore`, `/health/ready`, тести образу |
-| **49** | **Compose для обох проєктів; nginx; реальний IP клієнта; деплой і бекап** |
-| 50 | CI/CD: тести й збірка образу на кожен PR |
+| 49 | образ `news_hub`: `Dockerfile`, `.dockerignore`, `/health/ready`, тести образу |
+| **50** | **Compose для обох проєктів; nginx; реальний IP клієнта; деплой і бекап** |
+| 51 | CI/CD: тести й збірка образу на кожен PR |
 
 Проєкти: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_5/lessons/lesson_50_compose_deploy/news_hub), [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_5/lessons/lesson_50_compose_deploy/crispy_notes_project).
 
-**Що потрібно з попередніх уроків:** образ, том, мережа, `/health` і `/health/ready` (48); rate limit входу (39, 46); webhook Telegram (47); чат на WebSocket і channel layer (45); `set -euo pipefail` ([бонус Linux](bonus_linux.md#pipes)).
+**Що потрібно з попередніх уроків:** образ, том, мережа, `/health` і `/health/ready` (49); rate limit входу (40, 47); webhook Telegram (48); чат на WebSocket і channel layer (46); `set -euo pipefail` ([бонус Linux](bonus_linux.md#pipes)).
 
 **Після уроку ти зможеш:**
 
@@ -29,7 +29,40 @@
 - розділити «випуск» (міграції, статика) і «роботу» (сервер) — щоб масштабувати без гонок;
 - розгорнути стек на сервері, оновити його, зробити бекап і відновитись з нього.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/lessons/lesson_50_compose_deploy/note_lesson_50_compose_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/lessons/lesson_50_compose_deploy/note_lesson_50_compose.ipynb){ .solutions-link } — читаємо `docker-compose.yml` як дані: порядок запуску за `depends_on` (топологічне сортування), підстановка `${VAR}`, IP клієнта за `X-Forwarded-For`. Docker для ноутбука не потрібен.
+**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/lessons/lesson_50_compose_deploy/note_lesson_50_compose_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/lessons/lesson_50_compose_deploy/note_lesson_50_compose.ipynb){ .solutions-link } — `docker-compose.yml` обох проєктів як дані: порядок запуску за `depends_on` (хвилі, цикл, часова шкала старту), підстановка `${VAR}` і лапки в `.env`, IP клієнта за `X-Forwarded-For` і rate limit, гонка міграцій у двох репліках, бекап з `pipefail` і відновлення. Docker для ноутбука не потрібен; якщо він є — `docker compose config` і міні-стек `up --wait` запускаються наживо.
+
+!!! tip "Презентація уроку"
+    Файл **`Docker Compose — від одного контейнера до сервера.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_5/lessons/lesson_50_compose_deploy). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: від дев'яти `docker run` до одного Compose, карта стеку і шлях запиту крок за кроком (`/health/ready`, 6-й невдалий вхід → 429, помилка Compose → 503), мережі, томи, `.env`, порядок запуску і healthcheck, nginx і IP клієнта, деплой на сервер.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 11 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Порядок запуску: healthy | [11 · Порядок запуску](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/startup_order/) | [Docker Compose](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/compose/) | `depends_on` + `condition: service_healthy` |
+| nginx і справжній IP клієнта | [11 · nginx і IP клієнта](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/nginx_real_ip/) | [Секрети, заголовки, проксі](https://nikoriakviktor.github.io/news_hub/08_security/secrets_and_headers/) | проксі, `X-Forwarded-For`, кому довіряти |
+| Секрети в `.env` | [11 · Секрети в .env](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/env_secrets/) | [Змінні середовища](https://nikoriakviktor.github.io/news_hub/reference/env_vars/) | `$` і лапки, що не комітити |
+| Зовнішній сервіс не зупиняє старт | [11 · Зовнішній сервіс не зупиняє старт](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/external_services/) | — | деградація замість падіння |
+| Деплой, бекап і відновлення | [11 · Деплой на сервер](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/deploy/)<br>[11 · Бекап і відновлення](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/backup_restore/) | [Сервер у production](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/production_server/)<br>[Архітектура й production](https://nikoriakviktor.github.io/news_hub/reference/architecture/) | сервер, оновлення, бекап бази |
+
+**Порядок читання після уроку:**
+
+1. [Крок 11. Docker Compose і деплой](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/checkpoint/)
+2. [Частина X. Docker, Compose і CI/CD](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Compose: база, Redis, застосунок | ті самі сервіси + `migrate` при старті | [Крок 9. Deployment](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/)<br>[9 · PostgreSQL](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/postgresql/)<br>[9 · Redis](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/) |
+| nginx і IP клієнта | `SECURE_PROXY_SSL_HEADER`, `USE_X_FORWARDED_HOST`; статику віддає nginx | [9 · Nginx](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/nginx/)<br>[Nginx + Gunicorn/Uvicorn](https://nikoriakviktor.github.io/notes_chat_app/11_deployment/deploy_12_nginx_gunicorn_uvicorn_full/) |
+| Секрети, деплой, бекап | `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS`, `check --deploy` | [9 · Production Checklist](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/production_checklist/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#deploy) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -121,7 +154,7 @@ name: news_hub
 
 x-app: &app                                  # спільне для migrate, api, bot — YAML-якір
   build: .
-  image: news_hub:49
+  image: news_hub:11
   env_file: .env
   environment: &app-env
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-news}:${POSTGRES_PASSWORD:?задай POSTGRES_PASSWORD у .env}@postgres:5432/${POSTGRES_DB:-news_hub}
@@ -589,7 +622,7 @@ git pull && docker compose up -d --build --wait
 ```
 
 ```text
- Image news_hub:49 Built
+ Image news_hub:11 Built
  Container news_hub-postgres-1 Running
  Container news_hub-redis-1 Running
  Container news_hub-migrate-1 Recreated        ← нова версія: міграції знову, один раз
@@ -662,9 +695,9 @@ graph LR
 | Сервіс | Образ | Назовні | Скільки | Чекає |
 |---|---|---|---|---|
 | nginx | `nginx:1.27-alpine` | `:80` | 1 | api healthy |
-| api | `news_hub:49` | — | 1…N | migrate завершився, redis healthy |
-| migrate | `news_hub:49` | — | один раз | postgres healthy |
-| bot | `news_hub:49` | — | 1 (profile) | migrate, redis |
+| api | `news_hub:11` | — | 1…N | migrate завершився, redis healthy |
+| migrate | `news_hub:11` | — | один раз | postgres healthy |
+| bot | `news_hub:11` | — | 1 (profile) | migrate, redis |
 | postgres, redis | офіційні | — | 1 | — |
 
 Проєкт нотаток влаштований так само: `nginx` → `web ×N` (daphne), `release` замість `migrate` (міграції + статика), `db`, `redis` (channel layer чату); статику nginx читає зі спільного тому `staticfiles`.
@@ -841,7 +874,8 @@ $ curl localhost:8000/health/ready
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_5/lessons/lesson_50_compose_deploy/news_hub) — `docker-compose.yml` і `nginx.conf` зі стартового `production_bot`; [`crispy_notes_project`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_5/lessons/lesson_50_compose_deploy/crispy_notes_project) — Docker-файли з Django-книги [notes_chat_app](https://nikoriakviktor.github.io/notes_chat_app/).
-- Поглиблено в Django-книзі: крок 8–9 — Docker Compose, entrypoint, nginx, PostgreSQL, Redis, production checklist ([розділ «Деплой»](https://nikoriakviktor.github.io/notes_chat_app/)).
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 11 Zero to Hero: [порядок запуску](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/startup_order/), [nginx і IP клієнта](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/nginx_real_ip/), [секрети в .env](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/env_secrets/), [зовнішній сервіс не зупиняє старт](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/external_services/), [деплой на сервер](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/deploy/), [бекап і відновлення](https://nikoriakviktor.github.io/news_hub/tutorials/11_compose_deploy/backup_restore/); частина X: [Docker Compose](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/compose/), [сервер у production](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/production_server/)
+- Поглиблено в Django-книзі, крок 9 «Deployment»: [огляд](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/), [Docker Compose](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/docker_compose/), [entrypoint](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/entrypoint/), [nginx](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/nginx/), [PostgreSQL](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/postgresql/), [Redis](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/), [production checklist](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/production_checklist/).
 - Docker Compose: [Compose file reference](https://docs.docker.com/reference/compose-file/), [services: depends_on, healthcheck, profiles](https://docs.docker.com/reference/compose-file/services/), [interpolation](https://docs.docker.com/reference/compose-file/interpolation/), [`.env` і env_file](https://docs.docker.com/compose/how-tos/environment-variables/), [networks](https://docs.docker.com/reference/compose-file/networks/), [startup order](https://docs.docker.com/compose/how-tos/startup-order/).
 - Docker і firewall: [Packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
 - nginx: [ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html), [WebSocket proxying](https://nginx.org/en/docs/http/websocket.html), [variables](https://nginx.org/en/docs/varindex.html).

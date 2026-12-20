@@ -1,4 +1,4 @@
-"""Урок 47: текст для Telegram (HTML, 4096), ключові слова, налаштування бота — без мережі."""
+"""Крок 9: текст для Telegram (HTML, 4096), ключові слова, налаштування бота — без мережі."""
 import pytest
 
 from news_hub.bot.formatting import esc, link, matches, normalize_keyword, split_message
@@ -39,7 +39,7 @@ def test_split_only_between_lines() -> None:
 
 
 def test_old_split_cuts_inside_markup() -> None:
-    """Розріз кожні N символів (як split_long_message стартового ai_bot) ламає теги й сутності."""
+    """Розріз кожні N символів (як split_long_message стартового шаблону бота) ламає теги й сутності."""
     text = "\n".join(f"<b>{number:03}</b> Олена &amp; Ко" for number in range(400))
     chunks = [text[i: i + 4000] for i in range(0, len(text), 4000)]
     assert any(html_error(chunk) for chunk in chunks)
@@ -74,8 +74,8 @@ def test_build_messages_only_matching_news() -> None:
 
 def test_bot_settings() -> None:
     assert load_bot_settings({}) is None                                       # без токена — бота немає
-    settings = load_bot_settings({"BOT_TOKEN": "1:x", "BOT_ADMIN_IDS": "1001, 2002"})
-    assert settings is not None and settings.admin_ids == {1001, 2002} and settings.webhook_url is None
+    settings = load_bot_settings({"BOT_TOKEN": "1:x"})
+    assert settings is not None and settings.webhook_url is None    # адміни — у AdminSettings (test_security.py)
     good = "s" * 40
     for env in ({"TELEGRAM_WEBHOOK_URL": "http://news.example/hook", "TELEGRAM_WEBHOOK_SECRET": good},
                 {"TELEGRAM_WEBHOOK_URL": "https://news.example/hook"},

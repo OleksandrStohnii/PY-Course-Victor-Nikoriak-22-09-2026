@@ -2,22 +2,30 @@
 views.py — HTTP шар (тільки request/response).
 
 Тонкі view функції — вся логіка делегована selectors/services.
-Деталі архітектурних патернів — у hello_app/views.py стартового notes_project.
+View сам у базу не ходить: прочитати — selectors, змінити — services.
+Селектор повертає None, коли об'єкта немає або він чужий; view перетворює це на 404 (found).
+Деталі архітектурних патернів — урок 45 і крок 3 Django-книги.
 """
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.contrib.auth import login
 from django.contrib.auth.forms import UserCreationForm
 
-from .models import Note, Tag, Notebook, TodoList, TodoItem, ShoppingList, ShopItem, Reminder
 from .forms import (
     NoteForm, NotebookForm, TagForm,
     TodoListForm, TodoItemForm, ShoppingListForm, ShopItemForm,
     ReminderForm, ShareForm,
 )
 from . import selectors, services
+
+
+def found(obj):
+    """None від селектора → сторінка 404. Інакше — сам об'єкт."""
+    if obj is None:
+        raise Http404
+    return obj
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -55,19 +63,9 @@ def note_list(request):
     tag_id = request.GET.get('tag')
     notebook_id = request.GET.get('notebook')
 
-    tag = None
-    if tag_id:
-        try:
-            tag = Tag.objects.get(id=int(tag_id), user=request.user)
-        except (Tag.DoesNotExist, ValueError):
-            pass
-
-    notebook = None
-    if notebook_id:
-        try:
-            notebook = Notebook.objects.get(id=int(notebook_id), user=request.user)
-        except (Notebook.DoesNotExist, ValueError):
-            pass
+    # чужий або зіпсований ?tag= / ?notebook= → None, тобто фільтр просто не діє
+    tag = selectors.get_own_tag(request.user, tag_id) if tag_id else None
+    notebook = selectors.get_own_notebook(request.user, notebook_id) if notebook_id else None
 
     notes = selectors.get_user_notes(
         request.user,
@@ -90,10 +88,7 @@ def note_list(request):
 
 @login_required
 def note_detail(request, pk):
-    try:
-        note = selectors.get_note_detail(request.user, pk)
-    except Note.DoesNotExist:
-        raise Http404("Нотатку не знайдено")
+    note = found(selectors.get_note_detail(request.user, pk))
 
     from django.urls import reverse
     reminder_form = ReminderForm()
@@ -135,7 +130,7 @@ def note_create(request):
 
 @login_required
 def note_edit(request, pk):
-    note = get_object_or_404(Note, pk=pk, user=request.user)
+    note = found(selectors.get_own_note(request.user, pk))
 
     if request.method == 'POST':
         form = NoteForm(request.POST, instance=note, user=request.user)
@@ -166,7 +161,7 @@ def note_edit(request, pk):
 
 @login_required
 def note_delete(request, pk):
-    note = get_object_or_404(Note, pk=pk, user=request.user)
+    note = found(selectors.get_own_note(request.user, pk))
 
     if request.method == 'POST':
         title = note.title
@@ -197,10 +192,8 @@ def notebook_create(request):
                 title=form.cleaned_data['title'],
                 color=form.cleaned_data.get('color', '#4A90E2'),
                 is_default=form.cleaned_data.get('is_default', False),
+                description=form.cleaned_data.get('description', ''),
             )
-            if form.cleaned_data.get('description'):
-                notebook.description = form.cleaned_data['description']
-                notebook.save(update_fields=['description'])
             messages.success(request, f'Записник "{notebook.title}" створено!')
             return redirect('hello_app:notebook_list')
     else:
@@ -213,7 +206,7 @@ def notebook_create(request):
 
 @login_required
 def notebook_edit(request, pk):
-    notebook = get_object_or_404(Notebook, pk=pk, user=request.user)
+    notebook = found(selectors.get_own_notebook(request.user, pk))
 
     if request.method == 'POST':
         form = NotebookForm(request.POST, instance=notebook)
@@ -238,7 +231,7 @@ def notebook_edit(request, pk):
 
 @login_required
 def notebook_delete(request, pk):
-    notebook = get_object_or_404(Notebook, pk=pk, user=request.user)
+    notebook = found(selectors.get_own_notebook(request.user, pk))
 
     if request.method == 'POST':
         title = notebook.title
@@ -322,9 +315,7 @@ def todo_list_create(request):
 
 @login_required
 def todo_list_detail(request, pk):
-    todo = selectors.get_todo_list_detail(request.user, pk)
-    if todo is None:
-        raise Http404
+    todo = found(selectors.get_todo_list_detail(request.user, pk))
     item_form = TodoItemForm()
     return render(request, 'hello_app/todo_detail.html', {
         'todo': todo,
@@ -335,7 +326,7 @@ def todo_list_detail(request, pk):
 
 @login_required
 def todo_list_edit(request, pk):
-    todo = get_object_or_404(TodoList, pk=pk, user=request.user)
+    todo = found(selectors.get_own_todo_list(request.user, pk))
     if request.method == 'POST':
         form = TodoListForm(request.POST, instance=todo)
         if form.is_valid():
@@ -355,7 +346,7 @@ def todo_list_edit(request, pk):
 
 @login_required
 def todo_list_delete(request, pk):
-    todo = get_object_or_404(TodoList, pk=pk, user=request.user)
+    todo = found(selectors.get_own_todo_list(request.user, pk))
     if request.method == 'POST':
         title = todo.title
         services.delete_todo_list(todo)
@@ -366,9 +357,7 @@ def todo_list_delete(request, pk):
 
 @login_required
 def todo_item_add(request, list_pk):
-    todo = selectors.get_todo_list_detail(request.user, list_pk)
-    if todo is None:
-        raise Http404
+    todo = found(selectors.get_todo_list_detail(request.user, list_pk))
     if request.method == 'POST':
         form = TodoItemForm(request.POST)
         if form.is_valid():
@@ -382,10 +371,8 @@ def todo_item_add(request, list_pk):
 
 @login_required
 def todo_item_toggle(request, pk):
-    item = get_object_or_404(TodoItem, pk=pk)
+    item = found(selectors.get_accessible_todo_item(request.user, pk))
     todo = item.todo_list
-    if todo.user != request.user and not todo.shared_with.filter(pk=request.user.pk).exists():
-        raise Http404
     if request.method == 'POST':
         services.toggle_todo_item(item)
     return redirect('hello_app:todo_detail', pk=todo.pk)
@@ -393,7 +380,7 @@ def todo_item_toggle(request, pk):
 
 @login_required
 def todo_item_delete(request, pk):
-    item = get_object_or_404(TodoItem, pk=pk, todo_list__user=request.user)
+    item = found(selectors.get_own_todo_item(request.user, pk))
     list_pk = item.todo_list_id
     if request.method == 'POST':
         services.delete_todo_item(item)
@@ -402,7 +389,7 @@ def todo_item_delete(request, pk):
 
 @login_required
 def todo_list_share(request, pk):
-    todo = get_object_or_404(TodoList, pk=pk, user=request.user)
+    todo = found(selectors.get_own_todo_list(request.user, pk))
     error = None
     if request.method == 'POST':
         form = ShareForm(request.POST)
@@ -460,9 +447,7 @@ def shopping_list_create(request):
 
 @login_required
 def shopping_list_detail(request, pk):
-    sl = selectors.get_shopping_list_detail(request.user, pk)
-    if sl is None:
-        raise Http404
+    sl = found(selectors.get_shopping_list_detail(request.user, pk))
     item_form = ShopItemForm()
     total_price = sum(
         (i.estimated_price or 0) * i.quantity
@@ -479,7 +464,7 @@ def shopping_list_detail(request, pk):
 
 @login_required
 def shopping_list_edit(request, pk):
-    sl = get_object_or_404(ShoppingList, pk=pk, user=request.user)
+    sl = found(selectors.get_own_shopping_list(request.user, pk))
     if request.method == 'POST':
         form = ShoppingListForm(request.POST, instance=sl)
         if form.is_valid():
@@ -499,7 +484,7 @@ def shopping_list_edit(request, pk):
 
 @login_required
 def shopping_list_delete(request, pk):
-    sl = get_object_or_404(ShoppingList, pk=pk, user=request.user)
+    sl = found(selectors.get_own_shopping_list(request.user, pk))
     if request.method == 'POST':
         title = sl.title
         services.delete_shopping_list(sl)
@@ -510,9 +495,7 @@ def shopping_list_delete(request, pk):
 
 @login_required
 def shop_item_add(request, list_pk):
-    sl = selectors.get_shopping_list_detail(request.user, list_pk)
-    if sl is None:
-        raise Http404
+    sl = found(selectors.get_shopping_list_detail(request.user, list_pk))
     if request.method == 'POST':
         form = ShopItemForm(request.POST)
         if form.is_valid():
@@ -528,10 +511,8 @@ def shop_item_add(request, list_pk):
 
 @login_required
 def shop_item_toggle(request, pk):
-    item = get_object_or_404(ShopItem, pk=pk)
+    item = found(selectors.get_accessible_shop_item(request.user, pk))
     sl = item.shopping_list
-    if sl.user != request.user and not sl.shared_with.filter(pk=request.user.pk).exists():
-        raise Http404
     if request.method == 'POST':
         services.toggle_shop_item_purchased(item)
     return redirect('hello_app:shopping_detail', pk=sl.pk)
@@ -539,7 +520,7 @@ def shop_item_toggle(request, pk):
 
 @login_required
 def shop_item_delete(request, pk):
-    item = get_object_or_404(ShopItem, pk=pk, shopping_list__user=request.user)
+    item = found(selectors.get_own_shop_item(request.user, pk))
     list_pk = item.shopping_list_id
     if request.method == 'POST':
         services.delete_shop_item(item)
@@ -548,7 +529,7 @@ def shop_item_delete(request, pk):
 
 @login_required
 def shopping_list_share(request, pk):
-    sl = get_object_or_404(ShoppingList, pk=pk, user=request.user)
+    sl = found(selectors.get_own_shopping_list(request.user, pk))
     error = None
     if request.method == 'POST':
         form = ShareForm(request.POST)
@@ -577,7 +558,7 @@ def shopping_list_share(request, pk):
 
 @login_required
 def reminder_create(request, note_pk):
-    note = get_object_or_404(Note, pk=note_pk, user=request.user)
+    note = found(selectors.get_own_note(request.user, note_pk))
     if request.method == 'POST':
         form = ReminderForm(request.POST)
         if form.is_valid():
@@ -593,7 +574,7 @@ def reminder_create(request, note_pk):
 
 @login_required
 def reminder_delete(request, pk):
-    reminder = get_object_or_404(Reminder, pk=pk, note__user=request.user)
+    reminder = found(selectors.get_own_reminder(request.user, pk))
     note_pk = reminder.note_id
     if request.method == 'POST':
         services.delete_reminder(reminder)

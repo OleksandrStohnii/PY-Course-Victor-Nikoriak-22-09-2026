@@ -1,18 +1,18 @@
 # Бонус. Linux для розробника
 
-До цього моменту `news_hub` і проєкт нотаток жили на твоєму комп'ютері: `uvicorn --reload`, `python manage.py runserver`. Модуль 5 переносить їх туди, де працює майже кожен вебзастосунок, — на **Linux**: у контейнер Docker (урок 49), на сервер з Compose (49), у CI на GitHub Actions (50). Усі три — це Linux, і всі їхні «загадкові» поломки — звичайні речі Linux: процес не отримав сигнал, користувач не має прав на папку, сервер слухає не ту адресу, змінну середовища не передали.
+До цього моменту `news_hub` і проєкт нотаток жили на твоєму комп'ютері: `uvicorn --reload`, `python manage.py runserver`. Модуль 5 переносить їх туди, де працює майже кожен вебзастосунок, — на **Linux**: у контейнер Docker (урок 49), на сервер з Compose (50), у CI на GitHub Actions (51). Усі три — це Linux, і всі їхні «загадкові» поломки — звичайні речі Linux: процес не отримав сигнал, користувач не має прав на папку, сервер слухає не ту адресу, змінну середовища не передали.
 
-Цей бонус-урок (поза нумерацією 1–52) — мінімум Linux, потрібний для уроків 49–51. Кожна тема тут — з того, на що ми справді наткнулися, переносячи `news_hub` у Docker.
+Цей бонус-урок (поза нумерацією 1–53) — мінімум Linux, потрібний для уроків 49–51. Кожна тема тут — з того, на що ми справді наткнулися, переносячи `news_hub` у Docker.
 
 | Крок | Матеріал | Що вчимо |
 |---|---|---|
-| 1 | [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/bonus/linux_devops/note_bonus_linux_devops_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/bonus/linux_devops/note_bonus_linux_devops.ipynb){ .solutions-link } | 9 вправ у справжньому Linux (Colab — це Ubuntu): пайплайни, коди виходу, права, процеси й сигнали, порти, змінні середовища, скрипт з `set -euo pipefail` |
+| 1 | [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/bonus/linux_devops/note_bonus_linux_devops_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_5/bonus/linux_devops/note_bonus_linux_devops.ipynb){ .solutions-link } | 42 приклади і 3 задачі у справжньому Linux (Colab — це Ubuntu): пайплайни, коди виходу, права, процеси й сигнали, порти, змінні середовища, скрипт з `set -euo pipefail` |
 | 2 | ця сторінка | ментальна модель і все, що знадобиться в уроках 49–51 |
 | 3 | [довідник у 18 розділах](linux/index.md) | від «навіщо Linux» до Kubernetes: термінал, файли, права, процеси, пакети, SSH, секрети, bash, Makefile, деплой Django, nginx, журнали, Docker, Compose, DevOps |
 
 Довідник перевірено: команди запущено в контейнерах Ubuntu, Debian і `python:3.12-slim`, конфігурації nginx і Compose — перевірені інструментами.
 
-**Що потрібно з попередніх уроків:** запуск Python-скриптів і `pip` (М1), `subprocess` і процеси (урок 28), HTTP і порти (31), змінні середовища й секрети (43, 46).
+**Що потрібно з попередніх уроків:** запуск Python-скриптів і `pip` (М1), `subprocess` і процеси (урок 28), HTTP і порти (32), змінні середовища й секрети (44, 47).
 
 **Після уроку ти зможеш:**
 

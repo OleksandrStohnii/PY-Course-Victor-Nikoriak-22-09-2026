@@ -8,6 +8,17 @@
 - ✅ практичні завдання й домашні роботи
 - ✅ workflow роботи через GitHub (як у реальній IT-команді)
 
+## 📚 Відкриті книги
+
+Книги автора на [nikoriak.dev](https://nikoriak.dev/books/): безкоштовно, українською, з ноутбуками Google Colab.
+
+| Книга | Про що |
+|---|---|
+| [Основи Python](https://nikoriak.dev/python-fundamentals/) | від першої програми до ООП, алгоритмів і конкурентності |
+| [Data Science і візуалізація](https://nikoriak.dev/data-science-visualization/) | pandas, Matplotlib, Seaborn, Plotly, DuckDB, дашборди на Streamlit і Dash |
+| [Notes Chat App — книга Django](https://nikoriak.dev/notes_chat_app/) | Django від основ до production: ORM, REST API, WebSocket-чат, Celery, Docker |
+| [News Hub — книга FastAPI](https://nikoriak.dev/news_hub/) | FastAPI від типів і Pydantic до Docker, Compose і CI/CD |
+
 ## 📖 Книга курсу
 
 Повна теорія, довідники та інструкції — у [книзі курсу на GitHub Pages](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/).
@@ -22,6 +33,18 @@
 - [Профіль GitHub: README-візитівка](docs/00_getting_started/github/profile_readme.md)
 - [Здача домашніх робіт](docs/00_getting_started/homework_workflow.md)
 - [Часті проблеми](docs/00_getting_started/troubleshooting.md)
+
+## 🧭 Інтерактивна карта класів Python (модуль 2)
+
+**[`classes_object_map.html`](module_2/lessons/lesson_20_classes_namespace/classes_object_map.html)** — карта об'єктів, класів і методів Python для уроків 19–29. У неї три вкладки:
+
+- **🧭 Схема (Beginner / Advanced).** Тут можна клікнути число, список, функцію, модуль чи свій клас, викликати методи і побачити, де Python їх знаходить.
+- **📚 Групування.** 58 класів Python, які трапляються в модулі, за родинами. Кожен клас має свою сторінку з методами, прикладами, справжнім виводом і поясненням «що сталося і чому».
+- **🏗️ Архітектура.** SOLID і патерни засобами Python: проблема → інструмент → приклад.
+
+> GitHub показує HTML-файл як код. Щоб побачити карту, відкрийте його в браузері з папки вашого клону: двічі клікніть файл або перетягніть його у вікно браузера. Сервер не потрібен.
+
+Зміст модуля 2 і всі посилання — у [README модуля 2](module_2/README.md).
 
 ## 🚀 Швидкий старт
 

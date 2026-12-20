@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працюють форми</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працюють форми</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+const PRIO = {1: 'Низький', 2: 'Середній', 3: 'Високий', 4: 'Терміново'};
+
+/* перевірка полів NoteForm — та сама логіка, що робить Django */
+function validate(data) {
+  const steps = [], errors = {}, cleaned = {};
+  const t = String(data.title ?? '').trim();
+  steps.push(['title', 'to_python', `"${data.title}" → strip() → "${t}"`]);
+  if (!t) errors.title = ['Це поле обовʼязкове.'];
+  else if (t.length > 200) errors.title = [`Переконайтеся, що значення містить не більше 200 символів (зараз ${t.length}).`];
+  else cleaned.title = t;
+  steps.push(['title', 'validate', errors.title ? errors.title[0] : 'required ✓ · max_length=200 ✓']);
+  const c = String(data.content ?? '').trim();
+  cleaned.content = c;
+  steps.push(['content', 'to_python', `"${data.content ?? ''}" → "${c}" (blank=True — можна порожнім)`]);
+  const p = String(data.priority ?? '');
+  if (!/^-?\d+$/.test(p) || !PRIO[+p]) {
+    errors.priority = [`Виберіть коректний варіант. ${p || '""'} немає серед допустимих значень.`];
+    steps.push(['priority', 'to_python', `"${p}" → ✗ не з варіантів 1–4`]);
+  } else {
+    cleaned.priority = +p;
+    steps.push(['priority', 'to_python', `"${p}" (рядок) → ${+p} (int)`]);
+  }
+  if (!errors.title && !errors.priority && cleaned.priority === 4 && !c) {
+    errors.__all__ = ['Термінова нотатка потребує тексту.'];
+    steps.push(['__all__', 'clean()', 'priority=4, а content порожній → помилка всієї форми']);
+  } else steps.push(['__all__', 'clean()', 'перевірка кількох полів разом ✓']);
+  return { ok: !Object.keys(errors).length, steps, errors, cleaned };
+}
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул: заповни форму — побач, що летить */
+add('start', 'Навіщо форми', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 35 · Django: forms, HTML practice</p>
+    <h1>Як працюють форми</h1>
+    <p class="lead">В уроці 34 нотатки можна було створити тільки в адмінці. Сьогодні — <span class="key">форма на сайті</span>: користувач вводить текст, натискає «Зберегти», і нотатка опиняється в базі.</p>
+    <p>Звучить просто. Але між кнопкою і базою — перевірка даних, перетворення типів, захист від підробки, показ помилок і захист від дублікатів. Цим і займаються Django Forms.</p>
+    <p class="tip">Головне речення: <span class="key">браузер надсилає лише рядки — і довіряти їм не можна</span>. Форма — це митниця між «сирими» рядками і базою даних.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Заповни і надішли — подивись, що летить на сервер</span>
+    <div class="preview">
+      <h4>Нова нотатка</h4>
+      <div class="field"><span style="width:90px">Заголовок</span><input class="wide" id="ft" value="Купити молоко"></div>
+      <div class="field" style="margin-top:8px"><span style="width:90px">Текст</span><input class="wide" id="fc" value="2 л, 2.5%"></div>
+      <div class="field" style="margin-top:8px"><span style="width:90px">Пріоритет</span><select id="fp">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${k === '2' ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="controls" style="margin-top:12px"><button class="btn" id="send" type="button">Зберегти</button></div>
+    </div>
+    <pre class="raw" id="raw"><span class="dim">… натисни «Зберегти»</span></pre>
+    <div class="caption" id="cap">Сервер не бачить твоєї форми — лише текст запиту. Подивимось, який.</div>
+  </div>`;
+  $('#send', el).onclick = () => {
+    const body = new URLSearchParams({ csrfmiddlewaretoken: 'Xa1bQ9…', title: $('#ft', el).value, content: $('#fc', el).value, priority: $('#fp', el).value }).toString();
+    $('#raw', el).innerHTML = `<span class="warn">POST /notes/new/ HTTP/1.1</span>\n<span class="dim">Host:</span> 127.0.0.1:8000\n<span class="dim">Content-Type:</span> application/x-www-form-urlencoded\n<span class="dim">Cookie:</span> csrftoken=Xa1bQ9…; sessionid=k3j9…\n\n<span class="ok">${esc(body)}</span>`;
+    $('#cap', el).innerHTML = `Тіло запиту — <b>один рядок</b> <code>ім’я=значення&amp;…</code>, кирилиця закодована як <code>%D0%9A…</code>. Пріоритет — це <b>рядок</b> <code>"${esc($('#fp', el).value)}"</code>, не число. Django отримає це як <code>request.POST</code>.`;
+  };
+});
+
+/* 2. Проблема: наївна обробка */
+add('naive', 'Навіщо форми', (el) => {
+  const F = [
+    ['Пріоритет — рядок "2", а не число', 'Порівняння <code>priority &gt; 3</code> впаде або дасть нісенітницю. Треба перетворювати типи руками.'],
+    ['Порожній заголовок збережеться', 'Ніхто не перевірив <code>title</code>. У базі — нотатки без назви, пробіли, 10 000 символів.'],
+    ['Пріоритет 999 або "abc"', 'Будь-хто відправить що завгодно — браузерна форма не гарантує нічого, запит можна підробити.'],
+    ['Помилки ніде показати', 'Як сказати користувачу, що саме не так, і не змусити його вводити все наново?'],
+    ['F5 → дублікат', 'Після POST браузер на F5 повторить запит — ще одна така сама нотатка.'],
+    ['Чужий сайт може відправити форму', 'Без CSRF-захисту зловмисний сайт змусить твій браузер створити або видалити нотатку.'],
+    ['HTML полів — у кожному шаблоні', 'label, input, помилки — копіюються в кожну форму сайту.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>А якщо обробити POST руками?</h2>
+    <p class="lead">Найпростіший спосіб — взяти значення з <code>request.POST</code> і одразу записати в базу. Спробуймо:</p>
+    ${codeLines([
+      ['def note_create(request):', ''],
+      ['    if request.method == "POST":', ''],
+      ['        Note.objects.create(', 'warn'],
+      ['            title=request.POST["title"],', 'warn'],
+      ['            content=request.POST["content"],', 'warn'],
+      ['            priority=request.POST["priority"],', 'warn'],
+      ['        )', 'warn'],
+      ['        return HttpResponse("Збережено")', ''],
+      ['    return render(request, "note_form.html")', ''],
+    ])}
+    <p class="note">Працює… поки користувач чемний. Натискай пастки праворуч.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сім пасток наївного коду</span>
+    <div class="cards">${F.map((f, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>⚠️ ${f[0]}</h3><span class="note fx"></span></button>`).join('')}</div>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати всі</button></div>
+  </div>`;
+  const open = c => { c.classList.add('sel'); $('.fx', c).innerHTML = F[+c.dataset.i][1]; };
+  $$('.card.pickable', el).forEach(c => c.onclick = () => open(c));
+  $('#all', el).onclick = () => $$('.card.pickable', el).forEach(open);
+});
+
+/* 3. Що дає Django Form */
+add('jobs', 'Навіщо форми', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рішення</p>
+    <h2>Чотири роботи, які бере на себе форма</h2>
+    <p class="lead">Django Form — це клас, що описує поля і правила. Один опис — і він закриває всі пастки з попереднього екрана.</p>
+    <p class="tip green">Ти описуєш <b>що</b> приймати. Django вирішує <b>як</b>: малює поля, перевіряє, перетворює, показує помилки.</p>
+    <p class="note">Поглиблено: ${book('04_forms_and_validation/django_forms_full/', 'Django Forms')}.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">
+      <div class="card"><h3>🖼️ 1. Намалювати HTML</h3><span class="note"><code>{{ form }}</code> → <code>&lt;label&gt;</code>, <code>&lt;input maxlength="200"&gt;</code>, <code>&lt;select&gt;</code> з варіантами.</span></div>
+      <div class="card"><h3>🛃 2. Перевірити</h3><span class="note"><code>form.is_valid()</code>: обов’язкові поля, довжина, допустимі варіанти, твої правила.</span></div>
+      <div class="card"><h3>🔁 3. Перетворити типи</h3><span class="note"><code>form.cleaned_data["priority"]</code> — уже <b>int 2</b>, а не рядок "2".</span></div>
+      <div class="card"><h3>💬 4. Показати помилки</h3><span class="note"><code>form.errors</code> — біля кожного поля, а введене користувачем зберігається.</span></div>
+    </div>
+    ${codeLines([
+      ['form = NoteForm(request.POST)', ''],
+      ['if form.is_valid():            # 2 — перевірити', 'ok'],
+      ['    note = form.save()         # 3 — чисті дані → база', 'ok'],
+      ['    return redirect(...)       # PRG — без дублікатів', 'ok'],
+      ['return render(..., {"form": form})   # 1 і 4 — HTML з помилками', 'warn'],
+    ])}
+  </div>`;
+});
+
+/* 4. Анатомія HTML-форми */
+add('html', 'HTML-форма і HTTP', (el) => {
+  const P = [
+    ['<form method="post" action="">', '<b>method="post"</b> — дані йдуть у тілі запиту. <b>action=""</b> — на ту саму адресу, з якої відкрили форму (<code>/notes/new/</code>).'],
+    ['  {% csrf_token %}', 'Django вставляє приховане поле <code>&lt;input type="hidden" name="csrfmiddlewaretoken" value="…"&gt;</code>. Без нього POST отримає <b>403</b>.'],
+    ['  <label for="id_title">Заголовок</label>', '<code>for</code> зв’язує підпис з полем: клік по підпису ставить курсор у поле. Важливо для доступності.'],
+    ['  <input type="text" name="title" id="id_title" maxlength="200" required>', '<b>name="title"</b> — ключ, під яким значення прийде в <code>request.POST["title"]</code>. <code>maxlength</code> і <code>required</code> — підказки браузеру, <b>не</b> захист.'],
+    ['  <textarea name="content" id="id_content"></textarea>', 'Багаторядковий текст. Знову головне — <code>name</code>.'],
+    ['  <select name="priority"> <option value="2">Середній</option> … </select>', 'Користувач бачить «Середній», а на сервер іде <b>value</b> — рядок <code>"2"</code>.'],
+    ['  <button type="submit">Зберегти</button>', 'Натискання збирає всі поля з <code>name</code> і відправляє один запит.'],
+    ['</form>', ''],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">HTML-форма</p>
+    <h2>Що браузер робить з формою</h2>
+    <p class="lead">Форма — це звичайний HTML. Браузер збирає значення всіх полів, у яких є <code>name</code>, і відправляє їх одним запитом.</p>
+    <div class="caption" id="cap">Натисни рядок форми праворуч.</div>
+    <p class="tip"><code>required</code> і <code>maxlength</code> у HTML легко обійти (DevTools, <code>curl</code>). Справжня перевірка — <b>тільки на сервері</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">note_form.html — що згенерує {{ form }}</span>
+    ${codeLines(P.map(p => [p[0], '']), 'fh')}
+  </div>`;
+  $$('#fh .ln', el).forEach(ln => ln.onclick = () => {
+    $$('#fh .ln', el).forEach(x => x.classList.toggle('pick', x === ln));
+    $('#cap', el).innerHTML = P[+ln.dataset.i][1] || 'Кінець форми.';
+  });
+});
+
+/* 5. GET vs POST */
+add('getpost', 'HTML-форма і HTTP', (el) => {
+  const V = {
+    get: [`<span class="warn">GET /notes/?q=молоко HTTP/1.1</span>
+<span class="dim">Host:</span> 127.0.0.1:8000
+
+<span class="dim">⏎ тіла немає — дані в адресі</span>`, `<pre class="code">&lt;form method="get" action="/notes/"&gt;
+  &lt;input name="q"&gt;
+&lt;/form&gt;
+
+q = request.GET.get("q", "")</pre>`, '<b>Пошук і фільтри</b> — GET: нічого не змінює, адресу можна скопіювати, додати в закладки, оновити F5 без наслідків.'],
+    post: [`<span class="warn">POST /notes/new/ HTTP/1.1</span>
+<span class="dim">Host:</span> 127.0.0.1:8000
+<span class="dim">Content-Type:</span> application/x-www-form-urlencoded
+
+<span class="ok">csrfmiddlewaretoken=…&amp;title=…&amp;content=…</span>`, `<pre class="code">&lt;form method="post"&gt;
+  {% csrf_token %}
+  …
+&lt;/form&gt;
+
+form = NoteForm(request.POST)</pre>`, '<b>Створити, змінити, видалити</b> — POST: дані в тілі, обов’язковий CSRF-токен, після успіху — redirect.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">GET чи POST</p>
+    <h2>Яким методом відправляти форму</h2>
+    <p class="lead">Правило з уроку 33 працює і тут: <b>GET читає</b>, <b>POST змінює</b>.</p>
+    <table class="tbl"><thead><tr><th></th><th>GET</th><th>POST</th></tr></thead><tbody>
+      <tr><td>Де дані</td><td>в адресі <code>?q=…</code></td><td>у тілі запиту</td></tr>
+      <tr><td>У Django</td><td><code>request.GET</code></td><td><code>request.POST</code></td></tr>
+      <tr><td>Змінює дані?</td><td>ні</td><td>так</td></tr>
+      <tr><td>CSRF-токен</td><td>не потрібен</td><td>обов’язковий</td></tr>
+      <tr><td>Приклад</td><td>пошук нотаток</td><td>нова нотатка, видалення</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="get" type="button">Форма пошуку (GET)</button><button class="btn ghost t" data-k="post" type="button">Форма нотатки (POST)</button></div>
+    <pre class="raw" id="r"></pre>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#r', el).innerHTML = V[k][0]; $('#c', el).innerHTML = V[k][1]; $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('get');
+});
+
+/* 6. Form і ModelForm */
+add('modelform', 'Форма в Django', (el) => {
+  const V = {
+    form: [[['from django import forms', 'dim'], ['', ''], ['class NoteForm(forms.Form):', ''], ['    title = forms.CharField(label="Заголовок", max_length=200)', ''], ['    content = forms.CharField(label="Текст", widget=forms.Textarea, required=False)', ''], ['    priority = forms.TypedChoiceField(choices=Note.PRIORITY_CHOICES, coerce=int)', ''], ['', ''], ['# зберегти — руками:', 'dim'], ['Note.objects.create(**form.cleaned_data)', 'warn']], '<b>forms.Form</b> — поля описуєш сам. Підходить, коли форма не збігається з моделлю: пошук, фільтр, «надіслати лист».'],
+    model: [[['class NoteForm(forms.ModelForm):', ''], ['    class Meta:', ''], ['        model = Note', 'ok'], ['        fields = ["title", "content", "priority"]', 'ok'], ['        labels = {"content": "Текст"}', ''], ['', ''], ['# зберегти — одним рядком:', 'dim'], ['note = form.save()', 'ok']], '<b>ModelForm</b> — поля, обмеження і підписи береш з моделі. Плюс метод <code>save()</code>, який сам робить INSERT або UPDATE. Для CRUD — майже завжди ModelForm.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Form і ModelForm</p>
+    <h2>Не дублюй модель — збудуй форму з неї</h2>
+    <p class="lead">Модель <code>Note</code> вже знає: заголовок — до 200 символів, текст можна лишити порожнім, пріоритет — одне з чотирьох значень. Навіщо писати це вдруге?</p>
+    
+    <p class="note">У <code>django_bootstrap_project</code> форма поки має лише <code>fields = ["title", "content"]</code>. Пріоритет, записник і теги з’являються в <code>crispy_notes_project</code> (і в частині 4 README уроку 34) — тут вони для повноти картини.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="form" type="button">forms.Form</button><button class="btn ghost t" data-k="model" type="button">forms.ModelForm</button></div>
+    <span class="wlabel">hello_app/forms.py</span>
+    <div id="c"></div>
+    <div class="caption" id="cap"></div>
+    <table class="tbl"><thead><tr><th>Поле моделі</th><th>Поле форми</th><th>HTML</th></tr></thead><tbody>
+      <tr><td><code>CharField(max_length=200)</code></td><td><code>CharField</code></td><td><code>&lt;input maxlength="200" required&gt;</code></td></tr>
+      <tr><td><code>TextField(blank=True)</code></td><td><code>CharField(required=False)</code></td><td><code>&lt;textarea&gt;</code></td></tr>
+      <tr><td><code>…(choices=…)</code></td><td><code>TypedChoiceField</code></td><td><code>&lt;select&gt;</code></td></tr>
+      <tr><td><code>BooleanField</code></td><td><code>BooleanField(required=False)</code></td><td><code>&lt;input type="checkbox"&gt;</code></td></tr>
+      <tr><td><code>ForeignKey(Notebook)</code></td><td><code>ModelChoiceField</code></td><td><code>&lt;select&gt;</code> з записниками</td></tr>
+    </tbody></table>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#c', el).innerHTML = codeLines(V[k][0]); $('#cap', el).innerHTML = V[k][1]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('model');
+});
+
+/* 7. Bound / unbound / instance */
+add('bound', 'Форма в Django', (el) => {
+  const V = {
+    empty: ['form = NoteForm()', '<b>Unbound</b> — без даних. Лише малює порожні поля. <code>is_valid()</code> завжди <code>False</code>, помилок немає.', ['', '', '2']],
+    post: ['form = NoteForm(request.POST)', '<b>Bound</b> — прив’язана до надісланих даних. Тепер можна викликати <code>is_valid()</code>, а при помилці поля покажуть те, що ввів користувач.', ['Купити молоко', '2 л', '3']],
+    inst: ['form = NoteForm(instance=note)', '<b>З instance</b> — для редагування: поля заповнені значеннями з бази. На POST: <code>NoteForm(request.POST, instance=note)</code> → <code>save()</code> зробить <b>UPDATE</b>, а не INSERT.', ['Домашка з Django', 'Кроки 1–2 книги', '4']],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Три стани форми</p>
+    <h2>Порожня, з даними, для редагування</h2>
+    <p class="lead">Той самий клас <code>NoteForm</code> поводиться по-різному залежно від того, що ти йому передав.</p>
+    <p class="tip blue">Запам’ятай: <b>GET</b> → <code>NoteForm()</code> або <code>NoteForm(instance=…)</code>. <b>POST</b> → <code>NoteForm(request.POST, …)</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="empty" type="button">Порожня</button><button class="btn ghost t" data-k="post" type="button">З request.POST</button><button class="btn ghost t" data-k="inst" type="button">instance=note</button></div>
+    <pre class="log" id="code"></pre>
+    <div class="preview" id="pv"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    const v = V[k];
+    $('#code', el).textContent = v[0];
+    $('#pv', el).innerHTML = `<div class="field"><span style="width:90px">Заголовок</span><input class="wide" disabled value="${esc(v[2][0])}"></div><div class="field" style="margin-top:8px"><span style="width:90px">Текст</span><input class="wide" disabled value="${esc(v[2][1])}"></div><div class="field" style="margin-top:8px"><span style="width:90px">Пріоритет</span><select disabled>${Object.entries(PRIO).map(([a, b]) => `<option ${a === v[2][2] ? 'selected' : ''}>${b}</option>`).join('')}</select></div>`;
+    $('#cap', el).innerHTML = v[1];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('empty');
+});
+
+/* 8. Валідація — інтерактив */
+add('validation', 'Валідація', (el) => {
+  const CASES = [
+    ['✅ Нормальна', 'Купити молоко', '2 л', '2'],
+    ['Порожній заголовок', '   ', 'текст', '2'],
+    ['250 символів', 'Д'.repeat(250), '', '2'],
+    ['Пріоритет "abc"', 'Тест', '', 'abc'],
+    ['Пріоритет 7', 'Тест', '', '7'],
+    ['Терміново без тексту', 'Пожежа!', '', '4'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">form.is_valid()</p>
+    <h2>Конвеєр перевірок</h2>
+    <p class="lead"><code>is_valid()</code> проганяє кожне поле через кілька етапів, а потім перевіряє форму цілком.</p>
+    <p><b>to_python</b> — рядок → потрібний тип (і <code>strip()</code> пробілів) · <b>validate</b> — required, max_length, choices · <b>clean_&lt;поле&gt;()</b> — твоє правило для одного поля · <b>clean()</b> — правило для кількох полів разом.</p>
+    ${codeLines([
+      ['class NoteForm(forms.ModelForm):', ''],
+      ['    ...', 'dim'],
+      ['    def clean(self):', 'warn'],
+      ['        data = super().clean()', ''],
+      ['        urgent = data.get("priority") == 4', ''],
+      ['        if urgent and not data.get("content"):', ''],
+      ['            raise forms.ValidationError(', ''],
+      ['                "Термінова нотатка потребує тексту.")', ''],
+      ['        return data', ''],
+    ])}
+    <p class="note">Правило <code>clean()</code> — приклад для презентації, у проєкті його немає. Тексти помилок Django залежать від <code>LANGUAGE_CODE</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери дані і перевір</span>
+    <div class="controls">${CASES.map((c, i) => `<button class="btn ghost cs" data-i="${i}" type="button">${esc(c[0])}</button>`).join('')}</div>
+    <div class="field"><span style="width:90px">title</span><input class="wide" id="vt"></div>
+    <div class="field"><span style="width:90px">content</span><input class="wide" id="vc"></div>
+    <div class="field"><span style="width:90px">priority</span><input id="vp" style="width:120px"><button class="btn" id="run" type="button">is_valid()</button></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const run = () => {
+    const r = validate({ title: $('#vt', el).value, content: $('#vc', el).value, priority: $('#vp', el).value });
+    const short = s => s.length > 70 ? s.slice(0, 67) + '…' : s;
+    let o = r.steps.map(s => `<span class="dim">${s[0].padEnd(9)}${s[1].padEnd(11)}</span>${esc(short(s[2]))}`).join('\n');
+    o += `\n\n<span class="${r.ok ? 'ok' : 'bad'}">is_valid() → ${r.ok}</span>\n`;
+    o += r.ok ? `<span class="ok">cleaned_data = ${esc(JSON.stringify(r.cleaned).replace(/"(\w+)":/g, "'$1': "))}</span>` : `<span class="bad">errors = ${esc(JSON.stringify(r.errors, null, 1).replace(/\n\s*/g, ' '))}</span>`;
+    $('#out', el).innerHTML = o;
+  };
+  const load = i => { const c = CASES[i]; $('#vt', el).value = c[1]; $('#vc', el).value = c[2]; $('#vp', el).value = c[3]; $$('.cs', el).forEach((b, j) => b.classList.toggle('sel', j === i)); run(); };
+  $$('.cs', el).forEach(b => b.onclick = () => load(+b.dataset.i));
+  $('#run', el).onclick = run;
+  load(0);
+});
+
+/* 9. Кордон довіри */
+add('trust', 'Валідація', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Trust boundary</p>
+    <h2>request.POST і cleaned_data — дві різні зони</h2>
+    <p class="lead">Уяви митницю. Зліва — те, що прийшло з інтернету: рядки, які міг написати будь-хто. Справа — перевірені Python-об’єкти потрібних типів.</p>
+    <p class="tip">Правило: <b>у базу і в бізнес-логіку йде тільки <code>cleaned_data</code></b> (або <code>form.save()</code>, який бере саме його). <code>request.POST</code> напряму — ніколи.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Поле</th><th>🌐 request.POST (сире)</th><th>🛃</th><th>✅ cleaned_data (чисте)</th></tr></thead><tbody>
+      <tr><td>title</td><td class="mono">"  Купити молоко  "</td><td>→</td><td class="mono">'Купити молоко' (str, без пробілів)</td></tr>
+      <tr><td>content</td><td class="mono">""</td><td>→</td><td class="mono">'' (дозволено, blank=True)</td></tr>
+      <tr><td>priority</td><td class="mono">"3"</td><td>→</td><td class="mono">3 (int, один з 1–4)</td></tr>
+      <tr><td>is_pinned</td><td class="mono">"on" або нічого</td><td>→</td><td class="mono">True / False</td></tr>
+      <tr><td>notebook</td><td class="mono">"5"</td><td>→</td><td class="mono">&lt;Notebook: Робота&gt; (об’єкт з БД)</td></tr>
+    </tbody></table>
+    <p class="note">Для <code>notebook</code> форма сама робить <code>SELECT</code> і перевіряє, що такий записник існує (а в проєкті 2 — що він <b>твій</b>: <code>NoteForm(user=request.user)</code> фільтрує <code>queryset</code>).</p>
+  </div>`;
+});
+
+/* 10. ФЛОВ — серце уроку */
+add('flow', 'Флов форми', (el, ctx) => {
+  const N = {
+    browser: ['🌐', 'Browser', 'відкриває сторінку або надсилає форму', 'Усе починається тут. Користувач або <b>відкриває</b> сторінку з формою, або натискає <b>«Зберегти»</b>.', ['GET  /notes/new/   # «покажи форму»', 'POST /notes/new/   # «ось дані, збережи»'], 'HTTP — текст: браузер надсилає <b>усе як рядки</b>, навіть числа.'],
+    mw: ['🛡️', 'Middleware', 'CSRF · Session · Auth — охорона на вході', 'Кожен запит спершу проходить «охорону»: Django перевіряє <b>CSRF-токен</b>, сесію і користувача — ще до твого коду.', ['{% csrf_token %}   # у кожній POST-формі'], 'POST без CSRF-токена → <b>403 Forbidden</b>.'],
+    urls: ['🗺️', 'urls.py', 'знаходить потрібну view', 'Django шукає <b>збіг</b> адреси в списку маршрутів і викликає потрібну функцію.', ['path("notes/new/", views.note_create, name="note_create")'], 'Немає збігу → <b>404 Not Found</b>.'],
+    view: ['🧭', 'View · note_create()', 'диригент: GET чи POST?', 'Серце обробки. View дивиться на <b>request.method</b> і вирішує, що робити. SQL сама не пише — лише диригує.', ['if request.method == "POST":', '    ...  # обробити надіслане', 'else:', '    ...  # показати порожню форму'], 'Одна view — дві ролі: на <b>GET</b> показати форму, на <b>POST</b> — обробити.'],
+    empty: ['📄', 'NoteForm()', 'порожня (unbound) форма', 'На <b>GET</b> створюємо форму <b>без даних</b> — це лише опис полів і їхніх правил.', ['form = NoteForm()'], '«Unbound» — не зв’язана з даними. Вона лише <b>малює поля</b>.'],
+    rget: ['🖼️', 'render() → 200', 'HTML з порожньою формою', 'Django вставляє форму в шаблон і повертає готовий <b>HTML</b>. Користувач бачить поля.', ['return render(request, "hello_app/note_form.html", {"form": form})'], '<b>200 OK</b> — звичайна сторінка. У базу ще <b>нічого не записано</b>.'],
+    bound: ['📋', 'NoteForm(request.POST)', 'bound form · кордон довіри', 'На <b>POST</b> зв’язуємо форму з надісланими даними. Митниця: зліва — сирі рядки, справа — перевірене.', ['form = NoteForm(request.POST)'], '<b>request.POST — лише рядки</b> (priority = "2", не 2). Напряму в базу — ніколи.'],
+    valid: ['❓', 'form.is_valid()?', 'конвеєр перевірок', 'Кожне поле проходить <b>to_python → validate → clean_&lt;поле&gt; → clean</b>. Результат — <b>True</b> або <b>False</b>.', ['to_python → validate → clean_<field> → clean'], '<b>True</b> — дані чисті, далі. <b>False</b> — помилки, форма повертається користувачу.'],
+    cleaned: ['✅', 'cleaned_data', 'типізовані, безпечні дані', 'Після успіху з’являється <b>cleaned_data</b> — словник чистих даних потрібних типів.', ['form.cleaned_data["title"]     # str, перевірений', 'form.cleaned_data["priority"]  # int, 1–4'], 'Усе після цього кроку — <b>безпечне</b> для запису в базу.'],
+    save: ['⚙️', 'form.save()', 'ModelForm створює об’єкт', 'ModelForm бере <code>cleaned_data</code> і створює <code>Note</code>. У проєкті 2 це робить <code>services.create_note()</code> — бізнес-логіка в окремому шарі.', ['note = form.save()', '# проєкт 2: note = services.create_note(user=..., ...)'], 'Тонка view + окрема логіка збереження = легше читати й тестувати.'],
+    orm: ['🗄️', 'ORM → SQL', 'Python → INSERT', 'ORM <b>перекладає</b> збереження на SQL-команду <b>INSERT</b>. SQL руками не пишемо.', ['Note(...).save()', '#  ↓ Django генерує:', 'INSERT INTO "hello_app_note" (...) VALUES (...)'], 'Значення йдуть <b>параметрами</b>, а не склейкою рядків — SQL-ін’єкція неможлива.'],
+    db: ['💾', 'Database', 'рядок збережено', 'База <b>зберігає</b> новий рядок — нотатка існує навіть після перезапуску сервера.', ['id=42 | title=Купити молоко | priority=2'], 'Дані потрапляють сюди <b>тільки</b> після успішної валідації.'],
+    msg: ['💬', 'messages.success()', 'повідомлення «на потім»', 'Кладемо повідомлення, яке покажеться <b>на наступній сторінці</b> — після redirect.', ['messages.success(request, f\'Нотатку "{note.title}" створено!\')'], 'Повідомлення живе до першого показу, потім зникає.'],
+    redirect: ['↩️', 'redirect() → 302', 'PRG — Post / Redirect / Get', 'Після успіху view <b>не показує</b> сторінку, а каже браузеру: «йди на /notes/». Браузер робить новий <b>GET</b>.', ['return redirect("hello_app:note_list")'], '<b>PRG</b>: F5 повторить безпечний GET, а не POST. Без цього — <b>дублікат</b>!'],
+    errors: ['❌', 'form.errors', 'помилки по полях', 'Валідація <b>провалилась</b> — Django зібрав помилки по кожному полю. У базу <b>нічого не потрапило</b>.', ['{"title": ["Це поле обовʼязкове."],', ' "priority": ["Виберіть коректний варіант…"]}'], 'Помилки прив’язані до полів → у шаблоні вони поруч із кожним інпутом.'],
+    rerr: ['🖼️', 'render() → 200', 'форма з помилками і введеним', 'Показуємо <b>ту саму форму</b> — з помилками і <b>збереженими</b> даними, щоб не вводити все наново.', ['return render(request, "hello_app/note_form.html", {"form": form})'], 'Статус <b>200</b> — це не помилка сервера, а повторний показ форми.'],
+  };
+  const SC = {
+    get: ['① GET — показати форму', ['browser', 'mw', 'urls', 'view', 'empty', 'rget']],
+    ok: ['② POST — успіх ✅', ['browser', 'mw', 'urls', 'view', 'bound', 'valid', 'cleaned', 'save', 'orm', 'db', 'msg', 'redirect']],
+    err: ['③ POST — помилка ❌', ['browser', 'mw', 'urls', 'view', 'bound', 'valid', 'errors', 'rerr']],
+  };
+  const COL = { browser: 'c-m', mw: 'c-m', urls: 'c-m', view: 'c-m', empty: 'c-g', rget: 'c-g', bound: 'c-m', valid: 'c-m', cleaned: 'c-s', save: 'c-s', orm: 'c-s', db: 'c-s', msg: 'c-s', redirect: 'c-s', errors: 'c-e', rerr: 'c-e' };
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Шлях даних форми: від браузера до бази й назад</h2>
+    <p class="lead">Одна адреса <code>/notes/new/</code>, одна view — і три різні сценарії. Обери сценарій і йди кроками.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни будь-який вузол)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+      <p class="note">Те саме — великою інтерактивною схемою: файл <code>Django Form Data Flow.html</code> у папці уроку.</p>
+    </div>
+  </div>`;
+  const ORDER = ['browser', 'mw', 'urls', 'view', 'empty', 'rget', 'bound', 'valid', 'cleaned', 'errors', 'save', 'rerr', 'orm', 'db', 'msg', 'redirect'];
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = n[3];
+    $('#nc', el).textContent = n[4].join('\n');
+    $('#nn', el).innerHTML = n[5];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 11. Одна view — три результати */
+add('outcomes', 'Флов форми', (el) => {
+  const CODE = [
+    ['def note_create(request):', '', ''],
+    ['    if request.method == "POST":', '', 'ok err'],
+    ['        form = NoteForm(request.POST)', '', 'ok err'],
+    ['        if form.is_valid():', '', 'ok err'],
+    ['            note = form.save()', '', 'ok'],
+    ['            messages.success(request, f\'Нотатку "{note.title}" … створено!\')', '', 'ok'],
+    ['            return redirect("hello_app:note_list")', '', 'ok'],
+    ['    else:', '', 'get'],
+    ['        form = NoteForm()', '', 'get'],
+    ['', '', ''],
+    ['    return render(request, "hello_app/note_form.html", {', '', 'get err'],
+    ['        "form": form, "action": "Створити", "title": "Нова нотатка",', '', 'get err'],
+    ['    })', '', 'get err'],
+  ];
+  const O = {
+    get: ['<span class="pill info">GET</span> → порожня форма → <b>200</b>', 'Користувач відкрив сторінку. Виконується гілка <code>else</code> і фінальний <code>render</code>.'],
+    err: ['<span class="pill bad">POST з помилкою</span> → та сама форма з помилками → <b>200</b>', '<code>is_valid()</code> = False: <code>save</code> і <code>redirect</code> пропущено, і код «падає» до фінального <code>render</code> — вже з <b>bound</b>-формою, тому помилки й введене видно.'],
+    ok: ['<span class="pill ok">POST успіх</span> → збереження → <b>302</b>', '<code>is_valid()</code> = True: <code>save()</code>, повідомлення і <code>redirect</code>. До <code>render</code> справа не доходить.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код флову</p>
+    <h2>Одна view — три результати</h2>
+    <p class="lead">Ось увесь флов у коді з <code>django_bootstrap_project</code>. Обери сценарій — підсвітяться рядки, які реально виконаються.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Хитрість: фінальний <code>render</code> спільний для GET і для невдалого POST. Різниця лише в тому, яка форма в змінній <code>form</code> — порожня чи з помилками.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0].replace(/<[^>]+>/g, '').split('→')[0]}</button>`).join('')}</div>
+    <span class="wlabel">hello_app/views.py</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <div id="res"></div>
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k) || j === 0; ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][0]}</p>`; $('#cap', el).innerHTML = O[k][1];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('get');
+});
+
+/* 12. PRG — симуляція дубліката */
+add('prg', 'PRG і повідомлення', (el) => {
+  let prg = false, notes = 0, page = 'form';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Post / Redirect / Get</p>
+    <h2>Чому після збереження — redirect</h2>
+    <p class="lead">Браузер на <b>F5</b> повторює <b>останній запит</b>. Якщо останнім був POST «створи нотатку» — він створить її ще раз.</p>
+    <p>PRG: після успішного POST сервер відповідає <b>302</b> «йди на <code>/notes/</code>». Браузер робить GET — і тепер останній запит безпечний.</p>
+    <p class="tip">Порівняй: вимкни PRG, натисни «Зберегти», а потім кілька разів F5.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost m" data-p="0" type="button">Без PRG (render після POST)</button><button class="btn ghost m" data-p="1" type="button">З PRG (redirect)</button></div>
+    <div class="stats"><div class="stat"><span class="sl">Нотаток «Купити молоко» в базі</span><span class="big" id="n">0</span></div><div class="stat"><span class="sl">Останній запит</span><span class="big" id="last" style="font-size:28px">—</span></div></div>
+    <div class="controls"><button class="btn" id="save" type="button">Зберегти</button><button class="btn ghost" id="f5" type="button">F5 (оновити)</button><button class="btn ghost" id="reset" type="button">Почати заново</button></div>
+    <pre class="log" id="log"></pre>
+  </div>`;
+  const log = [];
+  const draw = () => { $('#n', el).textContent = notes; $('#log', el).innerHTML = log.slice(-8).join('\n') || '<span class="dim">… натисни «Зберегти»</span>'; $$('.m', el).forEach(b => b.classList.toggle('sel', +b.dataset.p === +prg)); };
+  let last = null;
+  const post = (again) => {
+    notes++;
+    if (prg) { log.push(`${again ? '<span class="warn">F5 →</span> ' : ''}POST /notes/new/ → <span class="ok">302</span> Location: /notes/`, `GET /notes/ → <span class="ok">200</span> «Нотатку створено!»`); last = 'GET'; }
+    else { log.push(`${again ? '<span class="bad">F5 → браузер: «Повторно надіслати форму?» → Так</span>\n' : ''}POST /notes/new/ → <span class="warn">200</span> (сторінка «Збережено»)`); last = 'POST'; }
+    $('#last', el).textContent = last; draw();
+  };
+  $('#save', el).onclick = () => post(false);
+  $('#f5', el).onclick = () => {
+    if (!last) return;
+    if (last === 'POST') post(true);
+    else { log.push(`<span class="ok">F5 →</span> GET /notes/ → <span class="ok">200</span> (нічого не змінилось)`); draw(); }
+  };
+  $('#reset', el).onclick = () => { notes = 0; last = null; log.length = 0; $('#last', el).textContent = '—'; draw(); };
+  $$('.m', el).forEach(b => b.onclick = () => { prg = b.dataset.p === '1'; notes = 0; last = null; log.length = 0; $('#last', el).textContent = '—'; draw(); });
+  draw();
+});
+
+/* 13. messages */
+add('messages', 'PRG і повідомлення', (el, ctx) => {
+  const ST = [
+    ['POST /notes/new/', 'messages.success(request, "Нотатку створено!")', 'View кладе повідомлення в «скриньку» — сховище повідомлень (за замовчуванням: cookie, а якщо не влазить — сесія).'],
+    ['← 302 Location: /notes/', 'Set-Cookie: messages=…', 'Відповідь — redirect. Повідомлення ще ніхто не бачив — воно чекає.'],
+    ['GET /notes/', '{% for message in messages %} … {% endfor %}', 'Шаблон наступної сторінки (у <code>base.html</code>) перебирає <code>messages</code> і показує алерт.'],
+    ['← 200 OK', 'повідомлення прочитано → видалено', 'Після показу повідомлення зникає. F5 — і його вже немає. Тому їх звуть «flash-повідомленнями».'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Django messages</p>
+    <h2>Як сказати «Збережено!», якщо був redirect</h2>
+    <p class="lead">Після PRG сторінку показує вже <b>інший</b> запит. Як передати йому «нотатку створено»? Через фреймворк <code>messages</code>.</p>
+    <p>Рівні: <code>debug</code>, <code>info</code>, <code>success</code>, <code>warning</code>, <code>error</code>. <code>MESSAGE_TAGS</code> у <code>settings.py</code> перетворює їх на класи Bootstrap: <code>error</code> → <code>alert-danger</code>.</p>
+    <div class="preview"><div style="background:#d1e7dd;border:1px solid #a3cfbb;color:#0a3622;border-radius:8px;padding:10px 14px;font-family:var(--body)">✅ Нотатку "Купити молоко" успішно створено!</div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+    ${codeLines([
+      ['{% for message in messages %}', ''],
+      ['  <div class="alert alert-{{ message.tags }}">{{ message }}</div>', 'ok'],
+      ['{% endfor %}', ''],
+    ])}
+  </div>`;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}`;
+    $('#out', el).innerHTML = `<span class="warn">${esc(ST[i][0])}</span>\n${esc(ST[i][1])}`;
+    $('#cap', el).innerHTML = ST[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 14. CSRF */
+add('csrf', 'Безпека', (el) => {
+  const ST = [
+    ['😈', 'Ти залогінений на нашому сайті', 'У браузері лежить cookie <code>sessionid</code>. Браузер додає його до <b>кожного</b> запиту на наш сайт — хто б цей запит не ініціював.'],
+    ['🎣', 'Відкриваєш чужий сайт evil.example', 'На ньому прихована форма:<br><code>&lt;form action="http://127.0.0.1:8000/notes/1/delete/" method="post"&gt;</code> + автосабміт скриптом.'],
+    ['📨', 'Браузер відправляє POST на наш сайт', 'З твоїм <code>sessionid</code>! Для сервера це виглядає як твоя дія.'],
+    ['🛡️', 'CsrfViewMiddleware перевіряє токен', 'Справжня форма має приховане поле <code>csrfmiddlewaretoken</code>, яке збігається з cookie <code>csrftoken</code>. Чужий сайт не може прочитати цей токен — у підробленому запиті його немає.'],
+    ['⛔', '403 Forbidden', 'Запит відхилено ще до view. Нотатка ціла. Тому <code>{% csrf_token %}</code> — у <b>кожній</b> POST-формі.'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">CSRF — Cross-Site Request Forgery</p>
+    <h2>Чому в кожній формі {% csrf_token %}</h2>
+    <p class="lead">CSRF — атака, коли <b>чужий</b> сайт змушує твій браузер надіслати запит на <b>наш</b> сайт від твого імені.</p>
+    <p>Захист у Django увімкнений за замовчуванням (<code>CsrfViewMiddleware</code>). Від тебе потрібен лише тег у шаблоні.</p>
+    <p class="note">Сучасні браузери додатково не надсилають cookie з більшістю міжсайтових POST (<code>SameSite=Lax</code>). Але це друга лінія захисту — основна все одно CSRF-токен.</p>
+    <p class="tip">Те саме, чому <b>видаляти тільки POST-ом</b>: якщо <code>/notes/1/delete/</code> видаляє по GET, вистачить одного кліку по посиланню з листа чи чату — а пошукові роботи й браузерні «попередні завантаження» відкриють його самі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="flow" id="fl">${ST.map(s => `<div class="node"><span class="ic">${s[0]}</span><span><span class="nt">${s[1]}</span></span></div>`).join('')}</div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+  </div>`;
+  const show = () => {
+    $$('.node', el).forEach((n, j) => { n.classList.toggle('on', j === i); n.classList.toggle('done', j < i); });
+    $('#wl', el).textContent = `Крок ${i + 1} / ${ST.length}`; $('#cap', el).innerHTML = ST[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 15. CRUD: маршрути, edit, delete */
+add('crud', 'CRUD', (el) => {
+  const R = [
+    ['GET', '/notes/', 'note_list', 'список карток', ''],
+    ['GET · POST', '/notes/new/', 'note_create', 'порожня форма → INSERT', 'NoteForm() · NoteForm(request.POST) → save()'],
+    ['GET', '/notes/&lt;pk&gt;/', 'note_detail', 'одна нотатка', 'get_object_or_404(Note, pk=pk)'],
+    ['GET · POST', '/notes/&lt;pk&gt;/edit/', 'note_edit', 'заповнена форма → UPDATE', 'NoteForm(instance=note) · NoteForm(request.POST, instance=note) → save()'],
+    ['GET · POST', '/notes/&lt;pk&gt;/delete/', 'note_delete', 'сторінка «Точно?» → DELETE', 'GET — підтвердження; POST — note.delete()'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">CRUD</p>
+    <h2>П’ять маршрутів — повний цикл нотатки</h2>
+    <p class="lead"><b>C</b>reate, <b>R</b>ead, <b>U</b>pdate, <b>D</b>elete. Create і Update — той самий флов форми; різниця лише в <code>instance</code>.</p>
+    <p><code>form.save()</code> сам вирішує: є <code>instance</code> з <code>pk</code> → <b>UPDATE</b>, немає → <b>INSERT</b>.</p>
+    <p class="note">Повний код усіх п’яти view — у <code>django_bootstrap_project/README.md</code>. Поглиблено: ${book('tutorials/02_first_model/modelform_and_crud/', 'ModelForm і CRUD')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">hello_app/urls.py + views.py</span>
+    <table class="tbl"><thead><tr><th>Метод</th><th>Адреса</th><th>View</th><th>Що робить</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td><span class="m ${r[0] === 'GET' ? 'GET' : 'POST'}">${r[0]}</span></td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join('')}
+    </tbody></table>
+    <pre class="log" id="out"><span class="dim">… натисни рядок</span></pre>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); const r = R[+tr.dataset.i]; $('#out', el).textContent = r[4] || 'notes = Note.objects.all()  →  render(...)'; });
+});
+
+/* 16. Три рівні рендерингу форми */
+add('tiers', 'Шаблони і вигляд', (el) => {
+  const T = {
+    t1: ['Рівень 1 · {{ form.as_p }}', [['<form method="post">', ''], ['  {% csrf_token %}', ''], ['  {{ form.as_p }}', 'ok'], ['  <button type="submit">Зберегти</button>', ''], ['</form>', '']], '~5 рядків', 'Django сам малює всі поля в <code>&lt;p&gt;</code>. Швидко, але без стилів — виглядає як документ 1995 року.'],
+    t2: ['Рівень 2 · ручний Bootstrap HTML (проєкт 1)', [['{% for field in form %}', 'warn'], ['  <div class="mb-3">', ''], ['    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>', ''], ['    {{ field }}', 'ok'], ['    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}', ''], ['    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}', ''], ['  </div>', ''], ['{% endfor %}', 'warn']], '~80 рядків', 'Повний контроль над розміткою. Класи Bootstrap — у <code>widgets</code> форми. Але на 10 форм — 10 копій цього HTML.'],
+    t3: ['Рівень 3 · crispy (проєкт 2)', [['{% load crispy_forms_tags %}', 'dim'], ['{% crispy form %}', 'ok']], '1 рядок', 'Уся розмітка описана в Python (<code>FormHelper</code> + <code>Layout</code> у <code>forms.py</code>). Шаблон — один тег. Bootstrap-класи, помилки, CSRF — автоматично.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як намалювати форму</p>
+    <h2>Три рівні рендерингу — від 1995 до dashboard</h2>
+    <p class="lead">Форма та сама — поля, перевірка, <code>is_valid()</code>, view не змінюються. Змінюється лише <b>вигляд</b>: хто пише HTML полів.</p>
+    <table class="tbl"><thead><tr><th>Рівень</th><th>HTML у шаблоні</th><th>Де Bootstrap-класи</th></tr></thead><tbody>
+      <tr><td>1 · <code>as_p</code></td><td>~5 рядків</td><td>ніде</td></tr>
+      <tr><td>2 · вручну</td><td>~80 рядків</td><td>у шаблоні + <code>widgets</code></td></tr>
+      <tr><td>3 · crispy</td><td>1 рядок</td><td>у <code>FormHelper</code></td></tr>
+    </tbody></table>
+    <p class="note">Поглиблено: ${book('04_forms_and_validation/crispy_forms_full/', 'Crispy Forms')}, ${book('tutorials/04_templates_and_forms/forms_evolution/', 'Forms Evolution')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0].split(' · ')[0]}</button>`).join('')}</div>
+    <span class="wlabel" id="wl"></span>
+    <div id="c"></div>
+    <div class="stats"><div class="stat"><span class="sl">HTML форми в шаблоні</span><span class="big" id="sz"></span></div></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); const v = T[k]; $('#wl', el).textContent = v[0]; $('#c', el).innerHTML = codeLines(v[1]); $('#sz', el).textContent = v[2]; $('#cap', el).innerHTML = v[3]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('t1');
+});
+
+/* 17. Наслідування шаблонів */
+add('inherit', 'Шаблони і вигляд', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">{% extends %} і {% block %}</p>
+    <h2>Спільне — один раз, сторінка — лише своє</h2>
+    <p class="lead">У кожної сторінки ті самі <code>&lt;head&gt;</code>, Bootstrap, navbar, повідомлення, footer. Копіювати їх у 5 шаблонів — «template soup»: змінив меню — правиш 5 файлів.</p>
+    <p><b>Проєкт 1</b>: два рівні — <code>base.html</code> → сторінка. <b>Проєкт 2</b>: три — <code>base.html</code> (HTML-оболонка) → <code>layouts/dashboard.html</code> (sidebar + topbar) → сторінка.</p>
+    <p class="note">Поглиблено: ${book('tutorials/04_templates_and_forms/template_inheritance/', 'Template Inheritance')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Рівень 1 · base.html</span>
+    ${codeLines([
+      ['<html><head> … Bootstrap CSS … </head><body>', 'dim'],
+      ['  <nav> … меню … </nav>', 'dim'],
+      ['  {% for message in messages %} … {% endfor %}', 'dim'],
+      ['  {% block content %}{% endblock %}', 'warn'],
+      ['  <footer> … </footer></body></html>', 'dim'],
+    ])}
+    <span class="wlabel">Рівень 3 · note_form.html</span>
+    ${codeLines([
+      ['{% extends "hello_app/base.html" %}', 'warn'],
+      ['{% block content %}', 'ok'],
+      ['  <h1>{{ title }}</h1>', ''],
+      ['  <form method="post"> {% csrf_token %} … </form>', ''],
+      ['{% endblock %}', 'ok'],
+    ])}
+    <p class="note">Сторінка заповнює <b>тільки</b> <code>{% block content %}</code>. Усе інше Django бере з батьківського шаблону.</p>
+  </div>`;
+});
+
+/* 18. Crispy FormHelper + Layout */
+add('crispy', 'Шаблони і вигляд', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">django-crispy-forms</p>
+    <h2>Розмітка форми — у Python</h2>
+    <p class="lead"><code>FormHelper</code> описує тег <code>&lt;form&gt;</code> і кнопки, <code>Layout</code> — дерево полів: блоки, рядки, колонки. Шаблон робить лише <code>{% crispy form %}</code>.</p>
+    <p>Валідація, <code>cleaned_data</code>, view — <b>без змін</b>. Crispy — це тільки шар вигляду.</p>
+    <p class="tip blue">Підключення: <code>pip install django-crispy-forms crispy-bootstrap5</code> → <code>"crispy_forms"</code> і <code>"crispy_bootstrap5"</code> в <code>INSTALLED_APPS</code> → <code>CRISPY_TEMPLATE_PACK = "bootstrap5"</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">crispy_notes_project · hello_app/forms.py (скорочено)</span>
+    ${codeLines([
+      ['def __init__(self, *args, user=None, **kwargs):', ''],
+      ['    super().__init__(*args, **kwargs)', ''],
+      ['    self.helper = FormHelper()', 'warn'],
+      ['    self.helper.form_method = "post"', ''],
+      ['    self.helper.layout = Layout(', 'warn'],
+      ['        Fieldset("Основна інформація",', 'ok'],
+      ['            Field("title", placeholder="Назва нотатки..."),', 'ok'],
+      ['            Row(Column("priority", css_class="col-md-4"),', 'ok'],
+      ['                Column("notebook", css_class="col-md-8"))),', 'ok'],
+      ['        Fieldset("Зміст нотатки", Field("content", rows=4)),', 'ok'],
+      ['        Fieldset("Теги та параметри", "tags", "is_pinned"),', 'ok'],
+      ['        Submit("submit", "Зберегти нотатку"),', 'warn'],
+      ['    )', 'warn'],
+    ])}
+    <div class="preview" style="font-family:var(--body);font-size:15px">
+      <b>Основна інформація</b><div style="border:1px solid #ccc;border-radius:6px;padding:6px;margin:4px 0">Заголовок</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:6px;margin:4px 0"><div style="border:1px solid #ccc;border-radius:6px;padding:6px">Пріоритет</div><div style="border:1px solid #ccc;border-radius:6px;padding:6px">Записник</div></div>
+      <b>Зміст нотатки</b><div style="border:1px solid #ccc;border-radius:6px;padding:6px 6px 26px;margin:4px 0">Текст…</div>
+      <b>Теги та параметри</b><div style="border:1px solid #ccc;border-radius:6px;padding:6px;margin:4px 0">Теги</div><div style="padding:2px 0 6px">☐ Закріпити</div>
+      <span class="btn" style="font-size:14px;padding:5px 12px">Зберегти нотатку</span>
+    </div>
+  </div>`;
+});
+
+/* 19. Context processor */
+add('context', 'Шаблони і вигляд', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Context processor</p>
+    <h2>Sidebar на кожній сторінці — без жодного рядка у view</h2>
+    <p class="lead">У dashboard зліва — записники й теги користувача. Вони потрібні на <b>кожній</b> сторінці. Передавати їх з кожної view — дублювання.</p>
+    <p><b>Context processor</b> — функція <code>(request) → dict</code>. Django викликає її для кожного <code>render()</code> і додає словник до контексту будь-якого шаблону.</p>
+    <p class="note">Поглиблено: ${book('tutorials/04_templates_and_forms/context_processor/', 'Context Processor')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">❌ Без нього — у кожній view</span>
+    ${codeLines([
+      ['return render(request, "note_list.html", {', ''],
+      ['    "notes": notes,', ''],
+      ['    "sidebar_notebooks": get_user_notebooks(request.user),  # знову', 'bad'],
+      ['    "sidebar_tags": get_user_tags(request.user),            # і знову', 'bad'],
+      ['})', ''],
+    ])}
+    <span class="wlabel">✅ hello_app/context_processors.py — один раз</span>
+    ${codeLines([
+      ['def sidebar_context(request):', ''],
+      ['    if not request.user.is_authenticated:', ''],
+      ['        return {"sidebar_notebooks": [], "sidebar_tags": []}', ''],
+      ['    return {', ''],
+      ['        "sidebar_notebooks": get_user_notebooks(request.user),', 'ok'],
+      ['        "sidebar_tags": get_user_tags(request.user),', 'ok'],
+      ['    }', ''],
+      ['', ''],
+      ['# settings.py → TEMPLATES → OPTIONS → context_processors:', 'dim'],
+      ['#     "hello_app.context_processors.sidebar_context",', 'dim'],
+    ])}
+  </div>`;
+});
+
+/* 20. Матеріали */
+add('materials', 'Що далі', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Матеріали уроку</p>
+    <h2>Два проєкти — два рефакторинги</h2>
+    <p class="lead">Урок 35 — це рефакторинг проєкту уроку 34 у два кроки. У кожного проєкту — повний покроковий <code>README.md</code>: кожна команда окремо, кожен файл повністю.</p>
+    <p class="tip green">Порядок: відкрий README → запусти готовий проєкт → пройди кроки самостійно в новій папці → звір з кодом.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">
+      <div class="card"><h3>1 · django_bootstrap_project</h3><span class="note">ModelForm, CRUD, PRG, messages, <code>base.html</code> + Bootstrap 5, Unfold-адмінка. Рівень 2 рендерингу форм.</span></div>
+      <div class="card"><h3>2 · crispy_notes_project</h3><span class="note">Три рівні шаблонів, <code>{% crispy form %}</code>, context processor, компоненти, вхід. Рівень 3.</span></div>
+      <div class="card"><h3>🗺️ Django Form Data Flow.html</h3><span class="note">Велика інтерактивна схема флову форми — у папці уроку.</span></div>
+    </div>
+    <span class="wlabel">Django-книга</span>
+    <p><a href="${BOOK}tutorials/" target="_blank" rel="noopener">Zero to Hero</a> · ${book('tutorials/02_first_model/modelform_and_crud/', 'ModelForm і CRUD')} · ${book('tutorials/04_templates_and_forms/', 'крок 4: шаблони і форми')} · ${book('04_forms_and_validation/django_forms_full/', 'Django Forms')} · ${book('05_frontend_and_templates/bootstrap_5_full/', 'Bootstrap 5')}</p>
+    <span class="wlabel">Далі в курсі</span>
+    <p>Урок 36 — ті самі нотатки як JSON API (DRF). Урок 41 — безпека: хешування паролів, JWT, OWASP. Урок 45 — архітектура: services/selectors і патерни.</p>
+  </div>`;
+});
+
+/* 21. Квіз */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['У request.POST["priority"] лежить…', ['число 2', 'рядок "2"', 'об’єкт PRIORITY', 'None'], 1, 'Браузер надсилає лише текст. Число з’явиться тільки в <code>cleaned_data</code> після <code>is_valid()</code>.'],
+    ['POST з порожнім заголовком. Що поверне view?', ['302 на список', '500', '200 — ту саму форму з помилкою', '404'], 2, '<code>is_valid()</code> = False → фінальний <code>render</code> з bound-формою: помилка біля поля, введене збережено.'],
+    ['Навіщо redirect після успішного POST?', ['Так швидше', 'Щоб F5 не створив дублікат', 'Без нього не збережеться', 'Для SEO'], 1, 'Post/Redirect/Get: останнім запитом стає безпечний GET.'],
+    ['Форму без {% csrf_token %} відправили POST-ом. Результат?', ['Збережеться', '403 Forbidden', '404', 'Помилка в формі'], 1, '<code>CsrfViewMiddleware</code> відхиляє запит ще до view.'],
+    ['Як ModelForm знає, робити INSERT чи UPDATE?', ['За методом запиту', 'За наявністю instance з pk', 'За назвою view', 'Завжди INSERT'], 1, '<code>NoteForm(request.POST, instance=note)</code> → <code>save()</code> оновить цю нотатку.'],
+    ['Що змінюється при переході з ручного HTML на {% crispy form %}?', ['Валідація', 'View', 'Лише вигляд (розмітка полів)', 'Модель'], 2, 'Crispy — шар презентації. Поля, перевірки й view ті самі.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Шість питань без коду</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 22. Підсумок */
+add('summary', 'Перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Браузер шле <b>рядки</b>. У базу йде тільки <code>cleaned_data</code> після <code>is_valid()</code>.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Одна view — три результати: GET → 200, POST з помилкою → 200, POST успіх → <b>302</b>.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span><b>PRG</b>: після успіху — redirect, а «Збережено!» — через <code>messages</code>.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Змінює дані — тільки <b>POST</b> з <code>{% csrf_token %}</code>.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Вигляд окремо від логіки: <code>{% extends %}</code>, crispy, context processor.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['Наївний request.POST → сім пасток', 'ModelForm: поля з моделі', 'is_valid() → cleaned_data або errors', 'Флов: GET / POST-успіх / POST-помилка', 'PRG + messages', 'CSRF і видалення лише POST-ом', 'base.html → dashboard → сторінка', '{% crispy form %} + context processor'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

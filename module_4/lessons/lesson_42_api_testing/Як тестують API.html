@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як тестують API</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як тестують API» (урок 42) --- */
+.fn.c-w { border-left-color: var(--warn); }
+.pdots { font-family: var(--mono); font-size: 22px; letter-spacing: 3px; min-height: 34px; word-break: break-all; line-height: 1.3; }
+.pdots .p { color: var(--ok); }
+.pdots .f { color: var(--bad); font-weight: 800; }
+.pyr { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pyl { background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px; text-align: center; display: flex; flex-direction: column; font-size: 15px; transition: background .2s, border-color .2s; }
+.pyl span { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.pyl.on { border-color: var(--ok); background: var(--ok-soft); }
+.flow button.node { font: inherit; color: inherit; width: 100%; }
+.card h3, .card .note { overflow-wrap: anywhere; }
+.card .pill { white-space: normal; display: inline; line-height: 1.6; }
+.cards { min-width: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як тестують API</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const FAPI = 'https://nikoriakviktor.github.io/news_hub/';
+const fbook = (path, text) => `<a href="${FAPI}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* Справжні дані news_hub (урок 42): тестова новина з tests/integration/test_crud.py і відповіді застосунку */
+const NEW = {title: 'Гривня зміцнилася до долара на міжбанку', url: 'https://www.rbc.ua/ukr/news/hryvnia-777.html', published_time: '09:05'};
+const J = o => JSON.stringify(o, null, 2);
+const R201 = {title: NEW.title, url: NEW.url, source: 'rbc.ua', lang: 'uk', category: 'Новини', published_time: '09:05:00', id: 1, scraped_at: '2026-12-05T00:47:47'};
+const R409 = {detail: 'новина з url https://www.rbc.ua/ukr/news/hryvnia-777.html уже є'};
+const R422 = {detail: [
+  {type: 'string_too_short', loc: ['title'], msg: 'String should have at least 10 characters', input: 'Коротко'},
+  {type: 'value_error', loc: ['url'], msg: 'Value error, очікуємо новину з rbc.ua', input: 'https://example.com/ukr/news/x.html'}]};
+const R404 = {detail: 'новини 999 немає'};
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Навіщо тести', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 42 · Тестування API (pytest + httpx)</p>
+    <h1>Як тестують API</h1>
+    <p class="lead">Тест — це маленька програма, яка <span class="key">сама</span> надсилає запит у твій API і <span class="key">сама</span> перевіряє відповідь. Сотні таких перевірок — за кілька секунд, після кожної зміни коду.</p>
+    <p>Приклад — наш агрегатор <code>news_hub</code>: було 41 тест у трьох файлах, після уроку — 86 у десяти. І нові тести знайшли в коді уроків 37–40 <b>чотири помилки</b>.</p>
+    <p class="tip">Головне речення: <span class="key">тест = запит + перевірка</span>. pytest знаходить і запускає тести, <code>TestClient</code> шле запит у застосунок без мережі, <code>assert</code> каже «так» або «ні».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни — і один тест пройде весь шлях</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Вісім кроків між <code>pytest</code> у терміналі і зеленою крапкою. Натисни «Запустити».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити pytest</button></div>
+  </div>`;
+  const N = [
+    ['⌨️', 'pytest', 'шукає файли test_*.py і функції test_*'],
+    ['🧰', 'Фікстура client', 'свіжа тестова база + підміни'],
+    ['🧪', 'Тест', 'client.post("/api/news", json=NEW)'],
+    ['🔌', 'TestClient', 'HTTP-запит без мережі й без uvicorn'],
+    ['⚙️', 'FastAPI news_hub', 'middleware → маршрут → create_news'],
+    ['💾', 'SQLite у пам’яті', 'INSERT INTO news … → COMMIT'],
+    ['📨', 'Відповідь', '201 + JSON з id і полями з URL'],
+    ['✅', 'assert', 'response.status_code == 201 → «.»'],
+  ];
+  const C = [
+    'Ти пишеш у терміналі <code>pytest</code>. Він збирає <b>86 тестів</b> з папки <code>tests/</code> — за іменами файлів і функцій.',
+    'Тест просить параметр <code>client</code> — pytest викликає однойменну <b>фікстуру</b>: порожня база SQLite, fakeredis, скрапер-заглушка.',
+    'Сам тест — звичайна функція: зробити запит і перевірити відповідь. Тут — <code>test_create_returns_201_with_id_and_derived_fields</code>.',
+    '<code>TestClient</code> — HTTP-клієнт, який замість мережі <b>викликає застосунок напряму</b>. Сервер запускати не треба.',
+    'Запит проходить <b>справжній</b> код застосунку: middleware, маршрут, перевірку Pydantic, ендпоінт <code>create_news</code>.',
+    'Репозиторій пише рядок у <b>тестову</b> базу — SQLite у пам’яті. Після тесту вона зникне.',
+    'Застосунок повертає <code>201 Created</code> і JSON: <code>id=1</code>, <code>source="rbc.ua"</code>, <code>lang="uk"</code>, <code>category="Новини"</code>.',
+    '<code>assert</code> порівнює відповідь з очікуванням. Збіглося — pytest друкує зелену крапку. Ні — <b>FAILED</b> і що саме не так.',
+  ];
+  $('#fl', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${esc(n[2])}</span></span></div>`).join('');
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      nodes[i].classList.add('on'); $('#cap', el).innerHTML = C[i];
+      await sleep(1500); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 2. Проблема: «у /docs працює» */
+add('problem', 'Навіщо тести', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема</p>
+    <h2>«Я натиснув у /docs — працює»</h2>
+    <p class="lead">Ти змінив один рядок в <code>api.py</code> — прибрав <code>status_code=201</code> з декоратора. Відкриваєш <code>/docs</code>, натискаєш «Execute» — новина створилась, JSON гарний. Здається, все добре.</p>
+    <p>Але клієнти API (бот, фронтенд, Postman-колекція) чекали <b>201</b>, а отримують <b>200</b>. Око цього не помітить. Тест — помітить одразу.</p>
+    <p class="tip">🔮 Передбач: що покаже <code>/docs</code>, а що — <code>pytest</code>? Потім натисни кнопки.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Зміна в news_hub/api.py</span>
+    <pre class="log"><span class="bad">-@app.post("/api/news", response_model=NewsOut, status_code=status.HTTP_201_CREATED,</span>
+<span class="ok">+@app.post("/api/news", response_model=NewsOut,</span></pre>
+    <div class="controls"><button class="btn ghost" id="docs" type="button">Перевірити руками в /docs</button><button class="btn" id="test" type="button">Запустити pytest tests/integration/test_crud.py</button></div>
+    <pre class="log" id="out"><span class="dim">… тут буде результат</span></pre>
+    <div class="caption" id="cap">Обидві перевірки — по тому самому коду.</div>
+  </div>`;
+  $('#docs', el).onclick = () => {
+    ctx.run++;
+    $('#out', el).innerHTML = `<span class="dim">POST /api/news  (Swagger UI → Execute)</span>\n<span class="ok">Code 200</span>\n${esc(J({title: NEW.title, id: 1, source: 'rbc.ua', lang: 'uk', category: 'Новини'}))}`;
+    $('#cap', el).innerHTML = '<span class="pill ok">виглядає нормально</span> Новина є, поля правильні. Що код змінився з 201 на 200 — легко не помітити. А завтра ти вже й не будеш перевіряти цей ендпоінт руками.';
+  };
+  $('#test', el).onclick = async () => {
+    const my = ++ctx.run;
+    $('#out', el).innerHTML = '<span class="dim">$ pytest -q tests/integration/test_crud.py</span>\n';
+    await sleep(500); if (my !== ctx.run) return;
+    $('#out', el).innerHTML += `<span class="bad">F</span><span class="ok">........</span>                                                [100%]
+<span class="dim">    def test_create_returns_201_with_id_and_derived_fields(client):
+        response = client.post("/api/news", json=NEW)</span>
+<span class="bad">&gt;       assert response.status_code == 201
+E       assert 200 == 201
+E        +  where 200 = &lt;Response [200 OK]&gt;.status_code</span>
+
+<span class="bad">FAILED tests/integration/test_crud.py::test_create_returns_201_with_id_and_derived_fields
+1 failed, 8 passed in 0.32s</span>`;
+    $('#cap', el).innerHTML = '<span class="pill bad">тест червоний</span> pytest показав <b>який</b> тест, <b>який</b> рядок і <b>що</b> прийшло (200) замість очікуваного (201). Це справжній вивід — ми зробили саме цю зміну і запустили тести уроку.';
+  };
+});
+
+/* 3. Руками vs автоматично */
+add('manual', 'Навіщо тести', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Як би ти це розв’язав?</p>
+    <h2>Перевіряти руками — чи написати перевірку один раз</h2>
+    <p class="lead">Наївний шлях: після кожної зміни відкрити <code>/docs</code> або Postman і прокликати все. Поки ендпоінтів три — терпимо.</p>
+    <p>У <code>news_hub</code> вже 9 шляхів і десятки випадків: 201, 409, 422, 404, кеш HIT/MISS, rate limit 429, помилки мережі. Руками це — пів години. І ти неминуче щось пропустиш.</p>
+    <p class="tip green">Автоматичний тест пишеш <b>один раз</b>. Далі він перевіряє той самий випадок щоразу, за мілісекунди, і ніколи не «забуває».</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Порахуй сам</span>
+    <div class="range"><span>Випадків перевірити</span><input type="range" id="n" min="5" max="120" value="86"><b id="nv">86</b></div>
+    <div class="range"><span>Змін коду на тиждень</span><input type="range" id="k" min="1" max="60" value="20"><b id="kv">20</b></div>
+    <div class="stats">
+      <div class="stat"><span class="sl">Руками (≈30 с на випадок)</span><span class="big" id="man"></span></div>
+      <div class="stat"><span class="sl">pytest (86 тестів ≈ 3 с)</span><span class="big" id="aut"></span></div>
+    </div>
+    <table class="tbl"><thead><tr><th></th><th>Руками</th><th>Тест</th></tr></thead><tbody>
+      <tr><td>Повторюваність</td><td>щоразу трохи інакше</td><td>завжди однаково</td></tr>
+      <tr><td>Що перевіряє</td><td>що «на око» правильно</td><td>кожне поле, статус, заголовок</td></tr>
+      <tr><td>Хто запускає</td><td>ти, коли згадаєш</td><td>ти, перед комітом, і CI (урок 51)</td></tr>
+      <tr><td>Документація</td><td>у голові</td><td>тест показує, як API має поводитись</td></tr>
+    </tbody></table>
+  </div>`;
+  const fmt = s => s >= 3600 ? `${(s / 3600).toFixed(1)} год` : s >= 60 ? `${Math.round(s / 60)} хв` : `${Math.round(s)} с`;
+  const draw = () => {
+    const n = +$('#n', el).value, k = +$('#k', el).value;
+    $('#nv', el).textContent = n; $('#kv', el).textContent = k;
+    $('#man', el).textContent = fmt(n * 30 * k);
+    $('#aut', el).textContent = fmt(3 * n / 86 * k);
+  };
+  $('#n', el).oninput = draw; $('#k', el).oninput = draw; draw();
+});
+
+/* 4. Історія */
+add('history', 'Навіщо тести', (el, ctx) => {
+  const T = [
+    ['2001', 'unittest у Python 2.1', 'Модуль <code>unittest</code> потрапляє у стандартну бібліотеку. Ідея — з xUnit (JUnit для Java): класи-тести, методи <code>assertEqual</code>, <code>setUp</code>.'],
+    ['2004', 'py.test', 'Хольгер Крекель починає <b>py.test</b>: тест — звичайна функція, перевірка — звичайний <code>assert</code>. Без класів і десятка методів <code>assertXxx</code>.'],
+    ['2010', 'pytest 2.0', 'pytest стає окремим пакетом. Фікстури, <code>parametrize</code>, плагіни (pytest-cov, pytest-asyncio…) — сьогодні це стандарт де-факто в Python.'],
+    ['2018', 'FastAPI', 'FastAPI отримує <code>TestClient</code> від Starlette: запит у застосунок без запуску сервера.'],
+    ['Сьогодні', 'httpx', '<b>httpx</b> від команди Encode (автори Starlette і Django REST Framework) — HTTP-клієнт з sync і async API. Через <code>ASGITransport</code> він теж уміє ходити в застосунок напряму.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Історія</p>
+    <h2>Звідки взялись pytest і TestClient</h2>
+    <p class="lead">Автоматичні тести старші за Python-веб. Проблема завжди та сама: код міняється — і хтось має швидко сказати, що старе ще працює.</p>
+    <p>pytest переміг, бо зробив тести <b>простими</b>: функція + <code>assert</code>. Ним тестують сам FastAPI, Pydantic, httpx, requests — і наш <code>news_hub</code>.</p>
+    <p class="tip blue">Django має свій <code>manage.py test</code> на базі <code>unittest</code>; pytest туди підключається через <code>pytest-django</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Від unittest до httpx</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:70px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1500); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 5. Інструменти і слабкі місця */
+add('tools', 'Навіщо тести', (el) => {
+  const W = [
+    ['🟢 Зелене ≠ правильне', 'Тести уроку 40 були зелені — а в коді сиділо чотири помилки.', 'Тест конвеєра, фейк-сервер, межові значення, мінімальні версії'],
+    ['🎭 Мок може збрехати', 'Мок відповідає тим, що йому сказали. Код між запитом і рядком HTML під ним не виконується.', 'Фейк: локальний HTTP-сервер TestServer'],
+    ['🎲 «Плаваючі» тести', 'Тест ходить в інтернет: сьогодні rbc.ua відповів, завтра — 403.', 'Мережа в тестах — лише мок або локальний сервер'],
+    ['🐢 Повільні тести не запускають', 'Якщо набір іде хвилину, після кожної зміни його вже ніхто не запускає.', 'pytest -m unit — менше секунди'],
+    ['💯 Погоня за 100%', 'Покриття каже, які рядки виконались, а не що вони правильні.', 'Червоний рядок — питання «а що тут має статися?»'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чим перевіряють API · чесно про мінуси</p>
+    <h2>Postman, unittest, pytest — і де тести підводять</h2>
+    <table class="tbl"><thead><tr><th></th><th>/docs руками</th><th>Postman + newman</th><th>pytest + TestClient</th></tr></thead><tbody>
+      <tr><td>Без запуску сервера</td><td>❌</td><td>❌</td><td>✅</td></tr>
+      <tr><td>Окрема тестова база</td><td>❌</td><td>❌ (та сама)</td><td>✅ на кожен тест</td></tr>
+      <tr><td>Підміна мережі</td><td>❌</td><td>❌</td><td>✅ mock / fake</td></tr>
+      <tr><td>Автоматично в CI</td><td>❌</td><td>✅</td><td>✅</td></tr>
+      <tr><td>Коли</td><td>подивитись</td><td>перевірити живий сервер</td><td>після кожної зміни</td></tr>
+    </tbody></table>
+    <p class="note">Postman-колекцію з перевірками ми робили в уроці 38 — вона лишається для живого сервера.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">П’ять слабких місць (натисни — що з цим робимо)</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Наш проєкт', (el, ctx) => {
+  const P = [
+    ['37', 'парсер з типами; NewsItem на Pydantic', 'test_models.py'],
+    ['38', 'FastAPI: GET /api/news, POST /api/scrape, /docs', 'test_api.py, TestClient'],
+    ['39', 'SQLAlchemy, CRUD, Alembic', 'dependency_overrides[get_db]'],
+    ['40', 'middleware, кеш і rate limit на Redis', 'test_redis.py, fakeredis · 41 тест'],
+    ['42', 'тести: unit / integration, фікстури, мок і фейк, httpx, покриття', '86 тестів · 99% · 4 знайдені помилки'],
+    ['44 →', 'Gemini, Telegram-бот, Docker, CI', 'LLM API — ще одна межа для моку'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>news_hub: сьогодні змінюється не код, а його тести</h2>
+    <p class="lead">Агрегатор новин з rbc.ua росте з уроку 37. Сьогодні він ззовні не змінюється — змінюється папка <code>tests/</code>: шість рефакторингів.</p>
+    <p>Що старі тести <b>не</b> робили: код мережі (<code>fetch_one</code>) не виконувався жодного разу; справжній <code>get_db</code> — теж; парсер і модель разом не запускав ніхто; звіт покриття показував 88% — і навіть ця цифра неточна.</p>
+    <p class="tip green">Наприкінці: <b>86 тестів</b> (39 unit + 47 integration), покриття рядків і гілок <b>99%</b>, і чотири виправлені помилки: битий байт, <code>fakerbc.ua</code>, час з ISO-рядка, bs4 4.12.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Як ріс news_hub і його тести</span>
+    <div class="flow">${P.map(p => `<div class="node"><span class="ic mono" style="font-size:15px;width:44px">${p[0]}</span><span><span class="nt">${esc(p[1])}</span><br><span class="nd">${esc(p[2])}</span></span></div>`).join('')}</div>
+    <div class="stats"><div class="stat"><span class="sl">Тестів</span><span class="big" id="c1">41</span></div><div class="stat"><span class="sl">Файлів</span><span class="big" id="c2">3</span></div><div class="stat"><span class="sl">Покриття</span><span class="big" id="c3">88%</span></div></div>
+    <div class="controls"><button class="btn" id="go" type="button">Урок 40 → урок 42</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(700); if (my !== ctx.run) return; }
+    for (let t = 41; t <= 86; t++) { $('#c1', el).textContent = t; $('#c2', el).textContent = Math.round(3 + (t - 41) / 45 * 7); $('#c3', el).textContent = Math.round(88 + (t - 41) / 45 * 11) + '%'; await sleep(25); if (my !== ctx.run) return; }
+  };
+});
+
+/* 7. Папка tests/ */
+add('tree', 'Наш проєкт', (el) => {
+  const F = [
+    ['', 'tests/', null],
+    ['├── ', 'conftest.py', ['спільне', 'Фікстура <code>html("…")</code> — вміст збереженої сторінки; хук <code>pytest_collection_modifyitems</code> ставить маркер <code>unit</code>/<code>integration</code> за назвою папки.']],
+    ['├── ', 'factories.py', ['дані', '<code>make_raw(**зміни)</code> — сира новина з правильними значеннями. У тесті видно лише поле, яке він перевіряє.']],
+    ['├── ', 'fixtures/*.html', ['дані', '<code>rbc_newsline_item.html</code> — справжній фрагмент стрічки rbc.ua; <code>demo_newsline.html</code> — демо-розмітка з <code>&lt;time datetime&gt;</code>.']],
+    ['├── ', 'unit/', null],
+    ['│   ├── ', 'test_parser.py, test_models.py', ['unit', 'Парсер на збережених сторінках, модель <code>NewsItem</code> на межових значеннях. Без бази, Redis і мережі.']],
+    ['│   ├── ', 'test_pipeline.py', ['unit', '<b>Конвеєр</b>: те, що дає парсер, модель має прийняти. Знайшов помилку з часом у форматі ISO.']],
+    ['│   └── ', 'test_scraper.py', ['unit', '<code>fetch_one</code> з мережею під <b>моком</b>: 200, 403, тайм-аут, обрив. І правило «patch where used».']],
+    ['└── ', 'integration/', null],
+    ['    ├── ', 'conftest.py', ['спільне', 'Фікстури <code>client</code> (TestClient) і <code>aclient</code> (httpx.AsyncClient); клас <code>TestDatabase</code>: SQLite у пам’яті + <code>dependency_overrides</code>.']],
+    ['    ├── ', 'test_api.py, test_crud.py', ['integration', 'Ендпоінти цілком: статуси 200/201/204/404/409/422, тіла JSON, фільтри, що записано в базу.']],
+    ['    ├── ', 'test_redis.py', ['integration', 'Кеш MISS → HIT, інвалідація, rate limit 429, фонові задачі (fakeredis).']],
+    ['    ├── ', 'test_async_api.py', ['integration', '<code>httpx.AsyncClient</code>: одночасні запити через <code>asyncio.gather</code>.']],
+    ['    ├── ', 'test_db.py', ['integration', 'Справжній <code>get_db</code>: COMMIT при успіху, ROLLBACK при винятку.']],
+    ['    └── ', 'test_scraper_server.py', ['integration', '<b>Фейк</b>: локальний aiohttp-сервер на 127.0.0.1. Знайшов битий байт.']],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · карта файлів</p>
+    <h2>tests/: шари замість трьох файлів поруч</h2>
+    <p class="lead">Було: <code>test_models.py</code>, <code>test_api.py</code>, <code>test_redis.py</code> поруч. Щоб перевірити одну функцію парсера, pytest однаково піднімав застосунок, базу й Redis.</p>
+    <div class="caption" id="cap">Натисни файл у дереві праворуч.</div>
+    <p class="note">Поглиблено: ${fbook('tutorials/05_api_testing/test_layers/', '5 · Шари тестів')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">news_hub/tests — урок 42</span>
+    <div class="tree">${F.map((f, i) => f[2] ? `<button type="button" data-i="${i}">${esc(f[0] + f[1])}</button>` : `<span class="dirn">${esc(f[0] + f[1])}</span>`).join('')}</div>
+  </div>`;
+  $$('.tree button', el).forEach(b => b.onclick = () => {
+    $$('.tree button', el).forEach(x => x.classList.toggle('sel', x === b));
+    const f = F[+b.dataset.i];
+    $('#cap', el).innerHTML = `<span class="pill ${f[2][0] === 'unit' ? 'ok' : f[2][0] === 'integration' ? 'info' : 'wait'}">${f[2][0]}</span> <b>${esc(f[1])}</b> — ${f[2][1]}`;
+  });
+});
+
+/* 8. pytest: assert і пошук тестів */
+add('assert', 'Основи pytest', (el) => {
+  const NAMES = [
+    ['tests/integration/test_api.py', true, 'Файл <code>test_*.py</code> у <code>testpaths = tests</code> — pytest його збере.'],
+    ['tests/unit/parser_test.py', true, 'Теж збере: за замовчуванням pytest шукає <code>test_*.py</code> <b>і</b> <code>*_test.py</code>.'],
+    ['tests/check_api.py', false, 'Ні: ім’я не підходить під шаблон. Тести в ньому мовчки не запустяться.'],
+    ['def test_health(client):', true, 'Функція з префіксом <code>test</code> — це тест.'],
+    ['def health_test(client):', false, 'Ні: для функцій pytest дивиться на <b>префікс</b> <code>test</code>. Ця функція тестом не є.'],
+    ['def fake_scraper(pages):', false, 'Допоміжна функція з <code>conftest.py</code> — не тест, і це правильно.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">pytest: основа</p>
+    <h2>Тест — функція з assert</h2>
+    <p class="lead">pytest сам <b>знаходить</b> тести за іменами і запускає їх. Ніяких класів і реєстрацій: функція <code>test_…</code>, а в ній звичайний <code>assert</code>.</p>
+    ${codeLines([
+      ['# tests/integration/test_api.py', 'dim'],
+      ['def test_health(client: TestClient) -> None:', ''],
+      ['    assert client.get("/health").json() == {"status": "ok"}', 'ok'],
+    ])}
+    <p>Коли <code>assert</code> падає, pytest показує <b>обидва</b> значення: <code>assert 200 == 201</code>, <code>where 200 = &lt;Response [200 OK]&gt;.status_code</code>. Не треба <code>print</code>, щоб зрозуміти, що прийшло.</p>
+    <p class="note">У <code>pytest.ini</code>: <code>testpaths = tests</code> (де шукати), <code>pythonpath = .</code> (щоб працював <code>import news_hub</code>).</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Збере pytest чи ні? Натисни</span>
+    <div class="tree">${NAMES.map((n, i) => `<button type="button" data-i="${i}">${esc(n[0])}</button>`).join('')}</div>
+    <div class="caption" id="cap">Спершу вгадай, потім натисни.</div>
+    <span class="wlabel">Справжній прогін тестів news_hub</span>
+    <pre class="log">$ pytest -q
+<span class="ok">......................................................................................</span>  [100%]
+<span class="ok">86 passed in 2.89s</span>
+<span class="dim">$ pytest -q tests/unit/test_parser.py</span>
+<span class="ok">9 passed in 0.05s</span></pre>
+    <p class="note">Час залежить від машини. Крапка — тест пройшов, <code>F</code> — впав, <code>E</code> — помилка у фікстурі.</p>
+  </div>`;
+  $$('.tree button', el).forEach(b => b.onclick = () => {
+    $$('.tree button', el).forEach(x => x.classList.toggle('sel', x === b));
+    const n = NAMES[+b.dataset.i];
+    $('#cap', el).innerHTML = `<span class="pill ${n[1] ? 'ok' : 'bad'} pop">${n[1] ? '✔ збере' : '✘ пропустить'}</span> ${n[2]}`;
+  });
+});
+
+/* 9. Фікстури */
+add('fixtures', 'Основи pytest', (el, ctx) => {
+  const CODE = [
+    ['@pytest.fixture', 'warn'],
+    ['def client() -> Iterator[TestClient]:', ''],
+    ['    db = TestDatabase()                     # нова SQLite у пам\'яті', ''],
+    ['    db.install()                            # dependency_overrides', ''],
+    ['    with TestClient(app) as c:              # lifespan: Redis', ''],
+    ['        c.portal.call(db.create_tables)', ''],
+    ['        c.portal.call(app.state.redis.flushdb)', ''],
+    ['        yield c                             # ← тут виконується тест', 'ok'],
+    ['        c.portal.call(db.engine.dispose)', ''],
+    ['    app.dependency_overrides.clear()        # прибрати підміни', ''],
+  ];
+  const ST = [
+    [[0, 1], 'Тест <code>test_health(client)</code> просить параметр <code>client</code>. pytest шукає фікстуру з <b>таким самим іменем</b> — у <code>conftest.py</code>.'],
+    [[2, 3], '<b>Підготовка:</b> нова база SQLite у пам’яті і підміни залежностей застосунку.'],
+    [[4, 5, 6], 'Запускаємо застосунок (<code>lifespan</code> створює клієнт Redis), створюємо таблиці, чистимо Redis.'],
+    [[7], '<code>yield c</code> — фікстура <b>віддає</b> клієнта тесту і чекає. Зараз виконується сам тест.'],
+    [[8, 9], '<b>Прибирання</b> після тесту — навіть якщо тест упав: закрити базу, прибрати підміни.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Фікстури</p>
+    <h2>Фікстура: свіже оточення для кожного тесту</h2>
+    <p class="lead">Кожному API-тесту потрібно одне й те саме: порожня база, чистий Redis, клієнт. Копіювати це в кожен тест — погано. Фікстура робить підготовку <b>один раз</b>, а pytest викликає її сам — <b>за іменем параметра</b>.</p>
+    <p>Код <b>до</b> <code>yield</code> — підготовка, код <b>після</b> — прибирання. За замовчуванням фікстура створюється заново для <b>кожного</b> тесту, тож тести не бачать даних один одного.</p>
+    <p class="tip blue">Ще одна фікстура уроку: <code>html("demo_newsline")</code> → вміст <code>tests/fixtures/demo_newsline.html</code>. Тест парсера працює на <b>справжній</b> збереженій сторінці, а не на рядку, який автор придумав сам.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    ${codeLines(CODE, 'fx')}
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>`;
+  let i = 0;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $$('#fx .ln', el).forEach((ln, j) => ln.classList.toggle('pick', ST[i][0].includes(j)));
+    $('#cap', el).innerHTML = ST[i][1];
+    $('#wl', el).textContent = `tests/integration/conftest.py · крок ${i + 1} / ${ST.length}`;
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < ST.length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 10. parametrize */
+add('parametrize', 'Основи pytest', (el) => {
+  const P = [
+    ['get', '/api/news', 'params={"limit": 0}', 'limit', {type: 'greater_than_equal', loc: ['query', 'limit'], msg: 'Input should be greater than or equal to 1', input: '0'}],
+    ['get', '/api/news', 'params={"lang": "en"}', 'lang', {type: 'literal_error', loc: ['query', 'lang'], msg: "Input should be 'uk' or 'ru'", input: 'en'}],
+    ['post', '/api/scrape', 'json={"mode": "fast"}', 'mode', {type: 'literal_error', loc: ['body', 'mode'], msg: "Input should be 'async' or 'sequential'", input: 'fast'}],
+    ['post', '/api/scrape', 'json={"pages": ["https://example.com/"]}', 'pages', {type: 'value_error', loc: ['body', 'pages'], msg: 'Value error, сервер завантажує лише сторінки rbc.ua, а не example.com', input: ['https://example.com/']}],
+    ['post', '/api/scrape', 'json={"pages": ["https://fakerbc.ua/"]}', 'pages', {type: 'value_error', loc: ['body', 'pages'], msg: 'Value error, сервер завантажує лише сторінки rbc.ua, а не fakerbc.ua', input: ['https://fakerbc.ua/']}],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">parametrize</p>
+    <h2>Один тест — таблиця випадків</h2>
+    <p class="lead">П’ять неправильних запитів, і кожен має дати <b>422</b> з помилкою в потрібному полі. П’ять майже однакових тестів? Ні: один тест і таблиця.</p>
+    ${codeLines([
+      ['@pytest.mark.parametrize(("method", "url", "kwargs", "field"), [', 'warn'],
+      ['    ("get", "/api/news", {"params": {"limit": 0}}, "limit"),', ''],
+      ['    ...                                          # ще 4 рядки', 'dim'],
+      ['])', 'warn'],
+      ['def test_bad_input_is_422(client, method, url, kwargs, field):', ''],
+      ['    response = getattr(client, method)(url, **kwargs)', ''],
+      ['    assert response.status_code == 422', 'ok'],
+      ['    assert response.json()["detail"][0]["loc"][-1] == field', 'ok'],
+    ])}
+    <p class="tip">pytest робить з таблиці <b>5 окремих тестів</b> з іменами <code>test_bad_input_is_422[get-/api/news-kwargs0-limit]</code>… Упав один рядок — інші все одно перевіряться.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни рядок — справжня відповідь застосунку</span>
+    <table class="tbl"><thead><tr><th>Запит</th><th>Тіло / параметри</th><th>field</th></tr></thead><tbody>
+      ${P.map((p, i) => `<tr class="click" data-i="${i}"><td><span class="m ${p[0].toUpperCase()}">${p[0].toUpperCase()}</span> <span class="mono">${p[1]}</span></td><td class="mono" style="font-size:13px">${esc(p[2])}</td><td class="mono">${p[3]}</td></tr>`).join('')}
+    </tbody></table>
+    <pre class="log" id="out"><span class="dim">… натисни рядок</span></pre>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => {
+    $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr));
+    const p = P[+tr.dataset.i];
+    $('#out', el).innerHTML = `<span class="warn">HTTP 422</span>  detail[0]:\n${esc(J(p[4]))}\n<span class="ok">loc[-1] == "${p[3]}" → PASSED</span>`;
+  });
+});
+
+/* 11. Піраміда і маркери */
+add('pyramid', 'Основи pytest', (el, ctx) => {
+  const RUN = {
+    unit: ['pytest -q -m unit', '39 passed, 47 deselected in 0.57s', 'Лише швидкі: парсер, модель, конвеєр, скрапер під моком. Запускай після <b>кожної</b> зміни.'],
+    integration: ['pytest -q -m integration', '47 passed, 39 deselected in 2.60s', 'Застосунок цілком: API + SQLite + fakeredis + локальний HTTP-сервер.'],
+    all: ['pytest -q', '86 passed in 2.89s', 'Усе разом — перед комітом і в CI (урок 51).'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Піраміда тестів</p>
+    <h2>Багато швидких, менше повільних</h2>
+    <p class="lead"><b>Unit</b> — одна функція чи клас, без бази, Redis і мережі. <b>Integration</b> — застосунок разом з базою, Redis, HTTP. Нагорі — перевірка живого сервера (Postman, урок 38): найповільніша, її найменше.</p>
+    <p>Маркер ставить сама папка — хук у <code>tests/conftest.py</code>:</p>
+    ${codeLines([
+      ['def pytest_collection_modifyitems(items):', ''],
+      ['    for item in items:', ''],
+      ['        for layer in ("unit", "integration"):', ''],
+      ['            if f"{Path(\'tests\') / layer}" in str(item.path):', ''],
+      ['                item.add_marker(getattr(pytest.mark, layer))', 'ok'],
+    ])}
+    <p class="note">Маркери оголошено в <code>pytest.ini</code> (<code>markers = unit: … integration: …</code>) — інакше pytest попередить про невідомий маркер.</p>
+  </div>
+  <div class="widget">
+    <div class="pyr">
+      <div class="pyl" data-k="e2e" style="width:36%"><b>живий сервер</b><span>Postman / newman</span></div>
+      <div class="pyl" data-k="integration" style="width:66%"><b>integration · 47</b><span>tests/integration/</span></div>
+      <div class="pyl" data-k="unit" style="width:96%"><b>unit · 39</b><span>tests/unit/</span></div>
+    </div>
+    <div class="controls">${Object.keys(RUN).map(k => `<button class="btn ghost t" data-k="${k}" type="button">${RUN[k][0].replace('pytest -q', 'pytest').trim()}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = async k => {
+    const my = ++ctx.run, r = RUN[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('.pyl', el).forEach(p => p.classList.toggle('on', k === 'all' ? p.dataset.k !== 'e2e' : p.dataset.k === k));
+    const n = k === 'unit' ? 39 : k === 'integration' ? 47 : 86;
+    $('#cap', el).innerHTML = r[2];
+    for (let d = 0; d <= n; d += 3) { $('#out', el).innerHTML = `<span class="dim">$ ${r[0]}</span>\n<span class="ok">${'.'.repeat(Math.min(d, n))}</span>`; await sleep(25); if (my !== ctx.run) return; }
+    $('#out', el).innerHTML = `<span class="dim">$ ${r[0]}</span>\n<span class="ok">${'.'.repeat(n)}</span>\n<span class="ok">${r[1]}</span>`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('unit');
+});
+
+/* 12. АРХІТЕКТУРА — карта компонентів */
+add('arch', 'Архітектура тесту', (el) => {
+  const A = {
+    pytest: ['⌨️', 'pytest', 'c-g', 'pytest.ini', 'команду <code>pytest -m unit</code>', 'зібрані тести, маркери, звіт: крапки / FAILED', 'Збирає тести за іменами, викликає фікстури, ловить падіння <code>assert</code> і друкує звіт.'],
+    test: ['🧪', 'Тест', 'c-g', 'tests/integration/test_crud.py', 'фікстуру <code>client</code> (за іменем параметра)', 'нічого — або AssertionError', 'Описує <b>один</b> випадок: запит + очікування. <code>test_same_url_twice_is_409</code>: двічі POST тієї самої новини → 409, у базі одна.'],
+    fixture: ['🧰', 'Фікстура client', 'c-g', 'tests/integration/conftest.py', 'нічого', '<code>TestClient</code>, поки тест працює (yield)', 'Готує свіжий світ для тесту: <code>TestDatabase</code>, підміни, таблиці, чистий Redis — і прибирає після.'],
+    tc: ['🔌', 'TestClient / httpx.AsyncClient', 'c-g', 'fastapi.testclient / httpx', '<code>client.post("/api/news", json=NEW)</code>', 'об’єкт Response: <code>.status_code</code>, <code>.json()</code>, <code>.headers</code>', 'HTTP-клієнт без мережі: формує справжній HTTP-запит і передає його застосунку <b>напряму</b> через ASGI.'],
+    mw: ['🧅', 'Middleware', 'c-s', 'news_hub/middleware.py', 'кожен запит', 'відповідь + <code>X-Request-ID</code>, <code>X-Process-Time</code>; 429 при перевищенні ліміту', 'Справжній код застосунку. Rate limit на <code>POST /api/scrape</code>, інвалідація кешу після запису.'],
+    api: ['🧭', 'Ендпоінт', 'c-s', 'news_hub/api.py', 'перевірене тіло (<code>NewsCreate</code>) + залежності', 'рядок <code>NewsRow</code> → JSON або HTTPException (404/409/422)', '<code>create_news</code>, <code>get_news</code>, <code>scrape</code>… Саме їх ми тестуємо.'],
+    model: ['🛃', 'NewsItem', 'c-s', 'news_hub/models.py', 'сирі рядки: title, url, published_time', 'перевірену новину або ValidationError', 'Pydantic-модель: довжина заголовка, лише rbc.ua, час з ISO-рядка; <code>source</code>, <code>lang</code>, <code>category</code> — з URL.'],
+    repo: ['🗄️', 'NewsRepository', 'c-s', 'news_hub/repository.py', '<code>NewsItem</code>', '<code>NewsRow</code> з id; IntegrityError при дублікаті url', 'Увесь SQL в одному місці. Тест бачить його лише через API.'],
+    getdb: ['🔀', 'Depends(get_db)', 'c-w', 'news_hub/db.py → підміна в conftest.py', 'запит на сесію', 'сесію <b>тестової</b> бази: <code>TestDatabase.get_db</code>', '<code>app.dependency_overrides[get_db] = self.get_db</code> — ендпоінт отримує іншу сесію, сам того не знаючи.'],
+    db: ['💾', 'SQLite у пам’яті', 'c-m', 'TEST_DATABASE_URL = sqlite+aiosqlite://', 'INSERT / SELECT', 'рядки; живе, поки відкрите з’єднання (StaticPool)', '<b>Фейк</b> PostgreSQL: справжній SQL, справжній UNIQUE, але база зникає після тесту. З <code>TEST_DATABASE_URL</code> — справжній PostgreSQL.'],
+    redis: ['🧠', 'fakeredis', 'c-m', 'REDIS_URL = fakeredis://', 'GET / SET / INCR', 'значення як від Redis', '<b>Фейк</b> Redis у пам’яті процесу: кеш і rate limit працюють без сервера. Межа: гонок на ньому не буває.'],
+    scr: ['🎭', 'fake_scraper', 'c-w', 'tests/integration/conftest.py', '<code>pages</code>', '<code>ScrapeOutcome</code> з двома новинами FAKE_NEWS', '<b>Заглушка</b> замість походу на rbc.ua: тест сам вирішує, що «прийшло з сайту».'],
+    mock: ['🎭', 'Mock ClientSession', 'c-w', 'tests/unit/test_scraper.py', '<code>session.get(url)</code>', 'html, 403, тайм-аут або обрив — як скаже тест', '<b>Мок</b> мережі для <code>fetch_one</code>: unit-тест без інтернету.'],
+    srv: ['🛰️', 'TestServer 127.0.0.1', 'c-m', 'tests/integration/test_scraper_server.py', 'справжній HTTP від aiohttp', 'сторінки з tests/fixtures/, 403, повільні, битий байт', '<b>Фейк</b> сайту: справжній HTTP-сервер, лише локальний. Ловить те, чого мок не бачить.'],
+  };
+  const Z = [['Світ тесту', ['pytest', 'test', 'fixture', 'tc']], ['news_hub — справжній код', ['mw', 'api', 'model', 'repo']], ['Підміни: мок / заглушка / фейк', ['getdb', 'db', 'redis', 'scr', 'mock', 'srv']]];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · архітектура</p>
+    <h2>З чого складається API-тест: що справжнє, а що підмінене</h2>
+    <p class="lead">Тест не запускає сервер і не ходить в інтернет. Він складає «макет світу»: справжній застосунок посередині, а все зовнішнє — підмінене. Натисни будь-який блок.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px;align-items:start">
+    <div class="widget">
+      ${Z.map(z => `<span class="wlabel">${z[0]}</span><div class="fgrid">${z[1].map(k => `<button type="button" class="fn ${A[k][2]}" data-k="${k}"><span class="ic">${A[k][0]}</span><span><b>${esc(A[k][1])}</b><br><span class="nd">${esc(A[k][3])}</span></span></button>`).join('')}</div>`).join('')}
+      <p class="note"><span class="pill ok">зелене</span> справжній код застосунку · <span class="pill warn">жовте</span> мок або заглушка — відповідає тим, що скаже тест · <span class="pill info">синє</span> фейк — поводиться як справжній, лише локальний · <span class="pill wait">сіре</span> інструменти тесту</p>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nd"></p>
+      <table class="tbl"><tbody>
+        <tr><td style="width:120px"><span class="pill wait">Файл</span></td><td class="mono" id="nf" style="font-size:13px"></td></tr>
+        <tr><td><span class="pill info">Отримує</span></td><td id="ni"></td></tr>
+        <tr><td><span class="pill ok">Повертає</span></td><td id="no"></td></tr>
+      </tbody></table>
+      <p class="tip blue">Правило вибору: <b>свій код</b> (парсер, модель, репозиторій) — викликай справжній. Є локальний аналог (SQLite, fakeredis, TestServer) — <b>фейк</b>. Немає — <b>мок</b> лише на зовнішній межі: мережа, email, платежі, LLM.</p>
+    </div>
+  </div>`;
+  const KIND = {'c-s': ['ok', 'справжній код'], 'c-w': ['warn', 'мок / заглушка'], 'c-m': ['info', 'фейк'], 'c-g': ['wait', 'інструмент тесту']};
+  const show = k => {
+    const a = A[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).innerHTML = `<span class="pill ${KIND[a[2]][0]}">${KIND[a[2]][1]}</span>`;
+    $('#nt', el).textContent = `${a[0]} ${a[1]}`;
+    $('#nd', el).innerHTML = a[6]; $('#nf', el).textContent = a[3]; $('#ni', el).innerHTML = a[4]; $('#no', el).innerHTML = a[5];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('getdb');
+});
+
+/* 13. ФЛОВ ДАНИХ — серце уроку */
+add('flow', 'Архітектура тесту', (el, ctx) => {
+  const N = {
+    test: ['🧪', 'Тест', 'функція test_…'],
+    fix: ['🧰', 'Фікстура client', 'свіжа база + підміни'],
+    tc: ['🔌', 'TestClient', 'HTTP без мережі'],
+    mw: ['🧅', 'Middleware', 'X-Request-ID, час'],
+    dep: ['🔀', 'Depends(get_db)', '→ TestDatabase.get_db'],
+    body: ['📋', 'NewsCreate', 'тіло JSON → рядки'],
+    model: ['🛃', 'NewsItem.from_raw', 'перевірка й поля з URL'],
+    find: ['🔎', 'get_news_or_404', 'repo.get(news_id)'],
+    repo: ['🗄️', 'repo.create', 'INSERT INTO news'],
+    db: ['💾', 'SQLite у пам’яті', 'UNIQUE(url)'],
+    commit: ['✅', 'get_db: COMMIT', 'після yield'],
+    rollback: ['↩️', 'get_db: ROLLBACK', 'виняток → відкат'],
+    resp: ['📨', 'Відповідь', 'статус + JSON'],
+    as: ['⚖️', 'assert', 'зелений чи червоний'],
+  };
+  const COL = {test: 'c-g', fix: 'c-g', tc: 'c-g', mw: 'c-s', dep: 'c-w', body: 'c-s', model: 'c-s', find: 'c-s', repo: 'c-s', db: 'c-m', commit: 'c-s', rollback: 'c-e', resp: 'c-s', as: 'c-g'};
+  const ORDER = ['test', 'fix', 'tc', 'mw', 'dep', 'body', 'model', 'find', 'repo', 'db', 'commit', 'rollback', 'resp', 'as'];
+  const SC = {
+    ok: ['① 201 — створено', 'test_create_returns_201_with_id_and_derived_fields', {
+      test: ['Тест описує очікування: нова новина → <b>201</b>, <code>id=1</code>, поля з URL.', 'NEW = {"title": "Гривня зміцнилася до долара на міжбанку",\n       "url": "https://www.rbc.ua/ukr/news/hryvnia-777.html",\n       "published_time": "09:05"}\n\nresponse = client.post("/api/news", json=NEW)', 'Дані в тесті — справжні: заголовок і адреса, як з rbc.ua.'],
+      fix: ['Перед тестом фікстура створила порожню SQLite у пам’яті й поставила підміни.', 'app.dependency_overrides[get_db] = db.get_db\napp.dependency_overrides[get_scrapers] = lambda: {"async": fake_scraper, …}\nBase.metadata.create_all  →  таблиця news порожня', 'Кожен тест стартує з <b>порожньої</b> бази — результат не залежить від інших тестів.'],
+      tc: ['TestClient робить з виклику справжній HTTP-запит і віддає його застосунку без мережі.', 'POST /api/news HTTP/1.1\nhost: testserver\ncontent-type: application/json\n\n{"title": "Гривня зміцнилася до долара на міжбанку", "url": "https://www.rbc.ua/ukr/news/hryvnia-777.html", "published_time": "09:05"}', '<code>testserver</code> — ім’я хоста, яке підставляє TestClient. Порт не відкривається.'],
+      mw: ['Middleware дає запиту id і засікає час — так само, як на справжньому сервері.', 'X-Request-ID: c65f9c63\n# у лог: POST /api/news → 201 5.9 ms', 'Middleware не підмінене — тест перевіряє і його.'],
+      dep: ['FastAPI готує залежності ендпоінта. Замість <code>news_hub.db.get_db</code> викликається тестова версія.', 'dependency_overrides[get_db]  →  TestDatabase.get_db\nasync with self.factory() as session:\n    yield session          # ← сесія SQLite у пам\'яті', 'Ендпоінт не знає, що база тестова. Код застосунку не змінено ні на рядок.'],
+      body: ['Тіло JSON перевіряє <code>NewsCreate</code>: тут лише рядки, перевірка змісту — далі.', 'NewsCreate(title=\'Гривня зміцнилася до долара на міжбанку\',\n           url=\'https://www.rbc.ua/ukr/news/hryvnia-777.html\',\n           published_time=\'09:05\')', '<code>NewsCreate</code> — «митниця на вході»: типи є, але правил ще немає.'],
+      model: ['Ендпоінт будує <code>NewsItem</code>: перевіряє поля й виводить source, lang, category з URL.', "NewsItem(title='Гривня зміцнилася до долара на міжбанку',\n         url=HttpUrl('https://www.rbc.ua/ukr/news/hryvnia-777.html'),\n         source='rbc.ua', lang='uk', category='Новини',\n         published_time=datetime.time(9, 5))", '<code>/ukr/</code> → <code>lang="uk"</code>, <code>/news/</code> → «Новини», <code>"09:05"</code> → <code>time(9, 5)</code>.'],
+      repo: ['Репозиторій перетворює модель на рядок таблиці і пише його.', 'INSERT INTO news (url, title, source, lang, category, published_time)\nVALUES (?, ?, ?, ?, ?, ?) RETURNING id, scraped_at\n(\'https://www.rbc.ua/ukr/news/hryvnia-777.html\', \'Гривня зміцнилася до долара на міжбанку\',\n \'rbc.ua\', \'uk\', \'Новини\', \'09:05:00.000000\')', 'Справжній SQL з лога SQLAlchemy під час цього тесту.'],
+      db: ['SQLite приймає рядок: такого url ще немає.', 'news: id=1 | url=…/hryvnia-777.html | lang=uk | category=Новини', 'Таблиця порожня з початку тесту → <code>id = 1</code>.'],
+      commit: ['Ендпоінт повернувся без винятку → код після <code>yield</code> у <code>get_db</code> робить COMMIT.', 'BEGIN (implicit)\nINSERT INTO news …\nCOMMIT', 'COMMIT — <b>до</b> відповіді: якби він упав, клієнт отримав би 500, а не «201» (тест <code>test_failed_commit_is_500_not_200</code>).'],
+      resp: ['FastAPI серіалізує <code>NewsRow</code> через <code>NewsOut</code> і ставить статус 201.', 'HTTP 201 Created\n' + J(R201), 'Це справжня відповідь застосунку в цьому тесті.'],
+      as: ['Тест перевіряє статус <b>і</b> тіло.', 'assert response.status_code == 201\nbody = response.json()\nassert body["id"] == 1 and body["scraped_at"]\nassert (body["lang"], body["category"], body["source"], body["published_time"]) \\\n    == ("uk", "Новини", "rbc.ua", "09:05:00")\n→ PASSED', 'Перевіряй не лише статус: 201 з неправильним <code>lang</code> — теж помилка.'],
+    }],
+    dup: ['② 409 — дублікат', 'test_same_url_twice_is_409', {
+      test: ['Тест надсилає ту саму новину <b>двічі</b>. Друга спроба має дати 409, а в базі лишитись одна.', 'client.post("/api/news", json=NEW)            # перша → 201\nresponse = client.post("/api/news", json=NEW) # друга → ?', 'Дивимось на другий запит.'],
+      fix: ['Та сама фікстура: свіжа база для цього тесту. Перший POST уже записав рядок з <code>id=1</code>.', 'news: id=1 | url=…/hryvnia-777.html', 'У межах одного тесту дані живуть; між тестами — ні.'],
+      tc: ['Другий запит — байт у байт як перший.', 'POST /api/news HTTP/1.1\ncontent-type: application/json\n\n{"title": "Гривня зміцнилася …", "url": "https://www.rbc.ua/ukr/news/hryvnia-777.html", "published_time": "09:05"}', ''],
+      mw: ['Middleware пропускає запит далі.', 'X-Request-ID: bea313b0', ''],
+      dep: ['Нова сесія тестової бази — на цей запит.', 'TestDatabase.get_db → session', 'Один запит = одна сесія = одна транзакція.'],
+      body: ['Рядки ті самі — <code>NewsCreate</code> пропускає.', "NewsCreate(title='Гривня зміцнилася до долара на міжбанку', url='https://www.rbc.ua/ukr/news/hryvnia-777.html', published_time='09:05')", ''],
+      model: ['Модель теж задоволена: дані правильні. Що такий url уже є, модель знати не може.', "NewsItem(… source='rbc.ua', lang='uk', category='Новини' …)", 'Унікальність гарантує <b>база</b> (<code>unique=True</code>), а не код.'],
+      repo: ['Репозиторій пробує той самий INSERT.', 'INSERT INTO news (url, title, source, lang, category, published_time)\nVALUES (?, ?, ?, ?, ?, ?) RETURNING id, scraped_at\n(\'https://www.rbc.ua/ukr/news/hryvnia-777.html\', …)', ''],
+      db: ['SQLite відмовляє: url має бути унікальним.', 'sqlite3.IntegrityError: UNIQUE constraint failed: news.url', 'Ось навіщо в тестах <b>справжній SQL</b>, а не мок репозиторію: обмеження бази теж перевіряються.'],
+      rollback: ['Ендпоінт ловить IntegrityError і кидає HTTPException 409. <code>get_db</code> бачить виняток → ROLLBACK.', 'except IntegrityError as error:\n    raise HTTPException(409, detail=f"новина з url {item.url} уже є")\n\nBEGIN (implicit)\nINSERT INTO news …\nROLLBACK', 'У базі лишився один рядок — перевіряє останній assert.'],
+      resp: ['Клієнт отримує 409 з поясненням.', 'HTTP 409 Conflict\n' + J(R409), 'Справжня відповідь.'],
+      as: ['Тест перевіряє статус і що другий рядок не з’явився.', 'assert response.status_code == 409\nassert client.get("/api/news/count").json() == {"count": 1}\n→ PASSED', 'Друга перевірка ловить «409, але рядок усе одно записано».'],
+    }],
+    bad: ['③ 422 — невалідні дані', 'test_invalid_news_is_422', {
+      test: ['Короткий заголовок і чужий сайт. Тест чекає 422 з помилками в обох полях.', 'response = client.post("/api/news", json={"title": "Коротко",\n                                        "url": "https://example.com/ukr/news/x.html"})', ''],
+      fix: ['Свіжа порожня база.', 'news: (порожньо)', ''],
+      tc: ['Запит іде в застосунок.', 'POST /api/news HTTP/1.1\ncontent-type: application/json\n\n{"title": "Коротко", "url": "https://example.com/ukr/news/x.html"}', ''],
+      mw: ['Middleware пропускає.', 'X-Request-ID: ddb239d4', ''],
+      dep: ['Сесія створюється, але SQL так і не буде.', 'TestDatabase.get_db → session  (BEGIN ще не було)', 'SQLAlchemy відкриває транзакцію лише з першим запитом до бази.'],
+      body: ['Для <code>NewsCreate</code> це просто рядки — проходить.', "NewsCreate(title='Коротко', url='https://example.com/ukr/news/x.html', published_time='')", 'Перевірка змісту — у <code>NewsItem</code>, тієї самої моделі, що й для парсера.'],
+      model: ['<code>NewsItem</code> відмовляє одразу в двох полях.', 'pydantic.ValidationError: 2 validation errors for NewsItem\ntitle\n  String should have at least 10 characters [type=string_too_short, …]\nurl\n  Value error, очікуємо новину з rbc.ua [type=value_error, …]', 'Невалідні дані не доходять до репозиторію і бази.'],
+      rollback: ['Ендпоінт перетворює ValidationError на HTTPException 422; <code>get_db</code> відкочує (порожню) транзакцію.', 'except ValidationError as error:\n    raise HTTPException(422, detail=error.errors(include_url=False, include_context=False))', ''],
+      resp: ['Клієнт бачить обидві помилки — з полем і причиною.', 'HTTP 422 Unprocessable Entity\n' + J(R422), 'Справжня відповідь застосунку.'],
+      as: ['Тест перевіряє, що впали <b>саме</b> ці два поля.', 'assert response.status_code == 422\nassert {e["loc"][0] for e in response.json()["detail"]} == {"title", "url"}\n→ PASSED', 'Без другого assert тест пройшов би і тоді, коли 422 через зовсім інше поле.'],
+    }],
+    nf: ['④ 404 — немає такої', 'test_get_and_404', {
+      test: ['Тест просить новину, якої немає.', 'missing = client.get("/api/news/999")', ''],
+      fix: ['Свіжа база (у тесті перед цим створено новину з id=1).', 'news: id=1', ''],
+      tc: ['GET без тіла.', 'GET /api/news/999 HTTP/1.1\nhost: testserver', ''],
+      mw: ['Middleware пропускає.', 'X-Request-ID: c08c9548', ''],
+      dep: ['Ланцюжок залежностей: <code>get_news_or_404</code> ← <code>get_repo</code> ← <code>get_db</code> (тестова).', 'RowDep = Annotated[NewsRow, Depends(get_news_or_404)]', 'Пошук рядка — теж залежність: ендпоінт <code>get_news</code> отримує вже готовий рядок.'],
+      find: ['Залежність шукає рядок і не знаходить.', 'SELECT news.id, news.url, news.title, … FROM news WHERE news.id = ?\n(999,)\n→ None\nraise HTTPException(404, detail=f"новини {news_id} немає")', 'Справжній SQL з лога. Сам ендпоінт <code>get_news</code> навіть не викликається.'],
+      db: ['SQLite: рядка з id=999 немає.', 'SELECT … WHERE news.id = 999  →  0 рядків', ''],
+      rollback: ['Виняток → <code>get_db</code> робить ROLLBACK.', 'BEGIN (implicit)\nSELECT …\nROLLBACK', ''],
+      resp: ['Клієнт отримує 404 з поясненням.', 'HTTP 404 Not Found\n' + J(R404), ''],
+      as: ['Тест перевіряє статус і текст.', 'assert (missing.status_code, missing.json()) == (404, {"detail": "новини 999 немає"})\n→ PASSED', 'Порівняння кортежів: одна перевірка — два значення.'],
+    }],
+  };
+  const PATH = {ok: ['test', 'fix', 'tc', 'mw', 'dep', 'body', 'model', 'repo', 'db', 'commit', 'resp', 'as'], dup: ['test', 'fix', 'tc', 'mw', 'dep', 'body', 'model', 'repo', 'db', 'rollback', 'resp', 'as'], bad: ['test', 'fix', 'tc', 'mw', 'dep', 'body', 'model', 'rollback', 'resp', 'as'], nf: ['test', 'fix', 'tc', 'mw', 'dep', 'find', 'db', 'rollback', 'resp', 'as']};
+  let sc = 'ok', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · шлях даних</p>
+    <h2>Що відбувається з даними, поки працює один тест</h2>
+    <p class="lead">Один ендпоінт <code>POST /api/news</code> (і сусідній <code>GET /api/news/{id}</code>) — чотири тести уроку, чотири різні шляхи. Обери сценарій і йди кроками: на кожному — справжні дані з прогону тестів.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол)</span>
+      <div class="fgrid" id="g"></div>
+      <p class="note" id="tn"></p>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[k]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = PATH[sc], k = path[i], d = SC[sc][2][k], n = N[k];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#tn', el).innerHTML = `Тест: <code>${SC[sc][1]}</code>`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = d[0];
+    $('#nc', el).textContent = d[1];
+    $('#nn', el).innerHTML = d[2] || 'Дивись на дані: вони змінюють форму на кожному кроці.';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = PATH[sc].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(PATH).find(s => PATH[s].includes(b.dataset.k)); j = PATH[sc].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < PATH[sc].length; i++) { show(); await sleep(1600); if (my !== ctx.run) return; } i = PATH[sc].length - 1; };
+  show();
+});
+
+/* 14. Один ендпоінт — три результати */
+add('outcomes', 'Архітектура тесту', (el) => {
+  const CODE = [
+    ['@app.post("/api/news", response_model=NewsOut, status_code=status.HTTP_201_CREATED, …)', '', 'ok dup bad'],
+    ['async def create_news(body: NewsCreate, repo: RepoDep) -> NewsRow:', '', 'ok dup bad'],
+    ['    try:', '', 'ok dup bad'],
+    ['        item = NewsItem.from_raw({"title": body.title, "url": body.url, "category": "",', '', 'ok dup bad'],
+    ['                                  "description": "", "datetime": body.published_time})', '', 'ok dup bad'],
+    ['    except ValidationError as error:', '', 'bad'],
+    ['        raise HTTPException(422,', '', 'bad'],
+    ['                            detail=error.errors(include_url=False, include_context=False)) from error', '', 'bad'],
+    ['    try:', '', 'ok dup'],
+    ['        return await repo.create(item)', '', 'ok dup'],
+    ['    except IntegrityError as error:', '', 'dup'],
+    ['        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"новина з url {item.url} уже є") from error', '', 'dup'],
+  ];
+  const O = {
+    ok: ['201', 'ok', 'test_create_returns_201_with_id_and_derived_fields', 'Модель прийняла дані, <code>repo.create</code> повернув рядок → FastAPI віддає його з кодом <b>201</b> з декоратора.', R201],
+    dup: ['409', 'warn', 'test_same_url_twice_is_409', 'Модель прийняла, але база кинула <code>IntegrityError</code> (UNIQUE url) → <b>409</b>. Перший <code>except</code> пропущено.', R409],
+    bad: ['422', 'bad', 'test_invalid_news_is_422', '<code>NewsItem</code> кинув <code>ValidationError</code> → <b>422</b>. До <code>repo.create</code> і бази справа не дійшла.', R422],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код шляху</p>
+    <h2>Один ендпоінт — три результати — три тести</h2>
+    <p class="lead">Ось увесь <code>create_news</code> з <code>news_hub/api.py</code>. Обери сценарій — підсвітяться рядки, які реально виконаються.</p>
+    <div class="caption" id="cap"></div>
+    <p class="tip">Скільки гілок у коді — стільки щонайменше тестів. Три виходи з функції (201, 409, 422) — три тести в <code>test_crud.py</code>. Звіт покриття гілок (далі) покаже, якщо якийсь вихід не перевірено.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">news_hub/api.py</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'vc')}
+    <span class="wlabel" id="tl"></span>
+    <pre class="log" id="res"></pre>
+  </div>`;
+  const show = k => {
+    const o = O[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#vc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#cap', el).innerHTML = `<span class="pill ${o[1]}">${o[0]}</span> ${o[3]}`;
+    $('#tl', el).innerHTML = `Відповідь у тесті <code>${o[2]}</code>`;
+    $('#res', el).textContent = `HTTP ${o[0]}\n${J(o[4])}`;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('ok');
+});
+
+/* 15. Кордон довіри */
+add('trust', 'Архітектура тесту', (el) => {
+  const R = [
+    ['title', '"Коротко"', '✘ String should have at least 10 characters', 'bad'],
+    ['url', '"https://example.com/ukr/news/x.html"', '✘ очікуємо новину з rbc.ua', 'bad'],
+    ['url', '"https://www.fakerbc.ua/ukr/news/x.html"', '✘ очікуємо новину з rbc.ua (після уроку 42)', 'bad'],
+    ['published_time', '"2024-05-08T10:30:00"', 'time(10, 30) — час з ISO-рядка', 'ok'],
+    ['published_time', '""', 'None', 'ok'],
+    ['url → source, lang, category', '"https://www.rbc.ua/ukr/news/hryvnia-777.html"', "'rbc.ua', 'uk', 'Новини'", 'ok'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Кордон довіри</p>
+    <h2>Що тестувати найретельніше: місце, де сирі дані стають перевіреними</h2>
+    <p class="lead">Зліва — те, що прийшло ззовні: тіло запиту або HTML з сайту. Будь-хто міг написати що завгодно. Справа — <code>NewsItem</code>: перевірені Python-об’єкти. Тест має «штурмувати» кордон <b>межовими значеннями</b>.</p>
+    <p class="tip">Саме тест на межі знайшов дірку: <code>"fakerbc.ua".endswith("rbc.ua")</code> — <b>True</b>. Сервер погоджувався завантажити чужий сайт на прохання будь-кого. Тепер — <code>is_rbc_host()</code>: <code>host == "rbc.ua"</code> або закінчується на <code>".rbc.ua"</code>.</p>
+    <p class="note">Поглиблено: ${fbook('tutorials/05_api_testing/coverage/', '5 · Покриття')} — як червона гілка привела до цього тесту.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Поле</th><th>🌐 сире (str)</th><th>🛃</th><th>✅ NewsItem</th></tr></thead><tbody>
+      ${R.map((r, i) => `<tr class="click" data-i="${i}"><td class="mono">${r[0]}</td><td class="mono" style="font-size:13px;word-break:break-all">${esc(r[1])}</td><td>→</td><td class="res"><span class="pill wait">?</span></td></tr>`).join('')}
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="all" type="button">Показати все</button></div>
+    <span class="wlabel">is_rbc_host — тест з межовими значеннями (справжній вивід)</span>
+    <pre class="log">rbc.ua           endswith('rbc.ua'): True   is_rbc_host: True
+www.rbc.ua       endswith('rbc.ua'): True   is_rbc_host: True
+auto.rbc.ua      endswith('rbc.ua'): True   is_rbc_host: True
+<span class="bad">fakerbc.ua       endswith('rbc.ua'): True </span>  <span class="ok">is_rbc_host: False</span>
+rbc.ua.evil.com  endswith('rbc.ua'): False  is_rbc_host: False</pre>
+  </div>`;
+  const open = tr => { const r = R[+tr.dataset.i]; $('.res', tr).innerHTML = `<span class="pill ${r[3]} pop">${esc(r[2])}</span>`; };
+  $$('tr.click', el).forEach(tr => tr.onclick = () => open(tr));
+  $('#all', el).onclick = () => $$('tr.click', el).forEach(open);
+});
+
+/* 16. Окрема тестова база */
+add('testdb', 'База і підміни', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Окрема тестова база</p>
+    <h2>Чому тест не пише в news_hub.db</h2>
+    <p class="lead">Наївно: тести ходять у ту саму базу, що й розробка. Тоді перший тест створює новину, а другий, який чекає порожньої бази, падає — <b>залежно від порядку</b>. А ще тести стирають твої дані.</p>
+    <p>Рішення — <code>TestDatabase</code>: SQLite <b>у пам’яті</b> (<code>sqlite+aiosqlite://</code>), нова на кожен тест, таблиці з <code>Base.metadata</code> без Alembic.</p>
+    ${codeLines([
+      ['TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite://")', ''],
+      ['# SQLite у пам\'яті живе, поки відкрите з\'єднання → StaticPool:', 'dim'],
+      ['# одне з\'єднання на весь тест', 'dim'],
+      ['extra = {"poolclass": StaticPool} if TEST_DATABASE_URL.startswith("sqlite") else {}', 'warn'],
+      ['self.engine = make_engine(TEST_DATABASE_URL, **extra)', ''],
+    ])}
+    <p class="tip blue">Ті самі тести на справжньому PostgreSQL: <code>TEST_DATABASE_URL=postgresql+asyncpg://…/news_hub_test pytest</code>. Код тестів не змінюється.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Два тести підряд (спрощена модель)</span>
+    <div class="tabs"><button class="btn ghost m" data-k="shared" type="button">Одна спільна база</button><button class="btn ghost m" data-k="fresh" type="button">Свіжа база на тест</button></div>
+    <div class="flow" id="fl"></div>
+    <pre class="log" id="out"></pre>
+    <div class="controls"><button class="btn" id="go" type="button">Запустити обидва тести</button></div>
+  </div>`;
+  let mode = 'shared';
+  const T = [['test_create_returns_201…', 'POST /api/news → INSERT id=1'], ['test_empty_store', 'GET /api/news/count → очікує {"count": 0}']];
+  const draw = () => {
+    $$('.m', el).forEach(b => b.classList.toggle('sel', b.dataset.k === mode));
+    $('#fl', el).innerHTML = T.map(t => `<div class="node"><span class="ic">🧪</span><span><span class="nt">${t[0]}</span><br><span class="nd mono">${esc(t[1])}</span></span></div>`).join('');
+    $('#out', el).innerHTML = `<span class="dim"># ${mode === 'shared' ? 'обидва тести пишуть в один файл бази' : 'кожен тест отримує нову SQLite у пам’яті'}</span>`;
+  };
+  $$('.m', el).forEach(b => b.onclick = () => { ctx.run++; mode = b.dataset.k; draw(); });
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el); draw();
+    nodes[0].classList.add('on'); await sleep(900); if (my !== ctx.run) return;
+    nodes[0].classList.replace('on', 'done');
+    $('#out', el).innerHTML += `\n<span class="ok">test_create_returns_201… PASSED</span>   <span class="dim">у базі: 1 новина</span>`;
+    if (mode === 'fresh') $('#out', el).innerHTML += '\n<span class="dim">— база зникла разом з фікстурою; нова SQLite для наступного тесту —</span>';
+    nodes[1].classList.add('on'); await sleep(900); if (my !== ctx.run) return;
+    $('#out', el).innerHTML += mode === 'shared'
+      ? `\n<span class="bad">test_empty_store FAILED\nE   assert {'count': 1} == {'count': 0}</span>\n<span class="dim"># поміняй порядок — і вже пройде. Такий тест не можна довіряти.</span>`
+      : `\n<span class="ok">test_empty_store PASSED</span>   <span class="dim">порядок тестів більше не важливий</span>`;
+  };
+  draw();
+});
+
+/* 17. dependency_overrides */
+add('overrides', 'База і підміни', (el) => {
+  const O = [
+    ['get_db', 'news_hub.db.get_db → файл news_hub.db (або DATABASE_URL)', 'TestDatabase.get_db → SQLite у пам’яті'],
+    ['get_session_factory', 'SessionFactory застосунку — фонові задачі пишуть у робочу базу', 'lambda: self.factory — фонові задачі теж у тестову базу'],
+    ['get_scrapers', 'scrape_all_async → справжні запити на www.rbc.ua', 'fake_scraper → дві новини FAKE_NEWS, без мережі'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">dependency_overrides</p>
+    <h2>Підмінити залежність, не чіпаючи код застосунку</h2>
+    <p class="lead">Ендпоінт отримує базу і скрапер через <code>Depends(...)</code>. FastAPI має словник <code>app.dependency_overrides</code>: «коли хтось просить X — дай Y». Тест кладе туди свої версії — і застосунок працює з ними.</p>
+    ${codeLines([
+      ['def install(self) -> None:', ''],
+      ['    app.dependency_overrides[get_db] = self.get_db', 'warn'],
+      ['    app.dependency_overrides[get_session_factory] = lambda: self.factory', 'warn'],
+      ['    app.dependency_overrides[get_scrapers] = lambda: {"async": fake_scraper,', 'warn'],
+      ['                                                      "sequential": fake_scraper}', 'warn'],
+    ])}
+    <p class="tip">Після тесту — <code>app.dependency_overrides.clear()</code>. Інакше підміна «протече» в інші тести.</p>
+    <p class="note">Ціна підміни: справжній <code>get_db</code> у цих тестах <b>не виконується</b> ніколи — тому для нього є окремий тест (поглиблення). Поглиблено: ${fbook('07_testing/testing_fastapi/', 'Тестування FastAPI')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перемикай підміни</span>
+    <table class="tbl"><thead><tr><th>Залежність</th><th>Що отримає ендпоінт</th></tr></thead><tbody>
+      ${O.map((o, i) => `<tr class="click" data-i="${i}"><td><button type="button" class="btn sel sw" data-i="${i}" style="font-size:13px;padding:4px 10px">підміна ON</button><br><code>${o[0]}</code></td><td class="v"></td></tr>`).join('')}
+    </tbody></table>
+    <span class="wlabel">POST /api/scrape {"mode": "sequential"} — з усіма підмінами (справжня відповідь)</span>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const on = [true, true, true];
+  const draw = () => {
+    $$('tbody tr', el).forEach((tr, i) => { $('.v', tr).innerHTML = on[i] ? `<span class="pill ok">${esc(O[i][2])}</span>` : `<span class="pill bad">${esc(O[i][1])}</span>`; const b = $('.sw', tr); b.classList.toggle('sel', on[i]); b.classList.toggle('ghost', !on[i]); b.textContent = on[i] ? 'підміна ON' : 'підміна OFF'; });
+    $('#out', el).textContent = on[2] ? J({source: 'live', mode: 'sequential', news_found: 2, news_valid: 1, news_saved: 1, news_total: 2, rejected: ['https://www.rbc.ua/ukr/news/short-2.html: title: String should have at least 10 characters']}) : '# тест пішов би на www.rbc.ua:\n# сьогодні — 168 новин, завтра — 403 або тайм-аут.\n# Результат залежить від погоди в інтернеті.';
+    $('#cap', el).innerHTML = on.every(Boolean) ? 'Усі підміни увімкнені: тест <b>повторюваний</b>. Заглушка дала 2 новини, одну з них («Коротко») модель відхилила — це і перевіряє <code>test_live_scrape_uses_scraper_and_rejects_bad_items</code>.' : '<span class="pill bad">небезпечно</span> Без підміни тест працює з робочою базою або справжньою мережею.';
+  };
+  $$('.sw', el).forEach(b => b.onclick = e => { e.stopPropagation(); on[+b.dataset.i] = !on[+b.dataset.i]; draw(); });
+  draw();
+});
+
+/* 18. Мок мережі */
+add('mock', 'Мок і фейк', (el) => {
+  const C = {
+    ok: ['200 + HTML', 'fake_session(\'<a href="/ukr/news/a-1.html">14:19 Уряд затвердив новий бюджет</a>\')', '(page.count, page.error) == (1, None)\nitems[0]["title"] == "Уряд затвердив новий бюджет"', 'test_ok_page_is_parsed'],
+    e403: ['403', 'fake_session(error=http_error(403))', '0 новин, error = "ClientResponseError: 403, message=\'Forbidden\', url=\'https://www.rbc.ua/ukr/news/\'"', 'test_network_errors_become_page_error[403]'],
+    tmo: ['тайм-аут', 'fake_session(error=asyncio.TimeoutError())', "0 новин, error = 'TimeoutError: '", 'test_network_errors_become_page_error[timeout]'],
+    rst: ['обрив', 'fake_session(error=aiohttp.ClientConnectionError("Connection reset by peer"))', "0 новин, error = 'ClientConnectionError: Connection reset by peer'", 'test_network_errors_become_page_error[connection-reset]'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 3 · мок зовнішнього API</p>
+    <h2>Мок мережі: сайт відповідає так, як скаже тест</h2>
+    <p class="lead"><code>fetch_one</code> завантажує сторінку rbc.ua. У тесті інтернету може не бути, а rbc.ua може відповісти 403. Тест, що залежить від погоди, — поганий тест.</p>
+    <p><b>Мок</b> — об’єкт, який замість <code>aiohttp.ClientSession</code> відповідає те, що ми задали: HTML, 403, тайм-аут, обрив. Так перевіряємо і <b>рідкісні</b> помилки, яких руками не відтворити.</p>
+    ${codeLines([
+      ['def fake_session(html="", error=None) -> mock.MagicMock:', ''],
+      ['    response = mock.MagicMock()', ''],
+      ['    response.text = mock.AsyncMock(return_value=html)', 'warn'],
+      ['    session = mock.MagicMock()', ''],
+      ['    if isinstance(error, aiohttp.ClientResponseError):', ''],
+      ['        response.raise_for_status.side_effect = error  # 4xx/5xx', 'bad'],
+      ['    elif error is not None:', ''],
+      ['        session.get.side_effect = error                # мережа впала', 'bad'],
+      ['    session.get.return_value.__aenter__.return_value = response', ''],
+      ['    return session', ''],
+    ])}
+    <p class="note"><code>MagicMock</code> підтримує <code>async with</code>; <code>@pytest.mark.asyncio</code> запускає тест-корутину. Поглиблено: ${fbook('tutorials/05_api_testing/mock_network/', '5 · Мок мережі')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що «відповість сайт»?</span>
+    <div class="tabs">${Object.entries(C).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    const c = C[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#out', el).innerHTML = `<span class="dim">page, items = await scraper.fetch_one(</span>\n<span class="warn">    ${esc(c[1])}</span><span class="dim">, URL, t0=0.0)</span>\n\n<span class="${k === 'ok' ? 'ok' : 'warn'}">${esc(c[2])}</span>\n\n<span class="ok">${esc(c[3])} PASSED</span>`;
+    $('#cap', el).innerHTML = k === 'ok' ? 'Сторінка розібрана справжнім парсером. А ще тест перевіряє, що запит пішов із заголовком <code>User-Agent</code>: <code>session.get.assert_called_once_with(URL, headers=scraper.HEADERS, …)</code>.' : 'Помилка однієї сторінки — не виняток на весь збір, а <code>PageResult</code> з <code>error</code> і нулем новин. Три випадки — один тест з <code>parametrize</code>.';
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('e403');
+});
+
+/* 19. patch where used */
+add('patch', 'Мок і фейк', (el) => {
+  const V = {
+    parser: ['mock.patch("news_hub.parser.parse_rbc_news")', 'patch news_hub.parser  → scraper бачить мок: False', 'bad', 'Мок поставлено туди, де функцію <b>визначено</b>. Але <code>scraper.py</code> зробив <code>from .parser import parse_rbc_news</code> і має <b>власне</b> ім’я. <code>fetch_one</code> шукає його у <code>scraper</code> — і викликає справжню функцію. Мок не викликано жодного разу.'],
+    scraper: ['mock.patch("news_hub.scraper.parse_rbc_news")', 'patch news_hub.scraper → scraper бачить мок: True', 'ok', 'Мок поставлено туди, де функцію <b>використовують</b>. <code>fetch_one</code> бере ім’я з модуля <code>scraper</code> — і отримує мок.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Правило уроку 26 на справжньому проєкті</p>
+    <h2>Patch where used: мок ставлять там, де ім’я шукають</h2>
+    <p class="lead">Одна функція — два імені: <code>news_hub.parser.parse_rbc_news</code> і <code>news_hub.scraper.parse_rbc_news</code>. <code>mock.patch</code> міняє ім’я лише в <b>одному</b> модулі.</p>
+    <p class="tip">🔮 Передбач: який патч побачить <code>fetch_one</code>? Потім натисни.</p>
+    <pre class="log">одна функція, два імена: True
+<span class="dim">після with — знову справжня: True</span></pre>
+    <p class="note">Тест <code>test_patch_where_used</code> перевіряє обидва варіанти: після патча <code>news_hub.parser</code> — <code>where_defined.called == False</code>.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0].replace('mock.patch(', 'patch(')}</button>`).join('')}</div>
+    <div class="fgrid" id="g">
+      <div class="fn c-s" id="np"><span class="ic">📄</span><span><b>news_hub.parser</b><br><span class="nd">parse_rbc_news</span></span></div>
+      <div class="fn c-s" id="ns"><span class="ic">📄</span><span><b>news_hub.scraper</b><br><span class="nd">parse_rbc_news ← fetch_one шукає тут</span></span></div>
+    </div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap">Обери патч.</div>
+  </div>`;
+  const show = k => {
+    const v = V[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#np .nd', el).textContent = k === 'parser' ? 'parse_rbc_news → 🎭 Mock' : 'parse_rbc_news → справжня';
+    $('#ns .nd', el).textContent = k === 'scraper' ? 'parse_rbc_news → 🎭 Mock ← fetch_one' : 'parse_rbc_news → справжня ← fetch_one';
+    $('#np', el).className = `fn ${k === 'parser' ? 'c-w on' : 'c-s'}`;
+    $('#ns', el).className = `fn ${k === 'scraper' ? 'c-w on' : 'c-s'}`;
+    $('#out', el).innerHTML = `<span class="dim">with ${esc(v[0])} as fake:</span>\n<span class="${v[2]}">${esc(v[1])}</span>`;
+    $('#cap', el).innerHTML = v[3];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k));
+});
+
+/* 20. Фейк замість моку */
+add('fake', 'Мок і фейк', (el, ctx) => {
+  const ROWS = [['з’єднання TCP', '❌', '✅'], ['заголовки (User-Agent)', 'перевіряємо виклик', '✅ дійшли до сервера'], ['статус 403', 'side_effect', '✅ справжній 403'], ['декодування байтів', '❌ готовий рядок', '✅ resp.text()'], ['тайм-аут, gather vs черга', '❌', '✅ ~0,3 с vs ~0,6 с']];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 4 · фейк</p>
+    <h2>Фейк: справжній HTTP-сервер на 127.0.0.1</h2>
+    <p class="lead">Мок відповідає тим, що йому сказали. Код <b>між</b> запитом і рядком HTML — з’єднання, заголовки, статус, декодування байтів — під моком не виконується. <b>Фейк</b> — справжня, але спрощена реалізація: <code>aiohttp.test_utils.TestServer</code> віддає сторінки з <code>tests/fixtures/</code>.</p>
+    <table class="tbl"><thead><tr><th>Що виконується</th><th>Мок</th><th>Фейк-сервер</th></tr></thead><tbody>
+      ${ROWS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">Поглиблено: ${fbook('tutorials/05_api_testing/fake_server/', '5 · Фейк замість моку')}, ${fbook('07_testing/test_doubles/', 'Підміни: mock і fake')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сторінка, де один байт не UTF-8: …&lt;p&gt;\\xff&lt;/p&gt;</span>
+    <div class="controls"><button class="btn ghost" id="m" type="button">Прогнати під моком</button><button class="btn" id="f" type="button">Прогнати проти фейк-сервера</button></div>
+    <pre class="log" id="out"><span class="dim">… обери прогін</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $('#m', el).onclick = () => {
+    ctx.run++;
+    $('#out', el).innerHTML = `<span class="dim">response.text = AsyncMock(return_value=html)   # уже готовий str</span>\n<span class="ok">6 мок-тестів test_scraper.py: 6 passed</span>`;
+    $('#cap', el).innerHTML = '<span class="pill ok">зелене</span> …і помилки не видно <b>в принципі</b>: у мока <code>text()</code> повертає готовий рядок, декодування немає.';
+  };
+  $('#f', el).onclick = async () => {
+    const my = ++ctx.run;
+    $('#out', el).innerHTML = '<span class="dim">async with TestServer(app) as server:   # вільний порт на 127.0.0.1</span>\n';
+    await sleep(600); if (my !== ctx.run) return;
+    $('#out', el).innerHTML += `<span class="warn">resp.text(): UnicodeDecodeError; це aiohttp.ClientError? False</span>\n<span class="bad">fetch_one ловить лише ClientError і TimeoutError → gather передає виняток нагору\n→ POST /api/scrape відповідав 500, новини решти шести сторінок губилися</span>`;
+    $('#cap', el).innerHTML = '<span class="pill bad">знайдено помилку</span> Перший же прогін проти фейка знайшов те, чого мок не бачив. Виправлення — один аргумент: <code>resp.text(errors="replace")</code> (наступний розділ — як тест став зеленим).';
+  };
+});
+
+/* 21. Червоний → зелений */
+add('redgreen', 'Покриття і помилки', (el, ctx) => {
+  const ST = [
+    ['1. Пишемо тест на випадок, якого боїмося', 'test', 'async def test_undecodable_page_does_not_kill_scrape(site):\n    outcome = await scraper.scrape_all_async(urls(site, "/broken/", "/ukr/news/"))\n    ...   # обидві сторінки мають бути в звіті', 'Тест описує, як <b>має бути</b>: одна бита сторінка не валить увесь збір.'],
+    ['2. Запускаємо на старому коді — червоний', 'red', '', 'Тест упав — і це <b>добре</b>: він довів, що помилка справжня. Тест, який ніколи не був червоним, нічого не доводить.'],
+    ['3. Мінімальне виправлення', 'fix', '--- news_hub/scraper.py: fetch_one\n-            html = await resp.text()\n+            html = await resp.text(errors="replace")   # один битий байт ≠ втрачена сторінка', 'Один аргумент: невалідний байт стає символом �, а не винятком.'],
+    ['4. Запускаємо знову — зелений', 'green', '', 'Тепер тест <b>охороняє</b> цей рядок назавжди: прибере хтось <code>errors="replace"</code> — тест знову почервоніє.'],
+    ['5. Увесь набір — нічого не зламали', 'all', '', 'Виправлення не зламало решту: <b>86 passed</b>. Можна комітити.'],
+  ];
+  const RED = ['..', 'F', '........'];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Червоний → зелений</p>
+    <h2>Як тест знаходить і закриває помилку</h2>
+    <p class="lead">Ритм роботи з тестами: <b>червоний</b> (тест показує проблему) → <b>зелений</b> (мінімальне виправлення) → прогнати все. Ось справжня історія битого байта з уроку.</p>
+    <div class="steps" id="st">${ST.map(() => '<i></i>').join('')}</div>
+    <h3 id="nt"></h3>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">$ pytest -q tests/integration/test_scraper_server.py tests/unit/test_scraper.py</span>
+    <div class="pdots" id="dots"></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  let i = 0;
+  const dotsAnim = async (my, red) => {
+    const box = $('#dots', el); box.innerHTML = '';
+    const seq = red ? RED.join('') : '...........';
+    for (const ch of seq) { box.insertAdjacentHTML('beforeend', `<span class="${ch === 'F' ? 'f' : 'p'} pop">${ch === 'F' ? 'F' : '●'}</span>`); await sleep(120); if (my !== ctx.run) return false; }
+    return true;
+  };
+  const show = async () => {
+    const my = ++ctx.run, s = ST[i];
+    $$('#st i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#nt', el).textContent = s[0]; $('#cap', el).innerHTML = s[3];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+    $('#dots', el).innerHTML = '';
+    if (s[1] === 'test' || s[1] === 'fix') { $('#out', el).textContent = s[2]; return; }
+    $('#out', el).innerHTML = '<span class="dim">запуск…</span>';
+    if (s[1] === 'all') {
+      const box = $('#dots', el);
+      for (let n = 0; n < 86; n += 2) { box.innerHTML = `<span class="p">${'●'.repeat(n)}</span>`; await sleep(20); if (my !== ctx.run) return; }
+      $('#out', el).innerHTML = '<span class="dim">$ pytest -q</span>\n<span class="ok">86 passed in 2.89s</span>';
+      return;
+    }
+    if (!(await dotsAnim(my, s[1] === 'red'))) return;
+    $('#out', el).innerHTML = s[1] === 'red'
+      ? `<span class="dim">news_hub/scraper.py:61: in fetch_one
+    html = await resp.text()</span>
+<span class="bad">E       UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 1122: invalid start byte</span>
+
+<span class="bad">FAILED tests/integration/test_scraper_server.py::test_undecodable_page_does_not_kill_scrape
+1 failed, 10 passed in 1.10s</span>`
+      : '<span class="ok">11 passed in 1.06s</span>';
+  };
+  $('#b', el).onclick = () => { i--; show(); };
+  $('#f', el).onclick = () => { i++; show(); };
+  $('#auto', el).onclick = async () => { for (i = 0; i < ST.length; i++) { show(); const my = ctx.run; await sleep(2600); if (my !== ctx.run) return; } i = ST.length - 1; };
+  show();
+});
+
+/* 22. Покриття */
+add('coverage', 'Покриття і помилки', (el) => {
+  const V = {
+    l40: ['Урок 40: лише рядки', `news_hub/cache.py           33      1    97%
+news_hub/db.py              26      8    69%
+news_hub/jobs.py            58      1    98%
+news_hub/parser.py          75     10    87%
+news_hub/repository.py      58      6    90%
+<span class="bad">news_hub/scraper.py         49     28    43%</span>
+news_hub/tables.py          16      1    94%
+--------------------------------------------
+TOTAL                      596     70    88%
+41 passed`, '88% — <b>занижена</b> цифра: async SQLAlchemy працює в greenlet, а coverage за замовчуванням бачить лише звичайні потоки. Рядки <code>flush</code>/<code>commit</code> виконуються, але у звіт не потрапляють.'],
+    cfg: ['Урок 40 + .coveragerc', `news_hub/api.py            170      3     18      2    97%   97, 110, 160->159, 162
+news_hub/cache.py           33      1      2      1    94%   28
+<span class="warn">news_hub/db.py              26      8      2      1    68%   26, 54-60</span>
+<span class="warn">news_hub/parser.py          75     10     26      9    81%   69, 73, 78, 89, 95-96, …</span>
+<span class="warn">news_hub/repository.py      58      3     10      3    91%   57, 71, 73</span>
+<span class="bad">news_hub/scraper.py         49     28      6      0    38%   50-61, 65-72, 78-81, 86-89</span>
+news_hub/tables.py          16      1      0      0    94%   28
+--------------------------------------------------------------------
+TOTAL                      596     54     80     16    89%`, 'З <code>concurrency = thread,greenlet</code> непокритих рядків стало <b>54</b> замість 70. З <code>branch = true</code> рахуються ще й гілки: чи виконались обидва виходи кожного <code>if</code>. Колонка <b>Missing</b> — список питань.'],
+    l42: ['Після уроку 42', `Name                 Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------
+news_hub/cache.py       33      1      2      1    94%   28
+news_hub/parser.py      75      1     26      1    98%   110
+news_hub/tables.py      16      1      0      0    94%   28
+----------------------------------------------------------------
+<span class="ok">TOTAL                  607      3     82      2    99%</span>
+
+9 files skipped due to complete coverage.
+<span class="ok">86 passed</span>`, 'Три рядки лишились <b>свідомо</b>: гілка справжнього Redis (її покриває прогін з <code>TEST_REDIS_URL</code>), перевірка типу для mypy, <code>__repr__</code>. <b>100% — не мета</b>: мета, щоб кожен червоний рядок був рішенням, а не випадком.'],
+  };
+  const MAP = [
+    ['scraper.py 43%: fetch_one, scrape_*', 'test_scraper.py (мок), test_scraper_server.py (фейк)', 'битий байт валить увесь збір'],
+    ['db.py 54–60: справжній get_db', 'integration/test_db.py', '— (працює; тепер доведено)'],
+    ['api.py: правильний список pages', 'test_custom_pages_reach_scraper_as_strings, test_is_rbc_host', 'fakerbc.ua проходить перевірку'],
+    ['repository.py 71, 73: фільтри', 'test_filters_combine (parametrize)', '—'],
+    ['parser.py: гілки continue', 'test_what_parser_skips', '—'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 6 · покриття</p>
+    <h2>Покриття: які рядки тести навіть не зачепили</h2>
+    <p class="lead"><code>pytest --cov=news_hub</code> (пакет <code>pytest-cov</code>) запам’ятовує, які рядки виконались під час тестів. Червоні рядки — код, про який тести <b>нічого не знають</b>.</p>
+    <table class="tbl"><thead><tr><th>Непокрите (урок 40)</th><th>Новий тест</th><th>Знайшов</th></tr></thead><tbody>
+      ${MAP.map(m => `<tr><td class="mono" style="font-size:13px">${esc(m[0])}</td><td style="font-size:14px">${esc(m[1])}</td><td>${m[2].startsWith('—') ? `<span class="note">${esc(m[2])}</span>` : `<span class="pill bad">${esc(m[2])}</span>`}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">Номери рядків у колонці Missing можуть трохи відрізнятися між версіями coverage. Поглиблено: ${fbook('07_testing/quality/', 'Якість тестів')}.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <pre class="log" id="out" style="font-size:12px"></pre>
+    <div class="caption" id="cap"></div>
+    ${codeLines([['# .coveragerc', 'dim'], ['[run]', ''], ['source = news_hub', ''], ['branch = true', 'ok'], ['concurrency = thread,greenlet', 'ok']])}
+  </div>`;
+  const show = k => { $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#out', el).innerHTML = V[k][1]; $('#cap', el).innerHTML = V[k][2]; };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('l40');
+});
+
+/* 23. Знайди помилку: тест конвеєра */
+add('findbug', 'Покриття і помилки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Два зелені тести — і жодна новина не зберігається</h2>
+    <p class="lead">Тести з уроків 37–40 (скорочено). Кожен правильний, обидва зелені:</p>
+    ${codeLines([
+      ['def test_parser_reads_time_attribute():', ''],
+      ['    page = (\'<div class="newsline__item"><a class="title" href="/ukr/news/1/">…</a>\'', ''],
+      ['            \'<time datetime="2024-05-08T10:30:00">10:30</time></div>\')', ''],
+      ['    assert parse_rbc_news(page)[0]["datetime"] == "2024-05-08T10:30:00"', 'ok'],
+      ['', ''],
+      ['def test_model_parses_time():', ''],
+      ['    assert NewsTime39(published_time="14:19").published_time == time(14, 19)', 'ok'],
+    ])}
+    <p class="tip">🔮 Чому разом вони пропустили помилку? Подумай, потім натисни кнопки.</p>
+  </div>
+  <div class="widget">
+    <div class="controls"><button class="btn ghost" id="a" type="button">Запустити обидва тести</button><button class="btn" id="p" type="button">Дати моделі вихід парсера</button></div>
+    <pre class="log" id="out"><span class="dim">… натисни кнопку</span></pre>
+    <details class="reveal"><summary>Відповідь</summary>
+      <p>Кожен тест перевіряє свою половину <b>на своїх даних</b>. Ніхто не перевіряв <b>контракт між ними</b>: чи приймає модель те, що віддає парсер. Парсер віддає <code>"2024-05-08T10:30:00"</code>, а поле <code>time</code> приймає лише час. Звіт <code>POST /api/scrape</code> показував би «знайдено N, збережено 0».</p>
+      <p>Ловить <b>тест конвеєра</b> <code>tests/unit/test_pipeline.py</code>: вихід парсера на збереженій сторінці → модель, <code>rejected == []</code>. Виправлення — <code>field_validator("published_time", mode="before")</code> у <code>NewsItem</code>.</p>
+    </details>
+  </div>`;
+  $('#a', el).onclick = () => { $('#out', el).innerHTML = '<span class="ok">обидва тести зелені</span>'; };
+  $('#p', el).onclick = () => { $('#out', el).innerHTML = `<span class="dim">raw = parse_rbc_news(html("demo_newsline"))   # tests/fixtures/demo_newsline.html</span>
+<span class="bad">'2024-05-08T10:30:00' → Input should be in a valid time format, invalid time separator, expected \`:\`
+'2024-05-08T09:15:00' → Input should be in a valid time format, invalid time separator, expected \`:\`</span>`; };
+});
+
+/* 24. Типові помилки */
+add('mistakes', 'Покриття і помилки', (el) => {
+  const M = [
+    ['🙈 Тест не запускається', '<code>pytest</code> пише <code>no tests ran</code> або тест «зникає» зі звіту.', 'Ім’я файлу — <code>test_*.py</code>, функції — <code>test_…</code>; папка — у <code>testpaths</code>.'],
+    ['🕳️ no such table: news', 'SQLite <code>sqlite://</code> без <code>StaticPool</code>: кожне нове з’єднання — нова порожня база.', '<code>poolclass=StaticPool</code> — одне з’єднання на весь тест (як у <code>TestDatabase</code>).'],
+    ['🧟 Підміна протекла', 'Наступний тест несподівано отримує заглушку або чужу базу.', '<code>app.dependency_overrides.clear()</code> у фікстурі <b>після</b> <code>yield</code>.'],
+    ['🎯 Мок не спрацював', 'Мок не викликано, тест ходить у справжню функцію.', 'Patch where used: <code>news_hub.scraper.parse_rbc_news</code>, а не <code>news_hub.parser…</code>.'],
+    ['🔌 \'State\' object has no attribute \'redis\'', '<code>httpx.ASGITransport</code> не запускає <code>lifespan</code> — <code>app.state.redis</code> не створено.', '<code>async with app.router.lifespan_context(app):</code> у фікстурі <code>aclient</code>.'],
+    ['🎲 Тест то зелений, то червоний', 'Тест ходить в інтернет або залежить від порядку тестів.', 'Мережа — мок або TestServer; свіжа база на кожен тест.'],
+    ['✅ Перевірено лише статус', '<code>assert status_code == 200</code> — а тіло може бути будь-яким.', 'Перевіряй статус <b>і</b> ключові поля JSON, і що записано в базу.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Налагодження</p>
+    <h2>Сім помилок, які роблять усі</h2>
+    <p class="lead">Більшість проблем з тестами — не в коді застосунку, а в <b>оточенні тесту</b>: де база, що підмінено, чи прибрали за собою.</p>
+    <p class="tip blue">Корисні прапорці: <code>pytest -x</code> — зупинитись на першому падінні; <code>-k create</code> — лише тести з «create» в імені; <code>-s</code> — показати <code>print</code>; <code>-v</code> — ім’я кожного тесту.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни картку — як виправити</span>
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${m[0]}</h3><span class="note">${m[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop" style="white-space:normal">✔ ${M[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 25. Поглиблення: httpx.AsyncClient */
+add('async', 'Поглиблення', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · рефакторинг 5</p>
+    <h2>httpx.AsyncClient: тест і застосунок в одному циклі подій</h2>
+    <p class="lead"><code>TestClient</code> синхронний: застосунок у своєму потоці, запити по одному. Як перевірити, що rate limit тримає <b>10 одночасних</b> запитів?</p>
+    <table class="tbl"><thead><tr><th></th><th>TestClient</th><th>AsyncClient + ASGITransport</th></tr></thead><tbody>
+      <tr><td>тест</td><td>звичайна функція</td><td>корутина, <code>@pytest.mark.asyncio</code></td></tr>
+      <tr><td>lifespan</td><td>сам (<code>with TestClient(app)</code>)</td><td>сам запускаєш (<code>lifespan_context</code>)</td></tr>
+      <tr><td>Redis у тесті</td><td><code>client.portal.call(redis.get, …)</code></td><td><code>await redis.get(…)</code></td></tr>
+      <tr><td>одночасні запити</td><td>ні</td><td><code>asyncio.gather</code></td></tr>
+    </tbody></table>
+    <p class="note">Більшість API-тестів — <code>TestClient</code>. AsyncClient — для конкурентності й async-стану. Поглиблено: ${fbook('tutorials/05_api_testing/async_client/', '5 · httpx.AsyncClient')}.</p>
+  </div>
+  <div class="widget">
+    ${codeLines([
+      ['async def test_concurrent_requests_hit_rate_limit_exactly(aclient):', ''],
+      ['    total = RATE_LIMIT_REQUESTS * 2                      # 5 * 2 = 10', ''],
+      ['    responses = await asyncio.gather(*(aclient.post("/api/scrape", json={"source": "ftp"})', 'warn'],
+      ['                                       for _ in range(total)))', 'warn'],
+      ['    statuses = sorted(r.status_code for r in responses)', ''],
+      ['    assert statuses == [422] * RATE_LIMIT_REQUESTS + [429] * RATE_LIMIT_REQUESTS', 'ok'],
+    ])}
+    <div class="queries" id="q" style="gap:6px"></div>
+    <div class="caption" id="cap">Тіло <code>{"source": "ftp"}</code> навмисно неправильне. 🔮 Скільки буде 422, а скільки 429?</div>
+    <div class="controls"><button class="btn" id="go" type="button">10 запитів одночасно</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, q = $('#q', el); q.innerHTML = '';
+    for (let n = 0; n < 10; n++) { q.insertAdjacentHTML('beforeend', `<span class="pill ${n < 5 ? 'warn' : 'bad'} pop">${n < 5 ? 422 : 429}</span>`); await sleep(160); if (my !== ctx.run) return; }
+    $('#cap', el).innerHTML = '<span class="pill ok">PASSED</span> Рівно 5 пройшли ліміт і отримали <b>422</b> (тіло невалідне), решта — <b>429</b>. Отже, rate limit рахує запит <b>до</b> перевірки тіла: засипати сервер помилковими запитами не вийде.';
+  };
+});
+
+/* 26. Поглиблення: межа фейку — гонка */
+add('race', 'Поглиблення', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · межа фейку</p>
+    <h2>fakeredis не бачить гонок</h2>
+    <p class="lead">Фейк теж спрощує. <code>fakeredis</code> виконує команду одразу і не віддає керування циклу подій — одночасні корутини на ньому ніколи не перемежовуються.</p>
+    ${codeLines([
+      ['async def naive_hit(redis, key):        # прочитати → +1 → записати', 'dim'],
+      ['    count = int(await redis.get(key) or 0) + 1', 'warn'],
+      ['    await redis.set(key, count)', 'warn'],
+      ['', ''],
+      ['await asyncio.gather(*(naive_hit(redis, "naive") for _ in range(10)))', ''],
+      ['await asyncio.gather(*(redis.incr("atomic") for _ in range(10)))', 'ok'],
+    ])}
+    <p class="tip">Тому тест rate limit доводить атомарність <b>лише</b> з <code>TEST_REDIS_URL=redis://localhost:6379/15</code>. З fakeredis він проходить і з «наївним» лічильником — про це сказано в docstring тесту.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="fake" type="button">fakeredis</button><button class="btn ghost t" data-k="real" type="button">справжній Redis</button></div>
+    <div class="stats"><div class="stat"><span class="sl">naive (GET, потім SET)</span><span class="big" id="nv">0</span></div><div class="stat"><span class="sl">atomic (INCR)</span><span class="big" id="av">0</span></div></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const run = async k => {
+    const my = ++ctx.run;
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#out', el).innerHTML = ''; $('#cap', el).textContent = '';
+    const fin = k === 'fake' ? 10 : 2;
+    for (let n = 1; n <= 10; n++) {
+      $('#av', el).textContent = n; $('#nv', el).textContent = k === 'fake' ? n : Math.min(n, fin);
+      $('#out', el).innerHTML += k === 'fake' ? `корутина ${n}: GET → ${n - 1}, SET ${n}\n` : `корутина ${n}: GET … <span class="dim">чекає відповідь — інші корутини читають те саме значення</span>\n`;
+      await sleep(140); if (my !== ctx.run) return;
+    }
+    $('#out', el).innerHTML = k === 'fake' ? "fakeredis:     naive, atomic = ('10', '10')" : "Redis-сервер:  naive, atomic = ('2', '10')";
+    $('#cap', el).innerHTML = k === 'fake' ? 'Кожна корутина встигає прочитати й записати, поки інші чекають: гонки <b>не видно</b>.' : 'Поки одна корутина чекала відповіді на <code>GET</code>, інші прочитали те саме значення — і записали те саме. У прогоні уроку — 2, щоразу по-різному. <code>INCR</code> — одна команда, завжди 10.';
+  };
+  $$('.t', el).forEach(b => b.onclick = () => run(b.dataset.k));
+});
+
+/* 27. Поглиблення: справжній get_db */
+add('realdb', 'Поглиблення', (el, ctx) => {
+  const ST = [
+    [[0], 'API-тести підміняють <code>get_db</code> копією з <code>conftest.py</code>. Копія може розійтися з оригіналом — і ніхто не помітить. Тому <code>test_db.py</code> викликає <b>оригінал</b>, патчить лише фабрику сесій: <code>monkeypatch.setattr(db, "SessionFactory", test_factory)</code>.', 'monkeypatch.setattr(db, "SessionFactory", test_factory)   # patch where used'],
+    [[1, 2], '<code>anext(dependency)</code> — так FastAPI виконує код <b>до</b> <code>yield</code> і отримує сесію.', 'session = <AsyncSession …>   # SQLite у пам\'яті'],
+    [[3, 4], 'Додаємо рядок і робимо <code>flush</code>: INSERT уже в базі, але в незавершеній транзакції.', 'INSERT INTO news (…) VALUES (…)   -- транзакція відкрита'],
+    [[5, 6], '<code>athrow</code> — так FastAPI передає виняток з ендпоінта в залежність. <code>get_db</code> має відкотити і передати виняток далі.', 'RuntimeError("ендпоінт упав") → except Exception: await session.rollback(); raise'],
+    [[7], 'Рядків — нуль: ROLLBACK справді спрацював.', 'assert await count(factory) == 0   → PASSED'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · справжній get_db</p>
+    <h2>Тест залежності, яку всі інші тести підміняють</h2>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <div class="caption" id="cap"></div>
+    <pre class="log" id="out"></pre>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">tests/integration/test_db.py</span>
+    ${codeLines([
+      ['async def test_exception_rolls_back_and_propagates(factory):', ''],
+      ['    dependency = db.get_db()', ''],
+      ['    session = await anext(dependency)       # FastAPI: код до yield', ''],
+      ['    session.add(row(1))', ''],
+      ['    await session.flush()                   # INSERT у незавершеній транзакції', ''],
+      ['    with pytest.raises(RuntimeError, match="ендпоінт упав"):', ''],
+      ['        await dependency.athrow(RuntimeError("ендпоінт упав"))', ''],
+      ['    assert await count(factory) == 0', ''],
+    ], 'dc')}
+  </div>`;
+  let i = 0;
+  const show = () => {
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $$('#dc .ln', el).forEach((ln, j) => ln.classList.toggle('pick', ST[i][0].includes(j)));
+    $('#cap', el).innerHTML = ST[i][1]; $('#out', el).textContent = ST[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === ST.length - 1;
+  };
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 28. Поглиблення: мінімальні версії */
+add('minver', 'Поглиблення', (el) => {
+  const SETS = [
+    ['Python 3.10 + мінімальні версії', 'beautifulsoup4 4.12.3, fastapi 0.121, aiohttp 3.10…', 'bad'],
+    ['Python 3.10 + найновіші', 'pip install -r requirements.txt', 'ok'],
+    ['Python 3.13 + найновіші', 'pip install -r requirements.txt', 'ok'],
+    ['PostgreSQL 16 + Redis 7', 'TEST_DATABASE_URL, TEST_REDIS_URL', 'ok'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · продакшн</p>
+    <h2>requirements.txt — теж обіцянка, яку треба перевірити</h2>
+    <p class="lead"><code>beautifulsoup4&gt;=4.12</code> обіцяє: «працює з 4.12 і новішими». Досі перевіряли лише найновіші. Прогін на <b>мінімальних</b> версіях знайшов четверту помилку.</p>
+    <p>Для тегу без <code>class</code> bs4 4.12 повертає <code>get_attribute_list("class") == [None]</code>, новіші — <code>[]</code>. <code>" ".join([None])</code> падає.</p>
+    <pre class="log"><span class="dim"># Python 3.10, beautifulsoup4 4.12.3, парсер уроку 40</span>
+<span class="bad">FAILED tests/unit/test_parser.py::test_description_equal_to_title_is_dropped_time_from_class
+E       TypeError: sequence item 0: expected str instance, NoneType found</span></pre>
+    ${codeLines([
+      ['def _classes(tag: Tag) -> str:', ''],
+      ['-    return " ".join(tag.get_attribute_list("class"))', 'bad'],
+      ['+    return " ".join(cls for cls in tag.get_attribute_list("class") if cls)', 'ok'],
+    ])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">Набори, на яких перевірено news_hub (натисни)</span>
+    <div class="flow">${SETS.map((s, i) => `<button type="button" class="node" data-i="${i}" style="cursor:pointer"><span class="ic">🧪</span><span><span class="nt">${s[0]}</span><br><span class="nd mono">${esc(s[1])}</span></span><span class="r" style="margin-left:auto"></span></button>`).join('')}</div>
+    <p class="tip green">У CI (урок 51) ці набори стають <b>матрицею</b>: GitHub Actions запускає ті самі 86 тестів на кожному наборі після кожного push.</p>
+    <p class="note">Поглиблено: ${fbook('tutorials/05_api_testing/min_versions/', '5 · Мінімальні версії')}.</p>
+  </div>`;
+  $$('.flow .node', el).forEach(n => n.onclick = () => {
+    const s = SETS[+n.dataset.i];
+    $('.r', n).innerHTML = s[2] === 'bad' ? '<span class="pill bad pop">до фіксу: TypeError</span>' : '<span class="pill ok pop">86 passed</span>';
+  });
+});
+
+/* 29. Що далі */
+add('next', 'Що далі і перевір себе', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Маршрут</p>
+    <h2>Що далі і де читати</h2>
+    <p class="lead">Цей урок — огляд. Повний шлях — книга <a href="${FAPI}tutorials/" target="_blank" rel="noopener"><b>News Hub: FastAPI Zero to Hero</b></a>, крок 5.</p>
+    <p class="tip green">Практика заняття: тест ключа кешу <code>NewsCache.key</code> (порядок параметрів не важливий, після <code>invalidate()</code> ключ інший) і фоновий збір проти <code>TestServer</code>. Перевір, що тест ловить помилку: прибери <code>sort_keys=True</code> — перший <code>assert</code> має впасти.</p>
+    <p class="note">Уроки далі: <b>43</b> — AI-інструменти розробника і як перевіряти згенерований код (тести — перший інструмент). <b>44</b> — Gemini в агрегаторі: виклик LLM API — ще одна зовнішня межа для моку. <b>51</b> — CI: тести запускаються самі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Книга FastAPI: крок 5 · Тестування API</span>
+    <div class="route">
+      <span class="ls">шари</span><span>${fbook('tutorials/05_api_testing/test_layers/', 'Шари тестів')} · ${fbook('07_testing/pytest_basics/', 'Основи pytest')} · ${fbook('07_testing/fixtures/', 'Фікстури')}</span>
+      <span class="ls">дані</span><span>${fbook('tutorials/05_api_testing/html_fixtures/', 'Збережені сторінки')}</span>
+      <span class="ls">мок</span><span>${fbook('tutorials/05_api_testing/mock_network/', 'Мок мережі: patch where used')} · ${fbook('tutorials/05_api_testing/fake_server/', 'Фейк замість моку')} · ${fbook('07_testing/test_doubles/', 'Підміни: mock і fake')}</span>
+      <span class="ls">API</span><span>${fbook('tutorials/05_api_testing/async_client/', 'httpx.AsyncClient')} · ${fbook('07_testing/testing_fastapi/', 'Тестування FastAPI')} · ${fbook('07_testing/test_databases/', 'Тести з базою даних')}</span>
+      <span class="ls">якість</span><span>${fbook('tutorials/05_api_testing/coverage/', 'Покриття')} · ${fbook('tutorials/05_api_testing/min_versions/', 'Мінімальні версії')} · ${fbook('07_testing/quality/', 'Якість тестів')}</span>
+      <span class="ls">✔</span><span>${fbook('tutorials/05_api_testing/checkpoint/', 'Контрольна точка кроку 5')}</span>
+    </div>
+    <span class="wlabel">А як це в Django (книга Notes Chat App)</span>
+    <p>${book('08_testing_and_quality/django_testing_full/', 'Django Testing')} (<code>manage.py test</code>, <code>TestCase</code>) · ${book('08_testing_and_quality/pytest_basics_full/', 'pytest')} · ${book('tutorials/06_testing/test_views/', 'Тестування views')} · ${book('08_testing_and_quality/mocking_and_patching_full/', 'Mocking')} · ${book('08_testing_and_quality/test_data_and_fixtures_full/', 'Test Data')}</p>
+    <p class="note">Таблиця відповідностей: ${fbook('reference/django_to_fastapi/#tests', 'Від Django до FastAPI')}.</p>
+  </div>`;
+});
+
+/* 30. Квіз */
+add('quiz', 'Що далі і перевір себе', (el) => {
+  const Q = [
+    ['Ти прибрав status_code=201 з декоратора. Що покаже /docs?', ['Помилку 500', 'Новину і код 200 — на око все гаразд', '422', 'Нічого не зміниться'], 1, 'Ендпоінт працює, просто з іншим кодом. Помітить це лише тест: <code>assert 200 == 201</code>.'],
+    ['Як pytest дає тесту клієнт client?', ['Його треба імпортувати', 'Викликає фікстуру з таким самим іменем, як параметр', 'Глобальна змінна', 'Через dependency_overrides'], 1, 'Фікстуру pytest знаходить за іменем параметра (у <code>conftest.py</code>) і створює заново для кожного тесту.'],
+    ['Навіщо app.dependency_overrides[get_db] = TestDatabase.get_db?', ['Щоб пришвидшити SQL', 'Щоб ендпоінт працював з тестовою базою, не змінюючи код застосунку', 'Щоб вимкнути базу', 'Щоб тест не бачив помилок'], 1, 'Ендпоінт просить <code>get_db</code> — FastAPI дає тестову версію. Ціна: справжній <code>get_db</code> тут не виконується.'],
+    ['scraper.py робить from .parser import parse_rbc_news. Що патчити, щоб fetch_one побачив мок?', ['news_hub.parser.parse_rbc_news', 'news_hub.scraper.parse_rbc_news', 'bs4', 'aiohttp'], 1, 'Patch where used: <code>fetch_one</code> шукає ім’я в модулі <code>scraper</code>.'],
+    ['Чому мок не знайшов битий байт UTF-8?', ['Мок повільний', 'У мока text() повертає готовий рядок — декодування немає', 'Тест був вимкнений', 'Байт був правильний'], 1, 'Фейк-сервер віддає справжні байти — і <code>resp.text()</code> падає з <code>UnicodeDecodeError</code>.'],
+    ['Другий POST тієї самої новини. Що має перевірити тест?', ['Лише статус 409', 'Статус 409 і що в базі одна новина', 'Що відповідь 201', 'Що Redis порожній'], 1, 'Статус і стан: 409, але рядок усе одно записаний — теж помилка.'],
+    ['Покриття 99%. Отже…', ['Помилок немає', 'Майже всі рядки виконались під час тестів — не більше', 'Можна не писати тести', 'Тести правильні'], 1, 'Coverage каже, що виконалось, а не що правильно. Тести уроку 40 були зелені — і пропустили 4 помилки.'],
+    ['Тест rate limit проходить з fakeredis. Атомарність доведено?', ['Так', 'Ні: на fakeredis гонок не буває — доводить лише справжній Redis', 'Так, якщо 10 запитів', 'Залежить від SQLite'], 1, 'fakeredis не віддає керування циклу подій між командами. Прогін з <code>TEST_REDIS_URL</code> — єдиний доказ.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 31. Підсумок */
+add('summary', 'Що далі і перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Тест = запит + перевірка: <code>client.post(…)</code> і <code>assert</code> на статус <b>і</b> тіло.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>Фікстура дає кожному тесту свіже оточення: тестова база, підміни, прибирання після <code>yield</code>.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Свій код — справжній, локальний аналог — фейк, мок — лише на зовнішній межі (patch where used).</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Червоний тест на старому коді — доказ помилки; зелений після фіксу — її охорона.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Покриття показує, чого тести не торкались; червоний рядок — питання, а 100% — не мета.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Шість рефакторингів уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['tests/unit і tests/integration, маркери за папкою', 'збережені сторінки tests/fixtures/*.html + тест конвеєра', 'мок мережі: patch where used', 'фейк: TestServer на 127.0.0.1 → битий байт', 'httpx.AsyncClient: одночасні запити, rate limit', 'покриття гілок і greenlet → fakerbc.ua, 86 тестів, 99%'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

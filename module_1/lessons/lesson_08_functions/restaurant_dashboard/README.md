@@ -7,12 +7,37 @@
 ## Запуск
 
 ```bash
-pip install streamlit plotly seaborn
+pip install -r requirements.txt          # streamlit, plotly, seaborn
 cd module_1/lessons/lesson_08_functions/restaurant_dashboard
 streamlit run app.py
 ```
 
 Браузер відкриє `http://localhost:8501`. Під час першого запуску seaborn завантажує набір `tips` з інтернету.
+
+Як влаштований Streamlit (перезапуск скрипту, віджети, `session_state`, `cache_data`) — [довідник Streamlit](../../../../docs/reference/streamlit.md).
+
+## Від нуля: 12 кроків
+
+Той самий дашборд можна зібрати з нуля, по одній темі Streamlit на крок. Пояснення до кожного кроку — на сторінці [Streamlit від нуля: будуємо Bistro Analytics](../../../../docs/reference/streamlit_zero_to_hero.md).
+
+| Крок | Файл | Тема |
+|---|---|---|
+| 1 | `step_01_run.py` | запуск |
+| 2 | `step_02_rerun.py` | модель перезапуску (дивись у термінал) |
+| 3 | `step_03_output.py` | виведення: KPI |
+| 4 | `step_04_widgets.py` | віджети: фільтри |
+| 5 | `step_05_layout.py` | макет: бічна панель, колонки, вкладки |
+| 6 | `step_06_charts.py` | дані й графіки |
+| 7 | `step_07_state.py` | стан: «Скинути фільтри» |
+| 8 | `step_08_cache.py` | кеш |
+| 9 | `step_09_forms_files.py` | форми й файли |
+| 10 | `step_10_pages.py` | кілька сторінок |
+| 11 | `app.py` | повний дашборд |
+| 12 | `test_app.py`, `Dockerfile` | тести інтерфейсу, контейнер |
+
+```bash
+streamlit run step_01_run.py
+```
 
 ## Файли
 
@@ -21,6 +46,9 @@ streamlit run app.py
 | `pipeline.py` | дані й чисті функції: predicates `pred_*` і `apply_filters`, transformers `enrich_order` / `enrich_all`, reducers `calc_kpis`, `group_by_*`, `top_by_tip_pct`, оркестратор `run_pipeline` |
 | `app.py` | інтерфейс на Streamlit: фільтри → `run_pipeline(...)` → KPI, графіки, таблиці |
 | `test_pipeline.py` | перевірки функцій на маленькому наборі чеків: `python test_pipeline.py` |
+| `test_app.py` | тести інтерфейсу без браузера (`AppTest`): `pytest test_app.py` |
+| `step_01_run.py` … `step_10_pages.py` | дашборд з нуля, по кроку на тему Streamlit |
+| `requirements.txt`, `Dockerfile` | залежності й контейнер: `docker build -t bistro .` |
 
 Докладний розбір алгоритму зі схемами — [`restaurant_dashboard_alg.md`](../restaurant_dashboard_alg.md).
 

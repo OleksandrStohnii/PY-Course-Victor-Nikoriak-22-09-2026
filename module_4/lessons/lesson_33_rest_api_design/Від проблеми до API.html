@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Від проблеми до API</title>
+<style>
+/* Той самий «машинний зал», що й у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* урок 33 */
+.m.PUT { background: var(--hot-soft); color: var(--hot-ink); }
+.m.DELETE { background: var(--bad-soft); color: var(--bad); }
+.field input[type=checkbox] { width: 20px; height: 20px; min-width: 0; padding: 0; }
+.chain .node .ic { font-size: 22px; }
+.card.pickable { font: inherit; color: inherit; }
+h1 { font-size: clamp(40px, 5vw, 64px); }
+button.node { font: inherit; color: inherit; cursor: pointer; }
+.raw { overflow-x: auto; }
+.split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 20px; align-items: start; }
+.split .side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; }
+.tbl.compact td { padding: 5px 8px; font-size: 14px; }
+.tbl.compact td:nth-child(2) { white-space: nowrap; }
+.text .raw { white-space: pre; font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Від проблеми до API</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+const pill = code => { const c = Number(code); return `<span class="pill ${c < 300 ? 'ok' : c < 400 ? 'warn' : 'bad'}">${esc(code)}</span>`; };
+const meth = m => `<span class="m ${m}">${m}</span>`;
+const J = v => JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": ');
+
+/* ---------- справжні дані уроку (фрагмент бази meteo.db) ---------- */
+const STATIONS = [[33135,'Чернігів','Чернігівська'],[33275,'Суми','Сумська'],[33301,'Рівне','Рівненська'],[33325,'Житомир','Житомирська'],[33345,'Київ','Київська'],[33393,'Львів','Львівська'],[33415,'Тернопіль','Тернопільська'],[33429,'Хмельницький','Хмельницька'],[33506,'Полтава','Полтавська'],[33837,'Одеса','Одеська'],[34300,'Харків','Харківська'],[34504,'Дніпро','Дніпропетровська']]
+  .map(r => ({ id: r[0], name: r[1], region: r[2] }));
+const OBS = [[33345,'2026-12-01T12:00Z',-2.2],[33345,'2026-12-02T00:00Z',-7.8],[33345,'2026-12-02T12:00Z',-1.9],[33345,'2026-12-03T00:00Z',-4.8],[33345,'2026-12-03T12:00Z',-1.0],[33345,'2026-12-04T00:00Z',-0.3],
+  [33393,'2026-12-01T12:00Z',-1.2],[33393,'2026-12-02T00:00Z',-12.3],[33393,'2026-12-02T12:00Z',1.3],[33393,'2026-12-03T00:00Z',-10.2],[33393,'2026-12-03T12:00Z',-0.9],[33393,'2026-12-04T00:00Z',-0.5],
+  [33415,'2026-12-01T12:00Z',-5.0],[33415,'2026-12-02T00:00Z',-14.0],[33415,'2026-12-02T12:00Z',-4.3],[33415,'2026-12-03T00:00Z',-13.2],[33415,'2026-12-03T12:00Z',-1.2],[33415,'2026-12-04T00:00Z',0.3]]
+  .map(r => ({ station_id: r[0], time: r[1], temperature: r[2] }));
+
+/* 1. Титул */
+add('start', 'Проблема', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 33 · REST API</p>
+    <h1>Від проблеми до власного API</h1>
+    <p class="lead">У нас є дані метеостанцій. Нам бракує чужих даних, а нашим даним — чужих програм. <span class="key">Як програмам домовитися?</span></p>
+    <p class="tip">Порядок уроку: спершу <span class="key">що таке API</span> і як його проєктують. Фреймворк з'явиться наприкінці, як інструмент.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Маршрут уроку — натисни на крок</span>
+    <div class="chain" id="route"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const R = [
+    ['❓', 'Проблема', 'розділ 1', 'Нам потрібні курс валют, координати, прогноз. Нашим даним потрібні скрипти, боти, звіти інших людей.'],
+    ['🌍', 'Чужі API', 'розділ 2', 'Ми клієнт: НБУ, ПриватБанк, Frankfurter, CoinGecko, Open-Meteo, свята, книжки, GitHub, Вікіпедія. Шукаємо спільний шаблон.'],
+    ['📦', 'API бібліотек', 'розділ 2.7', '<code>json.dumps</code>, <code>requests.get</code> — теж API. Пишемо власну міні-бібліотеку над НБУ.'],
+    ['🗄️', 'Наші дані', 'розділ 3', 'Справжні телеграми 12 станцій у базі SQLite. Дві функції: <code>query</code> і <code>execute</code>.'],
+    ['📐', 'Дизайн REST', 'розділ 4', 'Адреси, методи, коди — на папері. Жодного слова про Python.'],
+    ['🧮', 'API як функція', 'розділ 4.5', '<code>api(method, path)</code> → (код, дані). Без фреймворку і без мережі.'],
+    ['⚡', 'FastAPI', 'розділи 5–12', 'Записуємо дизайн кодом: кожен ендпоінт робить SQL-запит. Звертаємось з браузера, requests, curl, /docs.'],
+    ['🤝', 'Клієнти', 'розділи 13–14', 'Наш API сам ходить до чужих і віддає збагачений результат скрипту, звіту в pandas, сторінці на JavaScript.'],
+  ];
+  $('#route', el).innerHTML = R.map((r, i) => `<button type="button" class="node" data-i="${i}"><span class="ic">${r[0]}</span><span class="nt">${r[1]}</span><span class="nd">${r[2]}</span></button>`).join('');
+  const pick = i => { $$('.node', el).forEach((n, j) => n.classList.toggle('on', j === i)); $('#cap', el).innerHTML = `<b>${R[i][1]}.</b> ${R[i][3]}`; };
+  $$('.node', el).forEach(n => n.onclick = () => pick(+n.dataset.i));
+  pick(0);
+});
+
+/* 2. Проблема */
+add('problem', 'Проблема', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Дві потреби</p>
+    <h2>Дані в одного, програма в іншого</h2>
+    <p>Наш метеосервіс знає температуру на 12 станціях. Але він <span class="key">не знає</span> координат міст, прогнозу, сходу сонця.</p>
+    <p>А бот, звіт і сайт <span class="key">не мають</span> наших телеграм.</p>
+    <p class="tip blue">Наївні рішення: надіслати файл поштою, дати доступ до бази, розбирати чужу HTML-сторінку. Натисни на кожне і подивись, де воно ламається.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Як поділитися даними</span>
+    <div class="cards" id="ways"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const W = [
+    ['📎', 'Файл поштою', 'Дані старіють у момент відправки. Щогодини новий файл — щогодини лист.', false],
+    ['🔑', 'Пароль від бази', 'Чужа програма може стерти таблицю. Змінили назву стовпчика — зламали всіх.', false],
+    ['🕸️', 'Парсити HTML', 'Сторінка для людей. Дизайнер пересунув блок — парсер зламався.', false],
+    ['🔌', 'API', 'Адреса, на яку програма шле запит і отримує дані. Що всередині — можна міняти, поки дотримано контракт.', true],
+  ];
+  $('#ways', el).innerHTML = W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]} ${w[1]}</h3></button>`).join('');
+  const pick = i => { $$('.card', el).forEach((c, j) => c.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = `${W[i][3] ? '<span class="pill ok">рішення</span>' : '<span class="pill bad">ламається</span>'} ${W[i][2]}`; };
+  $$('.card', el).forEach(c => c.onclick = () => pick(+c.dataset.i));
+  pick(0);
+});
+
+/* 3. Анатомія запиту */
+add('anatomy', 'Чужі API', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Анатомія запиту</p>
+    <h2>П'ять частин — у будь-якого API</h2>
+    <p><span class="key">Метод</span> каже, що зробити. <span class="key">Базова адреса</span> — де сервер. <span class="key">Шлях</span> — яка річ. <span class="key">Параметри</span> — уточнення. У відповідь — <span class="key">код і JSON</span>.</p>
+    <p>Перемикай API праворуч: частини ті самі, змінюється лише вміст.</p>
+    <p class="tip">Ми не знаємо, якою мовою написано сервер НБУ чи GitHub. І нам це не потрібно.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Розбери адресу</span>
+    <div class="tabs" id="tabs"></div>
+    <div class="urlparts" id="url"></div>
+    <pre class="raw" id="resp"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const A = [
+    ['НБУ', 'https://', 'bank.gov.ua', '/NBUStatService/v1/statdirectory/exchange', '?valcode=EUR&json', '[{"r030": 978, "txt": "Євро", "rate": 49.0608, "cc": "EUR", "exchangedate": "04.12.2026"}]', 'Параметр <code>valcode</code> — код валюти. Відповідь — <b>список</b>, навіть коли валюта одна.'],
+    ['Open-Meteo', 'https://', 'api.open-meteo.com', '/v1/forecast', '?latitude=49.84&longitude=24.02&current=temperature_2m', '{"latitude": 49.84, "longitude": 24.02, "current": {"time": "2026-12-04T06:15", "temperature_2m": 0.1}}', 'Три параметри: дві координати і <b>що саме</b> показати. Відповідь — словник у словнику.'],
+    ['GitHub', 'https://', 'api.github.com', '/repos/fastapi/fastapi', '', '{"full_name": "fastapi/fastapi", "language": "Python", "stargazers_count": 105238, ...}', 'Параметрів після <code>?</code> немає: власник і репозиторій стоять <b>у шляху</b>.'],
+    ['Свята', 'https://', 'date.nager.at', '/api/v3/NextPublicHolidays/UA', '', '[{"date": "2026-12-25", "localName": "Різдво Христове"}, {"date": "2027-01-01", "localName": "Новий Рік"}, ...]', 'Країна — частина шляху. Заміни <code>UA</code> на <code>PL</code> — будуть свята Польщі.'],
+    ['Наш API', 'http://', '127.0.0.1:8000', '/stations/33393/observations', '?hour=12', '[{"time": "2026-12-01T12:00Z", "temperature": -1.2, "pressure": 996.5, "wind_speed": 2.0, "humidity": 59.0}, ...]', 'Так виглядатиме <b>наш</b> API наприкінці уроку. Ті самі п\'ять частин.'],
+  ];
+  $('#tabs', el).innerHTML = A.map((a, i) => `<button type="button" class="btn ghost" data-i="${i}">${a[0]}</button>`).join('');
+  const pick = i => {
+    const a = A[i];
+    $$('#tabs .btn', el).forEach((b, j) => b.classList.toggle('sel', j === i));
+    $('#url', el).innerHTML = `<span class="u-port" data-l="метод">GET</span><span class="u-scheme" data-l="протокол">${a[1]}</span><span class="u-host" data-l="сервер">${a[2]}</span><span class="u-path" data-l="шлях">${a[3]}</span>${a[4] ? `<span class="u-query" data-l="параметри">${esc(a[4])}</span>` : ''}`;
+    $('#resp', el).innerHTML = `<span class="ok">200 OK</span>\n${esc(a[5])}`;
+    $('#cap', el).innerHTML = a[6];
+  };
+  $$('#tabs .btn', el).forEach(b => b.onclick = () => pick(+b.dataset.i));
+  pick(0);
+});
+
+/* 4. Галерея API */
+add('gallery', 'Чужі API', el => {
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text"><p class="eyebrow">Дванадцять сервісів, усі без ключа</p><h2>Різні теми — той самий шаблон</h2></div>
+  <div class="widget">
+    <span class="wlabel">Натисни на рядок</span>
+    <div class="split"><table class="tbl compact"><thead><tr><th>API</th><th>Тема</th><th>Питання, на яке відповідає</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="side"><pre class="raw" id="req"></pre>
+    <div class="caption" id="cap"></div></div></div>
+  </div>`;
+  const G = [
+    ['НБУ на дату', '💰 фінанси', 'Який був курс долара 23.02.2022?', 'bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date=20220223&json', '[{"rate": 28.9877, "cc": "USD", "exchangedate": "23.02.2022"}]', 'Формат дати в запиті <code>РРРРММДД</code>, у відповіді <code>ДД.ММ.РРРР</code>. Вгадати не можна — лише прочитати в документації.'],
+    ['ПриватБанк', '💰 фінанси', 'Скільки банк заробляє на різниці курсів?', 'api.privatbank.ua/p24api/pubinfo?exchange&coursid=5', '[{"ccy": "EUR", "buy": "48.45000", "sale": "49.45000"}, {"ccy": "USD", "buy": "44.90000", "sale": "45.50000"}]', 'Числа приходять <b>рядками</b>. Перш ніж рахувати — <code>float(...)</code>. Тип поля — частина контракту.'],
+    ['Frankfurter', '💰 фінанси', 'Скільки злотих за одне євро?', 'api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,PLN,GBP', '{"base": "EUR", "date": "2026-12-03", "rates": {"GBP": 0.834, "PLN": 4.4325, "USD": 1.0827}}', 'Інші назви параметрів (<code>base</code>, <code>symbols</code>) і відповідь-словник, а не список.'],
+    ['CoinGecko', '💰 фінанси', 'Скільки коштує біткоїн у гривнях?', 'api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,uah', '{"bitcoin": {"usd": 51974, "uah": 2357197}}', 'Суворий <b>ліміт</b>: питаєш занадто часто — отримаєш <code>429 Too Many Requests</code>.'],
+    ['Open-Meteo Geocoding', '🌦️ погода', 'Де на карті Львів?', 'geocoding-api.open-meteo.com/v1/search?name=Львів&count=1&language=uk', '{"results": [{"name": "Львів", "latitude": 49.83826, "longitude": 24.02324, "population": 717273}]}', 'Вихід цього API (координати) — вхід для наступних. Так API <b>склеюють</b>.'],
+    ['Open-Meteo Forecast', '🌦️ погода', 'Яка погода за моделлю зараз?', 'api.open-meteo.com/v1/forecast?latitude=49.84&longitude=24.02&current=temperature_2m', '{"current": {"time": "2026-12-04T06:15", "temperature_2m": 0.1}}', 'Одиниці вимірювання — теж контракт: вітер у км/год, доки не попросиш <code>wind_speed_unit=ms</code>.'],
+    ['Sunrise-Sunset', '🌦️ погода', 'Коли сходить сонце?', 'api.sunrise-sunset.org/json?lat=49.84&lng=24.02&formatted=0', '{"results": {"sunrise": "2026-12-04T06:03:12+00:00", "day_length": 30060}, "status": "OK"}', 'Довгота тут <code>lng</code>, а в Open-Meteo — <code>longitude</code>. Кожен автор називає по-своєму.'],
+    ['Nager.Date', '📅 календар', 'Коли найближче державне свято?', 'date.nager.at/api/v3/NextPublicHolidays/UA', '[{"date": "2026-12-25", "localName": "Різдво Христове"}, ...]', 'Параметр <b>у шляху</b>: <code>/UA</code>. Так само буде в нас: <code>/stations/33345</code>.'],
+    ['Open Library', '📚 книжки', 'Які є книжки про Python?', 'openlibrary.org/search.json?q=python+programming&limit=3', '{"numFound": 2559, "docs": [{"title": "Black Hat Python", "first_publish_year": 2014}, ...]}', 'Знайдено 2559, а віддано 3: <code>limit</code> — щоб не тягнути все одразу.'],
+    ['GitHub', '🐙 код', 'Скільки зірок у FastAPI?', 'api.github.com/repos/fastapi/fastapi', '{"full_name": "fastapi/fastapi", "language": "Python", "stargazers_count": 105238}', 'Ліміт видно в <b>заголовках</b> відповіді: <code>X-RateLimit-Remaining: 58</code>.'],
+    ['Eurostat', '🏠 житло', 'Як дорожчає житло в країнах ЄС?', 'ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hpi_q?format=JSON&geo=PL&unit=I15_Q&purchase=TOTAL&lastTimePeriod=4', '{"value": {"0": 217.54, "1": 220.82, "2": 225.89, "3": 229.22}, "dimension": {"time": {"category": {"index": {"2025-Q3": 0, ...}}}}}', 'Формат JSON-stat: значення окремо, підписи окремо. Незручний формат один раз загортаємо у свою функцію.'],
+    ['Вікіпедія', '📖 знання', 'Що таке Львів одним абзацом?', 'uk.wikipedia.org/api/rest_v1/page/summary/Львів', '{"title": "Львів", "description": "місто на заході України", "extract": "Львів — місто на заході України, ..."}', 'Просить клієнта представитись заголовком <code>User-Agent</code>.'],
+  ];
+  $('#rows', el).innerHTML = G.map((g, i) => `<tr class="click" data-i="${i}"><td><b>${g[0]}</b></td><td>${g[1]}</td><td>${g[2]}</td></tr>`).join('');
+  const pick = i => {
+    $$('#rows tr', el).forEach((r, j) => r.classList.toggle('sel', j === i));
+    $('#req', el).innerHTML = `<span class="dim">GET https://</span>${esc(G[i][3])}\n<span class="ok">200</span> ${esc(G[i][4])}`;
+    $('#cap', el).innerHTML = `<b>Що тут повчального.</b> ${G[i][5]}`;
+  };
+  $$('#rows tr', el).forEach(r => r.onclick = () => pick(+r.dataset.i));
+  pick(0);
+});
+
+/* 5. Спільне/різне + передбачення */
+add('pattern', 'Чужі API', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Висновок із галереї</p>
+    <h2>Спільне — це і є «API»</h2>
+    <p><span class="key">Однаково всюди:</span> метод, адреса-річ, параметри, код, JSON.</p>
+    <p><span class="key">Різне всюди:</span> назви параметрів, де вони стоять, типи, формат дати, ліміти.</p>
+    <p class="tip green">Кожна різниця — це хвилини клієнта над документацією. Свій API робитимемо <span class="key">передбачуваним</span>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Передбач</span>
+    <p class="q">Просимо в НБУ валюту, якої немає: <code>?valcode=XXX&json</code>. Що прийде?</p>
+    <div class="opts" id="opts"></div>
+    <div class="fb" id="fb"></div>
+  </div>`;
+  const O = [['404 Not Found', false], ['200 і порожній список []', true], ['500 Internal Server Error', false], ['200 і {"error": "..."}', false]];
+  $('#opts', el).innerHTML = O.map((o, i) => `<button type="button" class="opt" data-i="${i}">${esc(o[0])}</button>`).join('');
+  $$('.opt', el).forEach(b => b.onclick = () => {
+    const ok = O[+b.dataset.i][1];
+    b.classList.add(ok ? 'right' : 'wrong');
+    $('#fb', el).innerHTML = ok
+      ? '<span class="pill ok">так</span> Це <b>пошук</b>: «усі курси з таким кодом» — їх нуль. Порожній список — чесна відповідь. <code>404</code> був би для «дай <b>одну</b> конкретну річ, якої немає». Так само наш <code>/observations?hour=5</code> поверне <code>200 []</code>.'
+      : '<span class="pill bad">ні</span> Подумай: клієнт просить <b>список</b> курсів за умовою. Скільки їх знайшлося?';
+  });
+});
+
+
+/* 5б. Міні-дослідження: житло */
+add('housing', 'Чужі API', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Три джерела — один аналіз</p>
+    <h2>Житло в Європі очима українця</h2>
+    <p><span class="key">Eurostat</span> дає індекс цін на житло і кількість українців під захистом. <span class="key">НБУ</span> — курси валют на дві дати.</p>
+    <p>Індекс рахують у місцевій валюті. Гривня за цей час подешевшала, тож для гривневих заощаджень житло подорожчало сильніше. Перемкни праворуч.</p>
+    <p class="tip">У Німеччині житло <span class="key">подешевшало</span> на 6 %. У гривні воно <span class="key">подорожчало</span> на 47 %. Жоден API окремо цього не каже.</p>
+    <p class="note">2022-Q1 → 2026-Q2. Індекс показує зміну, а не ціну квадратного метра, і він середній по країні.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Десять країн, де найбільше українців</span>
+    <div class="tabs"><button type="button" class="btn ghost" data-k="1">у місцевій валюті</button><button type="button" class="btn ghost" data-k="2">у гривні</button><button type="button" class="btn ghost" data-k="0">українців</button></div>
+    <div id="bars" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const D = [['Німеччина', 1271510, -6.5, 46.9], ['Польща', 846095, 43.0, 144.5], ['Чехія', 391010, 25.7, 99.0], ['Іспанія', 270035, 44.3, 126.5], ['Румунія', 223745, 30.2, 93.0], ['Словаччина', 150640, 35.7, 113.2], ['Нідерланди', 143145, 21.7, 91.1], ['Ірландія', 120560, 29.5, 103.3], ['Бельгія', 95640, 12.3, 76.3], ['Австрія', 93195, 6.6, 67.3]];
+  const CAP = ['Дані Eurostat, набір <code>migr_asytpsm</code>: люди під тимчасовим захистом, жовтень 2026. Усього в 27 країнах — 4,35 млн.', 'Дані Eurostat, набір <code>prc_hpi_q</code>. Так подорожчання бачить місцевий житель.', '<code>(1 + місцева зміна) × (1 + зміна курсу НБУ) − 1</code>. Євро до гривні за цей час: +57 %, злотий: +71 %.'];
+  const paint = k => {
+    $$('.tabs .btn', el).forEach(b => b.classList.toggle('sel', +b.dataset.k === k));
+    const max = k === 0 ? 1271510 : 150;
+    $('#bars', el).innerHTML = D.map(d => {
+      const v = d[k + 1], w = Math.max(1.5, Math.abs(v) / max * 100);
+      const label = k === 0 ? v.toLocaleString('uk-UA') : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(0) + ' %';
+      const color = k === 0 ? 'var(--signal)' : v < 0 ? 'var(--ok)' : k === 2 ? 'var(--hot)' : '#5F6B85';
+      return `<div style="display:grid;grid-template-columns:110px 1fr 90px;gap:10px;align-items:center;font-size:15px"><span>${d[0]}</span><span style="background:var(--paper);border-radius:6px;height:20px;display:block"><span style="display:block;height:20px;border-radius:6px;width:${w}%;background:${color};transition:width .5s"></span></span><b class="mono" style="text-align:right">${label}</b></div>`;
+    }).join('');
+    $('#cap', el).innerHTML = CAP[k];
+  };
+  $$('.tabs .btn', el).forEach(b => b.onclick = () => paint(+b.dataset.k));
+  paint(1);
+});
+
+/* 6. API бібліотек */
+add('library', 'API бібліотек', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">API — не лише мережа</p>
+    <h2><code>json.dumps</code> — теж API</h2>
+    <p>API бібліотеки — це її публічні функції: <span class="key">що викликати, з якими аргументами, що повернеться</span>. Усередину ти не заглядаєш.</p>
+    <p>Відмінність від веб-API одна: <span class="key">як доставляється виклик</span>. Перемикай рядки праворуч.</p>
+    <p class="tip blue">Багато бібліотек — обгортки над чужим веб-API: <code>yfinance</code>, <code>PyGithub</code>, <code>python-telegram-bot</code>, <code>boto3</code>. Усередині — ті самі HTTP-запити.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Бібліотека ↔ веб-API</span>
+    <table class="tbl"><thead><tr><th></th><th>API бібліотеки</th><th>Веб-API</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="caption" id="cap"></div>
+    <pre class="raw" id="code"></pre>
+  </div>`;
+  const R = [
+    ['виклик', '<code>json.dumps(data, indent=2)</code>', '<code>GET …/exchange?valcode=EUR</code>', 'Ім\'я функції відповідає методу й шляху, аргументи — параметрам.'],
+    ['результат', 'значення з <code>return</code>', 'код + JSON', 'В обох випадках ти отримуєш дані у домовленій формі.'],
+    ['помилка', 'виняток <code>KeyError</code>, <code>ValueError</code>', 'код <code>404</code>, <code>422</code>', 'Немає ключа → <code>KeyError</code>; немає станції → <code>404</code>. Поганий JSON → <code>JSONDecodeError</code>; погане тіло → <code>422</code>.'],
+    ['документація', '<code>help()</code>, docs.python.org', 'сторінка API, <code>/docs</code>', 'Без документації API не існує: клієнт не знає, що можна викликати.'],
+    ['хто може викликати', 'лише Python з цією бібліотекою', 'будь-яка програма будь-якою мовою', 'Заради цього й роблять веб-API: бот на Go і сторінка на JavaScript теж зможуть.'],
+  ];
+  $('#rows', el).innerHTML = R.map((r, i) => `<tr class="click" data-i="${i}"><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+  $('#code', el).innerHTML = `<span class="dim"># наша міні-бібліотека над веб-API НБУ</span>\nnbu = NbuClient()\nnbu.rate("EUR")                    <span class="ok"># 49.0608</span>\nnbu.rate("USD", day="2022-02-23")  <span class="ok"># 28.9877</span>\nnbu.convert(1200, "EUR")           <span class="ok"># 58872.96</span>\nnbu.rate("XXX")                    <span class="bad"># ValueError: НБУ не знає валюти 'XXX'</span>`;
+  const pick = i => { $$('#rows tr', el).forEach((r, j) => r.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = R[i][3]; };
+  $$('#rows tr', el).forEach(r => r.onclick = () => pick(+r.dataset.i));
+  pick(0);
+});
+
+/* 7. База SQLite */
+add('data', 'Наші дані', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Справжні дані</p>
+    <h2>Від телеграми до таблиці</h2>
+    <p>Станція щогодини шле телеграму SYNOP. Ми розкодували 383 телеграми 12 станцій у базу <code>meteo.db</code>: таблиці <code>stations</code> і <code>observations</code>.</p>
+    <p>Уся робота з базою — дві функції: <code>query(sql, params)</code> повертає список словників, <code>execute(sql, params)</code> змінює дані.</p>
+    <p class="tip">Значення від клієнта — лише через <code>?</code>. Через f-рядок клієнт допише у твій SQL що завгодно.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Запитай базу</span>
+    <pre class="raw"><span class="dim">AAXX 01041 33345 … </span><span class="hl">11076</span><span class="dim"> …   ← група 1 1 076: знак «мінус», 7.6 °C</span></pre>
+    <div class="controls" id="qs"></div>
+    <pre class="log" id="out"></pre>
+  </div>`;
+  const kyiv = OBS.filter(o => o.station_id === 33345);
+  const Q = [
+    ['усі станції', 'SELECT id, name, region FROM stations ORDER BY id', () => STATIONS.slice(0, 4).map(J).join('\n') + '\n… усього 12 рядків'],
+    ['одна станція', 'SELECT id, name, region FROM stations WHERE id = ?   -- (33345,)', () => J(STATIONS.find(s => s.id === 33345))],
+    ['немає такої', 'SELECT id, name, region FROM stations WHERE id = ?   -- (99999,)', () => '[]   ← порожньо: ендпоінт відповість 404'],
+    ['Київ опівдні', "SELECT time, temperature FROM observations\nWHERE station_id = ? AND strftime('%H', time) = ?   -- (33345, '12')", () => kyiv.filter(o => o.time.slice(11, 13) === '12').map(o => J({ time: o.time, temperature: o.temperature })).join('\n')],
+    ['останнє', 'SELECT time, temperature FROM observations\nWHERE station_id = ? ORDER BY time DESC LIMIT 1   -- (33345,)', () => '{"time": "2026-12-04T03:00Z", "temperature": 1.0}'],
+  ];
+  $('#qs', el).innerHTML = Q.map((q, i) => `<button type="button" class="btn ghost" data-i="${i}">${q[0]}</button>`).join('');
+  const pick = i => { $$('#qs .btn', el).forEach((b, j) => b.classList.toggle('sel', j === i)); $('#out', el).innerHTML = `<span class="warn">${esc(Q[i][1])}</span>\n\n${esc(Q[i][2]())}`; };
+  $$('#qs .btn', el).forEach(b => b.onclick = () => pick(+b.dataset.i));
+  pick(0);
+});
+
+/* 8. Три домовленості REST */
+add('rest', 'Дизайн REST', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">REST — це звички, а не бібліотека</p>
+    <h2>Три домовленості</h2>
+    <p><span class="key">1. Адреса називає річ.</span> Іменник у множині: <code>/stations</code>.</p>
+    <p><span class="key">2. Метод каже, що зробити.</span> <code>GET</code> читати, <code>POST</code> створити, <code>PATCH</code> змінити, <code>DELETE</code> видалити.</p>
+    <p><span class="key">3. Код каже, чим закінчилось.</span> <code>200</code>, <code>201</code>, <code>204</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+    <p class="tip">API, зроблений за цими звичками, можна <span class="key">вгадати</span>, не читаючи документацію.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Виправ адресу — натисни</span>
+    <div id="bad" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="caption" id="cap">Натисни на «погану» адресу, щоб побачити, як її записати за REST.</div>
+  </div>`;
+  const B = [
+    ['GET /getStations', 'GET', '/stations', 'Дію вже каже метод. В адресі лишається тільки річ.'],
+    ['POST /deleteStation?id=33631', 'DELETE', '/stations/33631', 'Для видалення є свій метод, а id конкретної речі стоїть у шляху.'],
+    ['GET /station_kyiv, /station_lviv …', 'GET', '/stations/{station_id}', 'Одна адреса-шаблон на всі станції. Тисяча станцій — той самий один ендпоінт.'],
+    ['GET /observations_noon', 'GET', '/stations/33393/observations?hour=12', 'Спостереження належать станції — це видно зі шляху. Фільтр — параметр після ?.'],
+    ['200 {"error": "не знайдено"}', '', '404 {"detail": "Станцію не знайдено"}', 'Код має казати правду: клієнт дивиться на нього раніше, ніж на тіло.'],
+  ];
+  $('#bad', el).innerHTML = B.map((b, i) => `<button type="button" class="opt" data-i="${i}"><span class="mono">${esc(b[0])}</span></button>`).join('');
+  $$('.opt', el).forEach(b => b.onclick = () => {
+    const x = B[+b.dataset.i];
+    b.classList.add('right');
+    b.innerHTML = `<span class="mono" style="text-decoration:line-through;opacity:.55">${esc(x[0])}</span><br>${x[1] ? meth(x[1]) + ' ' : ''}<span class="mono">${esc(x[2])}</span>`;
+    $('#cap', el).innerHTML = `<b>Чому.</b> ${x[3]}`;
+  });
+});
+
+/* 9. Дизайн на папері */
+add('design', 'Дизайн REST', el => {
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text"><p class="eyebrow">Контракт — до першого рядка коду</p><h2>Наш API на папері</h2>
+    <p class="lead">Дві таблиці в базі → два ресурси. У цій таблиці немає жодного слова про Python чи FastAPI.</p></div>
+  <div class="widget">
+    <span class="wlabel">Натисни на рядок</span>
+    <div class="split"><table class="tbl compact"><thead><tr><th>Метод</th><th>Адреса</th><th>Що робить</th><th>Успіх</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="side"><pre class="raw" id="sql"></pre>
+    <div class="caption" id="cap"></div></div></div>
+  </div>`;
+  const D = [
+    ['GET', '/stations', 'список станцій', 200, 'SELECT id, name, region FROM stations ORDER BY id', 'Помилок немає: порожня база дасть <code>200 []</code>.'],
+    ['GET', '/stations/{station_id}', 'одна станція', 200, 'SELECT id, name, region FROM stations WHERE id = ?', '<code>404</code> — такого id немає. <code>422</code> — id не число.'],
+    ['GET', '/stations/{station_id}/observations?hour=12', 'спостереження станції', 200, "SELECT time, temperature, … FROM observations\nWHERE station_id = ? AND strftime('%H', time) = ?", '<code>404</code> — немає станції. Немає спостережень о цій годині — <code>200 []</code>.'],
+    ['POST', '/stations', 'створити станцію', 201, 'INSERT INTO stations (id, name, region) VALUES (?, ?, ?)', '<code>409</code> — така вже є. <code>422</code> — у тілі бракує поля чи не той тип.'],
+    ['PATCH', '/stations/{station_id}', 'змінити назву чи область', 200, 'UPDATE stations SET region = ? WHERE id = ?', '<code>404</code> — немає станції. Змінюємо лише надіслані поля.'],
+    ['DELETE', '/stations/{station_id}', 'видалити станцію', 204, 'DELETE FROM observations WHERE station_id = ?;\nDELETE FROM stations WHERE id = ?', '<code>204</code> — успіх без тіла. <code>404</code> — нема чого видаляти.'],
+    ['GET', '/stations/{station_id}/summary', 'наші дані + три чужі API', 200, 'SELECT … ORDER BY time DESC LIMIT 1\n+ Open-Meteo Geocoding + Forecast + Sunrise-Sunset', '<code>502</code> — чужий API не відповів: винні не ми і не клієнт.'],
+  ];
+  $('#rows', el).innerHTML = D.map((d, i) => `<tr class="click" data-i="${i}"><td>${meth(d[0])}</td><td class="mono">${esc(d[1])}</td><td>${d[2]}</td><td>${pill(d[3])}</td></tr>`).join('');
+  const pick = i => { $$('#rows tr', el).forEach((r, j) => r.classList.toggle('sel', j === i)); $('#sql', el).innerHTML = `<span class="dim">-- що відбувається в базі</span>\n<span class="warn">${esc(D[i][4])}</span>`; $('#cap', el).innerHTML = `<b>Помилки.</b> ${D[i][5]}`; };
+  $$('#rows tr', el).forEach(r => r.onclick = () => pick(+r.dataset.i));
+  pick(1);
+});
+
+/* 10. API як функція */
+add('function', 'API без фреймворку', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевіряємо дизайн кодом</p>
+    <h2>API — це функція «запит → відповідь»</h2>
+    <p>Звичайна функція отримує метод і адресу, ходить у базу і повертає <span class="key">код і дані</span>. Мережі ще немає, а дизайн уже працює.</p>
+    <pre class="raw">def api(method, path):
+    parts = path.strip("/").split("/")
+    if method == "GET" and parts == ["stations"]:
+        return 200, query("SELECT … FROM stations")
+    if method == "GET" and len(parts) == 2 …:
+        if not parts[1].isdigit():
+            return 422, {"detail": "id має бути числом"}
+        rows = query("… WHERE id = ?", (int(parts[1]),))
+        if not rows:
+            return 404, {"detail": "Станцію не знайдено"}
+        return 200, rows[0]
+    return 404, {"detail": "Not Found"}</pre>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Виклич функцію сам</span>
+    <div class="field"><select id="m"><option>GET</option><option>POST</option></select><input class="wide" id="p" value="/stations/33345" aria-label="адреса"></div>
+    <div class="controls" id="samples"></div>
+    <pre class="log" id="out"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const api = (method, path) => {
+    const parts = path.trim().replace(/^\/+|\/+$/g, '').split('/');
+    if (method === 'GET' && parts.length === 1 && parts[0] === 'stations') return [200, STATIONS, 'SELECT id, name, region FROM stations ORDER BY id', 'Перший рядок дизайну.'];
+    if (method === 'GET' && parts.length === 2 && parts[0] === 'stations') {
+      if (!/^\d+$/.test(parts[1])) return [422, { detail: 'id станції має бути числом' }, null, 'До бази навіть не дійшли: адреса правильна, але значення не того типу.'];
+      const row = STATIONS.find(s => s.id === +parts[1]);
+      const sql = `SELECT id, name, region FROM stations WHERE id = ?   -- (${parts[1]},)`;
+      return row ? [200, row, sql, 'База повернула один рядок.'] : [404, { detail: 'Станцію не знайдено' }, sql, 'База повернула порожній список → 404.'];
+    }
+    return [404, { detail: 'Not Found' }, null, method === 'GET' ? 'Такої адреси в нашому дизайні немає.' : 'Для цього методу ми ще нічого не написали. Фреймворк тут відповів би точніше: 405 Method Not Allowed.'];
+  };
+  const run = () => {
+    const [code, data, sql, why] = api($('#m', el).value, $('#p', el).value);
+    const body = Array.isArray(data) ? data.slice(0, 3).map(J).join(',\n ') + `,\n … усього ${data.length}` : J(data);
+    $('#out', el).innerHTML = `<span class="dim">&gt;&gt;&gt; api("${esc($('#m', el).value)}", "${esc($('#p', el).value)}")</span>\n${sql ? `<span class="warn">${esc(sql)}</span>\n` : ''}<span class="${code < 300 ? 'ok' : 'bad'}">(${code}, ${esc(Array.isArray(data) ? '[' + body + ']' : body)})</span>`;
+    $('#cap', el).innerHTML = `${pill(code)} ${why}`;
+  };
+  const SM = ['/stations', '/stations/33345', '/stations/99999', '/stations/kyiv', '/weather'];
+  $('#samples', el).innerHTML = SM.map(s => `<button type="button" class="btn ghost" data-p="${s}">${s}</button>`).join('');
+  $$('#samples .btn', el).forEach(b => b.onclick = () => { $('#p', el).value = b.dataset.p; $('#m', el).value = 'GET'; run(); });
+  $('#p', el).oninput = run; $('#m', el).onchange = run;
+  run();
+});
+
+/* 11. Що дає фреймворк */
+add('framework', 'FastAPI', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Тепер — інструмент</p>
+    <h2>Чого бракує функції, те дає фреймворк</h2>
+    <p>Наша <code>api()</code> працює, але нею не скористається інша програма. Бракує рутини, яку однаково пишуть усі.</p>
+    <p>FastAPI, Flask, Django REST framework, Express, Spring — різні інструменти для <span class="key">того самого дизайну</span>.</p>
+    <pre class="raw"><span class="dim"># було</span>
+if method == "GET" and len(parts) == 2 and parts[0] == "stations":
+    if not parts[1].isdigit(): return 422, …
+
+<span class="dim"># стало</span>
+<span class="ok">@app.get("/stations/{station_id}")</span>
+def get_station(<span class="ok">station_id: int</span>):
+    rows = query("… WHERE id = ?", (station_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Станцію не знайдено")
+    return rows[0]</pre>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Чого бракує — натисни</span>
+    <div class="cards" id="gaps"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const G = [
+    ['🌐', 'Мережа', '<b>uvicorn</b> слухає порт, читає HTTP-запит і передає його FastAPI.'],
+    ['🧭', 'Розбір адреси', 'Декоратор <code>@app.get("/stations/{station_id}")</code> замінює <code>split("/")</code> і ланцюжок <code>if</code>.'],
+    ['🔢', 'Перевірка типів', 'Анотація <code>station_id: int</code> замінює <code>isdigit()</code>. Не число → FastAPI сам відповість <code>422</code>.'],
+    ['📨', 'Тіло запиту', 'Клас <code>StationIn(BaseModel)</code> описує форму JSON. Бракує поля → <code>422</code> з поясненням, якого саме.'],
+    ['🧾', 'JSON у відповіді', '<code>return rows[0]</code> — словник сам стає JSON із заголовком <code>Content-Type</code>.'],
+    ['📖', 'Документація', 'Сторінка <code>/docs</code> будується з твого коду: перелік адрес, параметри, кнопка «Try it out».'],
+  ];
+  $('#gaps', el).innerHTML = G.map((g, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${g[0]} ${g[1]}</h3></button>`).join('');
+  const pick = i => { $$('.card', el).forEach((c, j) => c.classList.toggle('sel', j === i)); $('#cap', el).innerHTML = G[i][2]; };
+  $$('.card', el).forEach(c => c.onclick = () => pick(+c.dataset.i));
+  pick(0);
+});
+
+/* 12. Шлях запиту */
+add('flow', 'FastAPI', (el, ctx) => {
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text"><p class="eyebrow">Один запит — шість зупинок</p><h2>Від клієнта до бази і назад</h2></div>
+  <div class="widget">
+    <span class="wlabel">Обери запит і натисни «Надіслати»</span>
+    <div class="tabs" id="tabs"></div>
+    <div class="chain" id="chain" style="grid-template-columns:repeat(6,minmax(0,1fr))"></div>
+    <div class="steps" id="steps"></div>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn" id="go" type="button">Надіслати</button><button class="btn ghost" id="step" type="button">Крок</button></div>
+  </div>`;
+  const N = [['💻', 'Клієнт', 'requests, браузер, curl'], ['🌐', 'uvicorn', 'приймає HTTP'], ['🧭', 'FastAPI', 'шукає ендпоінт, перевіряє типи'], ['🐍', 'Наша функція', 'логіка'], ['🗄️', 'SQLite', 'SQL-запит'], ['📬', 'Відповідь', 'код + JSON']];
+  const R = [
+    ['GET /stations/33345', ['<code>requests.get(f"{BASE}/stations/33345")</code>', 'uvicorn прочитав рядок <code>GET /stations/33345</code>', 'Знайшов <code>@app.get("/stations/{station_id}")</code>, перетворив <code>"33345"</code> на число', '<code>get_station(33345)</code>', '<code>SELECT id, name, region FROM stations WHERE id = 33345</code> → 1 рядок', '<span class="pill ok">200</span> <code>{"id": 33345, "name": "Київ", "region": "Київська"}</code>']],
+    ['GET /stations/abc', ['<code>requests.get(f"{BASE}/stations/abc")</code>', 'uvicorn прочитав рядок <code>GET /stations/abc</code>', 'Ендпоінт знайшов, але <code>"abc"</code> — не <code>int</code>. <b>Далі запит не йде.</b>', 'функцію не викликано', 'до бази не дійшли', '<span class="pill bad">422</span> <code>{"detail": [{"loc": ["path", "station_id"], "msg": "Input should be a valid integer"}]}</code>']],
+    ['POST /stations', ['<code>requests.post(f"{BASE}/stations", json={"id": 33631, "name": "Ужгород", "region": "Закарпатська"})</code>', 'uvicorn прочитав метод, адресу і тіло', 'Знайшов <code>@app.post("/stations")</code>, перевірив тіло за формою <code>StationIn</code>', '<code>create_station(station)</code>: спершу <code>SELECT</code> — чи немає такої', '<code>INSERT INTO stations (id, name, region) VALUES (33631, \'Ужгород\', \'Закарпатська\')</code>', '<span class="pill ok">201</span> <code>{"id": 33631, "name": "Ужгород", "region": "Закарпатська"}</code>']],
+    ['PATCH /stations/33631', ['<code>requests.patch(f"{BASE}/stations/33631", json={"region": "Закарпаття"})</code>', 'uvicorn прочитав метод, адресу і тіло', 'Перевірив id і тіло за формою <code>StationPatch</code>', '<code>changes.model_dump(exclude_unset=True)</code> → лише <code>{"region": "Закарпаття"}</code>', '<code>UPDATE stations SET region = \'Закарпаття\' WHERE id = 33631</code>', '<span class="pill ok">200</span> станція з новою областю, назву не зачепили']],
+    ['DELETE /stations/33631', ['<code>requests.delete(f"{BASE}/stations/33631")</code>', 'uvicorn прочитав <code>DELETE /stations/33631</code>', 'Знайшов <code>@app.delete(..., status_code=204)</code>', '<code>delete_station(33631)</code>', '<code>DELETE FROM observations …</code>, потім <code>DELETE FROM stations WHERE id = 33631</code>', '<span class="pill ok">204</span> тіла немає: <code>response.json()</code> тут упаде, дивись на код']],
+  ];
+  let r = 0, k = -1;
+  $('#chain', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span class="nt">${n[1]}</span><span class="nd">${n[2]}</span></div>`).join('');
+  $('#steps', el).innerHTML = N.map(() => '<i></i>').join('');
+  $('#tabs', el).innerHTML = R.map((x, i) => `<button type="button" class="btn ghost" data-i="${i}">${esc(x[0])}</button>`).join('');
+  const paint = () => {
+    $$('.node', el).forEach((n, j) => { n.classList.toggle('on', j === k); n.classList.toggle('done', j < k); });
+    $$('#steps i', el).forEach((s, j) => s.classList.toggle('on', j <= k));
+    $('#cap', el).innerHTML = k < 0 ? 'Натисни «Надіслати» або йди по кроку.' : `<b>${N[k][1]}.</b> ${R[r][1][k]}`;
+  };
+  const pick = i => { r = i; k = -1; ctx.run++; $$('#tabs .btn', el).forEach((b, j) => b.classList.toggle('sel', j === i)); paint(); };
+  $$('#tabs .btn', el).forEach(b => b.onclick = () => pick(+b.dataset.i));
+  $('#step', el).onclick = () => { ctx.run++; k = k >= N.length - 1 ? 0 : k + 1; paint(); };
+  $('#go', el).onclick = async () => { const run = ++ctx.run; for (k = 0; k < N.length; k++) { paint(); await sleep(1500); if (ctx.run !== run) return; } k = N.length - 1; };
+  pick(0);
+});
+
+/* 13. Звідки ендпоінт бере дані */
+add('params', 'FastAPI', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Три місця в запиті</p>
+    <h2>Звідки ендпоінт бере дані</h2>
+    <p><span class="key">Шлях</span> — яка саме річ. <span class="key">Запит</span> (після <code>?</code>) — уточнення й фільтри. <span class="key">Тіло</span> — нові дані у JSON.</p>
+    <p>FastAPI розрізняє їх за <span class="key">аргументами функції</span>. Обери місце праворуч.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Де лежить значення</span>
+    <div class="tabs" id="tabs"></div>
+    <pre class="raw" id="code"></pre>
+    <pre class="log" id="call"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const P = [
+    ['шлях', '@app.get("/stations/<span class="hl">{station_id}</span>")\ndef get_station(<span class="hl">station_id: int</span>):\n    rows = query("… WHERE id = ?", (station_id,))', 'requests.get(f"{BASE}/stations/<b>33345</b>")\ncurl http://127.0.0.1:8000/stations/33345', 'Ім\'я у фігурних дужках збігається з іменем аргументу. Без значення адреса інша — тому параметр шляху завжди обов\'язковий.'],
+    ['запит ?', '@app.get("/stations/{station_id}/observations")\ndef list_observations(station_id: int, <span class="hl">hour: int | None = None</span>):\n    if hour is not None:\n        sql += " AND strftime(\'%H\', time) = ?"', 'requests.get(f"{BASE}/stations/33393/observations", <b>params={"hour": 12}</b>)\ncurl "http://127.0.0.1:8000/stations/33393/observations?hour=12"', 'Аргументу немає в адресі декоратора → FastAPI шукає його після <code>?</code>. Значення за замовчуванням робить його необов\'язковим.'],
+    ['тіло', 'class StationIn(BaseModel):\n    id: int\n    name: str\n    region: str\n\n@app.post("/stations", status_code=201)\ndef create_station(<span class="hl">station: StationIn</span>):\n    execute("INSERT INTO stations … VALUES (?, ?, ?)", …)', 'requests.post(f"{BASE}/stations", <b>json={"id": 33631, "name": "Ужгород", "region": "Закарпатська"}</b>)', 'Аргумент з типом-класом <code>BaseModel</code> → FastAPI читає його з тіла. Клієнт має слати <code>json=</code>, а не <code>data=</code>.'],
+  ];
+  $('#tabs', el).innerHTML = P.map((p, i) => `<button type="button" class="btn ghost" data-i="${i}">${p[0]}</button>`).join('');
+  const pick = i => { $$('#tabs .btn', el).forEach((b, j) => b.classList.toggle('sel', j === i)); $('#code', el).innerHTML = P[i][1]; $('#call', el).innerHTML = `<span class="dim"># як звернутися</span>\n${P[i][2].replace(/<b>/g, '<span class="ok">').replace(/<\/b>/g, '</span>')}`; $('#cap', el).innerHTML = P[i][3]; };
+  $$('#tabs .btn', el).forEach(b => b.onclick = () => pick(+b.dataset.i));
+  pick(0);
+});
+
+/* 14. Коди */
+add('codes', 'FastAPI', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Код — перша відповідь</p>
+    <h2>Який код тут чесний?</h2>
+    <p><span class="key">2xx</span> — вийшло. <span class="key">4xx</span> — помилився клієнт. <span class="key">5xx</span> — помилився сервер.</p>
+    <p>Клієнт дивиться на код раніше, ніж на тіло: від нього залежить, чи читати JSON узагалі.</p>
+    <p class="note" id="score"></p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ситуація</span>
+    <p class="q" id="q"></p>
+    <div class="opts" id="opts"></div>
+    <div class="fb" id="fb"></div>
+    <div class="controls"><button class="btn" id="nx" type="button">Наступна ситуація</button></div>
+  </div>`;
+  const Q = [
+    ['<code>POST /stations</code> створив Ужгород', 201, 'Створено нову річ — <code>201 Created</code>, а не просто 200.'],
+    ['<code>GET /stations/99999</code>, такого id в базі немає', 404, '<code>SELECT</code> повернув порожній список → <code>raise HTTPException(status_code=404)</code>.'],
+    ['<code>GET /stations/abc</code>', 422, 'Адреса є, але значення не число. FastAPI відповідає сам, до нашої функції не доходить.'],
+    ['<code>POST /stations</code> з id, який уже є', 409, 'Конфлікт зі станом на сервері. Без перевірки база кинула б помилку, і клієнт побачив би 500.'],
+    ['<code>DELETE /stations/33631</code> видалив станцію', 204, 'Успіх, а повертати нічого: <code>204 No Content</code>.'],
+    ['<code>GET /stations/33393/observations?hour=5</code>, о п\'ятій спостережень не було', 200, 'Станція є, фільтр нічого не знайшов: <code>200</code> і <code>[]</code>. Порожній список — не помилка.'],
+    ['<code>GET /stations/33393/summary</code>, а Open-Meteo не відповідає', 502, 'Клієнт усе зробив правильно, наш код теж. Підвів сервіс, до якого ми зверталися: <code>502 Bad Gateway</code>.'],
+    ['<code>DELETE /hello</code>', 405, 'Адреса є, але такого методу для неї немає: <code>405 Method Not Allowed</code>.'],
+  ];
+  const ALL = [200, 201, 204, 404, 405, 409, 422, 502];
+  let i = 0, ok = 0, done = 0;
+  const show = () => {
+    const q = Q[i];
+    $('#q', el).innerHTML = q[0];
+    $('#fb', el).innerHTML = '';
+    $('#opts', el).style.gridTemplateColumns = 'repeat(4, 1fr)';
+    $('#opts', el).innerHTML = ALL.map(c => `<button type="button" class="opt mono" data-c="${c}">${c}</button>`).join('');
+    let first = true;
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      const right = +b.dataset.c === q[1];
+      b.classList.add(right ? 'right' : 'wrong');
+      if (first) { done++; if (right) ok++; first = false; $('#score', el).textContent = `З першої спроби: ${ok} з ${done}`; }
+      $('#fb', el).innerHTML = right ? `<span class="pill ok">${q[1]}</span> ${q[2]}` : '<span class="pill bad">ні</span> Хто помилився — клієнт чи сервер? І що саме сталося?';
+    });
+  };
+  $('#nx', el).onclick = () => { i = (i + 1) % Q.length; show(); };
+  show();
+});
+
+/* 15. Збагачення і клієнти */
+add('enrich', 'Клієнти', el => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Замикаємо коло</p>
+    <h2>Наш API — і сервер, і клієнт</h2>
+    <p><code>GET /stations/33393/summary</code> бере останній вимір з бази і сам звертається до трьох чужих API. Клієнт робить <span class="key">один</span> запит і не знає про жоден із них.</p>
+    <p>А клієнтами стають <span class="key">інші програми</span>: скрипт попереджень, звіт у pandas, сторінка на JavaScript.</p>
+    <p class="tip">Чужий API не відповів → ми чесно кажемо <code>502</code>, а не вигадуємо дані.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Збери відповідь по шматочках</span>
+    <div class="controls" id="src"></div>
+    <pre class="log" id="out" style="min-height:230px"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const P = [
+    ['🗄️ наша база', '"station": {"id": 33393, "name": "Львів", "region": "Львівська"},\n  "observed": {"time": "2026-12-04T03:00Z", "temperature": -0.1}', 'Два <code>SELECT</code>: станція і <code>ORDER BY time DESC LIMIT 1</code>. Це те, що станція <b>виміряла</b>.'],
+    ['📍 Geocoding', '"location": {"latitude": 49.83826, "longitude": 24.02324, "population": 717273}', 'Назва «Львів» → координати. Без них не спитати ні прогноз, ні сонце.'],
+    ['🌡️ Forecast', '"forecast_now": {"time": "2026-12-04T06:15", "temperature": 0.1, "wind_speed": 2.5}', 'Що <b>розрахувала</b> модель на зараз. Поруч із виміром видно, наскільки модель точна.'],
+    ['🌅 Sunrise-Sunset', '"sun": {"sunrise": "08:03", "sunset": "16:24", "day_length_hours": 8.3}', 'Третій чужий API. Клієнт отримує все одним JSON.'],
+  ];
+  const on = new Set([0]);
+  $('#src', el).innerHTML = P.map((p, i) => `<button type="button" class="btn ghost" data-i="${i}">${p[0]}</button>`).join('');
+  const paint = last => {
+    $$('#src .btn', el).forEach((b, j) => b.classList.toggle('sel', on.has(j)));
+    const parts = P.filter((p, j) => on.has(j)).map(p => '  ' + p[1]);
+    $('#out', el).innerHTML = `<span class="dim">GET /stations/33393/summary → 200</span>\n{\n${esc(parts.join(',\n'))}\n}`;
+    $('#cap', el).innerHTML = P[last][2];
+  };
+  $$('#src .btn', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (i) { on.has(i) ? on.delete(i) : on.add(i); } paint(i); });
+  paint(0);
+});
+
+/* 16. Перевір себе */
+add('quiz', 'Підсумок', el => {
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text"><p class="eyebrow">Без підглядання</p><h2>П'ять питань</h2></div>
+  <div class="widget"><p class="q" id="q"></p><div class="opts" id="opts"></div><div class="fb" id="fb"></div>
+  <div class="controls"><button class="btn" id="nx" type="button">Наступне питання</button><span class="note" id="n"></span></div></div>`;
+  const Q = [
+    ['Що з переліченого є API?', [['Лише адреси в інтернеті, які повертають JSON', false], ['Будь-яка межа з правилами між програмами: функції бібліотеки теж', true], ['Фреймворк FastAPI', false], ['База даних', false]], '<code>json.dumps</code>, <code>NbuClient.rate</code> і <code>GET /stations</code> — усе це API: контракт «що надіслати — що прийде».'],
+    ['Що в нашому дизайні залежить від FastAPI?', [['Адреси й методи', false], ['Статус-коди', false], ['SQL-запити', false], ['Лише спосіб запису: декоратори й анотації типів', true]], 'Таблицю «метод · адреса · SQL · код» можна реалізувати будь-якою мовою.'],
+    ['Який SQL стоїть за PATCH /stations/33631?', [['SELECT', false], ['INSERT', false], ['UPDATE', true], ['DELETE', false]], '<code>GET</code> → <code>SELECT</code>, <code>POST</code> → <code>INSERT</code>, <code>PATCH</code> → <code>UPDATE</code>, <code>DELETE</code> → <code>DELETE</code>.'],
+    ['Як правильно підставити id станції в SQL?', [['f"... WHERE id = {station_id}"', false], ['"... WHERE id = " + str(station_id)', false], ['query("... WHERE id = ?", (station_id,))', true], ['"... WHERE id = %s" % station_id', false]], 'Лише через <code>?</code>: база сприймає значення як дані, а не як частину запиту.'],
+    ['ПриватБанк повертає "sale": "45.50000". Що це означає для клієнта?', [['Нічого, Python сам перетворить', false], ['Перед обчисленнями потрібен float()', true], ['API зламаний', false], ['Треба використати інший метод', false]], 'Тип поля — частина контракту. У своєму API числа віддаватимемо числами.'],
+  ];
+  let i = 0;
+  const show = () => {
+    const q = Q[i];
+    $('#n', el).textContent = `${i + 1} / ${Q.length}`;
+    $('#q', el).textContent = q[0]; $('#fb', el).innerHTML = '';
+    $('#opts', el).innerHTML = q[1].map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o[0])}</button>`).join('');
+    $$('.opt', el).forEach(b => b.onclick = () => { const right = q[1][+b.dataset.j][1]; b.classList.add(right ? 'right' : 'wrong'); $('#fb', el).innerHTML = right ? `<span class="pill ok">так</span> ${q[2]}` : '<span class="pill bad">ні</span> Спробуй ще раз.'; });
+  };
+  $('#nx', el).onclick = () => { i = (i + 1) % Q.length; show(); };
+  show();
+});
+
+/* 17. Підсумок */
+add('sum', 'Підсумок', el => {
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text"><p class="eyebrow">Що забрати з уроку</p><h2>Шість речень</h2></div>
+  <div class="sumlist" id="sum"></div>
+  <p class="tip green">Далі — ноутбук <code>note_lesson_33_rest.ipynb</code>: ті самі кроки руками. Як усе запустити — у <code>README.md</code> поруч.</p>`;
+  const L = ['API — це контракт: що надіслати і що прийде у відповідь. Що всередині — справа автора.',
+    'У кожного веб-API ті самі п\'ять частин: метод, адреса, шлях, параметри, відповідь із кодом.',
+    'API є і в бібліотек: <code>json.dumps</code>, <code>requests.get</code>. Багато бібліотек — обгортки над чужим веб-API.',
+    'REST: адреса називає річ, метод — дію, код — результат.',
+    'Спершу дизайн на папері: метод · адреса · SQL · успіх · помилки. Потім код.',
+    'Фреймворк — лише інструмент: він додає мережу, перевірку типів, JSON і <code>/docs</code>.'];
+  $('#sum', el).innerHTML = L.map((t, i) => `<div class="sumrow"><span class="sn">${i + 1}</span><span>${t}</span></div>`).join('');
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

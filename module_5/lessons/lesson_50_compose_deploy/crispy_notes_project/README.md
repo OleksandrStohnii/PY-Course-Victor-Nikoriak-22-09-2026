@@ -1,3 +1,283 @@
+# crispy_notes_project — урок 50. Docker Compose + деплой
+
+Той самий менеджер нотаток з груповим чатом (урок 46), тепер готовий до сервера: образ Docker, стек Compose
+`nginx → daphne → PostgreSQL + Redis`, окремий крок випуску (міграції + статика), перевірка `/health/`,
+бекап бази. Код застосунку майже не змінився — змінилося те, як його запускають.
+
+## Що змінилось порівняно з уроком 46
+
+Порівняння з копією [`lesson_46_websocket_chat/crispy_notes_project`](../../../../module_4/lessons/lesson_46_websocket_chat/crispy_notes_project/):
+
+| Файл | Що змінилось | Навіщо |
+|---|---|---|
+| `Dockerfile` (новий) | `python:3.12-slim`, спершу залежності (шар кешується), користувач `app` (UID 10001), `HEALTHCHECK` через Python, `CMD daphne --proxy-headers` | один образ для розробки, CI і сервера |
+| `.dockerignore`, `.gitignore`, `.env.example` (нові) | в образ і git не потрапляють `.env`, база, `staticfiles/`; шаблон змінних | секрети — лише в `.env` |
+| `docker-compose.yml` | замість «лише db + redis» — повний стек: `db`, `redis` (без портів назовні), `release` (один раз: `migrate` + `collectstatic`), `web` (daphne, healthcheck `/health/`), `nginx` (порт `HTTP_PORT`, за замовчуванням 80); томи `pgdata`, `staticfiles` | дві репліки `web` не запускають міграції одночасно |
+| `docker-compose.dev.yml` (новий) | порти бази й Redis лише на `127.0.0.1` | розробка: Django на своєму комп'ютері, база й Redis — у контейнерах |
+| `nginx/nginx.conf` (новий) | статика з тому, решта — у daphne; WebSocket (`Upgrade`), `Host` з портом (`$http_host`), `X-Forwarded-*`; `/nginx-health` | один вхід для HTTP і WebSocket |
+| `hello_project/health.py` (новий), `hello_project/urls.py` | `GET /health/` — база й Redis: 200 `ok` або 503 з назвою винятку | Compose запускає nginx лише після здорового `web` |
+| `hello_project/settings.py` | `STATIC_ROOT`; `DJANGO_DEBUG=0` без `DJANGO_SECRET_KEY` — помилка при старті; `DJANGO_HTTPS=1` — secure cookies, HSTS, `SECURE_PROXY_SSL_HEADER`; `DJANGO_CSRF_TRUSTED_ORIGINS`; кеш у Redis, коли є `REDIS_URL` | налаштування сервера змінними, а не правкою коду; ліміт входу спільний для всіх реплік |
+| `scripts/backup.sh`, `scripts/restore.sh` (нові) | `pg_dump` з контейнера в `backups/*.sql.gz` і відновлення | бекап бази |
+| `hello_app/tests_deploy.py` (новий) | тести `/health/`, налаштувань сервера, ключа | 81 тест замість 76 |
+
+## Карта коду
+
+| Файл | Роль |
+|---|---|
+| `manage.py` | команди Django: `runserver`, `migrate`, `test`, `createsuperuser` |
+| `requirements.txt` | залежності: Django, crispy-forms, DRF, drf-spectacular, simplejwt, psycopg, channels, daphne, channels-redis |
+| `hello_project/settings.py` | налаштування; з оточення — `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL`, `REDIS_URL` |
+| `hello_project/database.py` | `DATABASE_URL` → налаштування бази (PostgreSQL); без змінної — SQLite |
+| `hello_project/urls.py` | адмінка, `accounts/` (вхід, паролі), `api/token/`, `api/notes/`, `api/schema/`, `api/docs/`, `api/redoc/`, сторінки `hello_app` |
+| `hello_project/asgi.py` | точка входу ASGI: HTTP → Django, WebSocket → `AllowedHostsOriginValidator` → `AuthMiddlewareStack` → `URLRouter` |
+| `hello_project/routing.py` | WebSocket-маршрут `ws/groups/<pk>/chat/` → `GroupChatConsumer` |
+| `hello_app/models.py` | `Note`, `Notebook`, `Tag`, списки справ і покупок, `Reminder`, `ChatMessage` |
+| `hello_app/selectors.py` | **читання**: хто що бачить (`*_visible_to`, `*_owned_by`), `is_group_member`, `recent_chat_messages` |
+| `hello_app/services.py` | **зміни**: створити/змінити/видалити, групи, `post_chat_message`, `notify_chat` |
+| `hello_app/views.py`, `hello_app/urls.py` | HTML-сторінки (class-based views для нотаток, функції для списків і груп), `group_chat` |
+| `hello_app/api.py` | DRF `NoteViewSet` + серіалізатори; `extend_schema` — опис кожного ендпоінта для Swagger |
+| `hello_app/auth_api.py` | `POST /api/token/` з обмеженням 5 спроб/хв і `POST /api/token/refresh/` (з описом для Swagger) |
+| `hello_app/consumers.py` | `GroupChatConsumer` — тонкий транспорт над selectors і services |
+| `hello_app/forms.py` | форми з crispy-forms |
+| `hello_app/static/hello_app/js/group_chat.js` | клієнт чату в браузері (не перепідключається після закриття 4xxx) |
+| `hello_app/templates/`, `templates/` | шаблони: `base.html`, `layouts/dashboard.html`, `registration/`, сторінки застосунку |
+| `hello_app/migrations/` | міграції, `0004_chatmessage.py` — таблиця чату |
+| `hello_app/tests*.py` | тести: сторінки (`tests.py`), API (`tests_api.py`), вхід і безпека (`tests_auth.py`), архітектура (`tests_architecture.py`), чат (`tests_chat.py`, `tests_consumers.py`) |
+| `hello_project/health.py` | `GET /health/` — готовність: база й Redis |
+| `hello_app/tests_deploy.py` | тести налаштувань сервера й `/health/` |
+| `Dockerfile`, `.dockerignore` | образ застосунку (daphne від користувача `app`) |
+| `docker-compose.yml` | стек: `db`, `redis`, `release`, `web`, `nginx` |
+| `docker-compose.dev.yml` | порти бази й Redis на `127.0.0.1` для розробки |
+| `.env.example` | шаблон `.env`: `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS`, `HTTP_PORT` |
+| `nginx/nginx.conf` | nginx перед daphne: статика, проксі, WebSocket |
+| `scripts/backup.sh`, `scripts/restore.sh` | бекап і відновлення PostgreSQL |
+
+## Книга
+
+- [Урок 50 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m5/lesson_50/) — розбір змін цього уроку
+- [Крок 9. Deployment](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/) — звідки стек: [Docker Compose](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/docker_compose/),
+  [Nginx](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/nginx/), [Redis і Channel Layer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/redis/),
+  [Entrypoint](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/entrypoint/) (тут замість нього — окремий `release`), [Production Checklist](https://nikoriakviktor.github.io/notes_chat_app/tutorials/09_deployment/production_checklist/)
+- [14. Docker: основи](https://nikoriakviktor.github.io/notes_chat_app/11_deployment/deploy_14_docker_basics_full/), [15. Docker Compose](https://nikoriakviktor.github.io/notes_chat_app/11_deployment/deploy_15_docker_compose_full/),
+  [12. Nginx, Gunicorn і Uvicorn](https://nikoriakviktor.github.io/notes_chat_app/11_deployment/deploy_12_nginx_gunicorn_uvicorn_full/)
+- [Крок 7. Async Django](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/) — звідки чат: [ASGI стек](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_asgi_stack/),
+  [Channel Layers і Daphne](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_channels_settings/),
+  [Consumer](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_consumer/), [WebSocket JS клієнт](https://nikoriakviktor.github.io/notes_chat_app/tutorials/07_async_django/7b_websocket_client/)
+- [test_consumers.py — WebSocket тести](https://nikoriakviktor.github.io/notes_chat_app/tutorials/06_testing/test_consumers/)
+- [Services і Selectors](https://nikoriakviktor.github.io/notes_chat_app/tutorials/03_crud_and_architecture/services_and_selectors/) — правила доступу, якими користуються і сторінки, і API, і consumer
+- [Django REST Framework — REST API на Django](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) і [Що далі: JWT і кеш](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/jwt_and_cache/) — API нотаток і токени
+- FastAPI-гілка, той самий підхід: [Compose у книзі news_hub](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/compose/), [образ Docker](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/docker_image/), [сервер](https://nikoriakviktor.github.io/news_hub/10_docker_and_ci/production_server/)
+
+## Запуск крок за кроком
+
+Два способи: **А** — Django на своєму комп'ютері (розробка, тести); **Б** — увесь стек у Docker Compose, як на сервері.
+
+## А. Локально, без Docker
+
+### 1. Відкрий термінал у папці проєкту
+
+```bash
+cd module_5/lessons/lesson_50_compose_deploy/crispy_notes_project
+```
+
+### 2. Створи віртуальне середовище
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+```
+
+Linux / macOS:
+
+```bash
+python3 -m venv .venv
+```
+
+### 3. Активуй його
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+### 4. Встанови залежності
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 5. Створи таблиці в базі (SQLite — файл `db.sqlite3` поруч)
+
+```bash
+python manage.py migrate
+```
+
+### 6. Створи адміністратора
+
+```bash
+python manage.py createsuperuser
+```
+
+### 7. Запусти сервер
+
+`runserver` тут запускає **daphne** (він першим у `INSTALLED_APPS`) — сервер відповідає і на HTTP, і на WebSocket чату.
+
+```bash
+python manage.py runserver
+```
+
+Сайт — <http://127.0.0.1:8000/>. Зупинити — `Ctrl+C`.
+
+### 8. Запусти тести (в іншому терміналі, з активованим `.venv`)
+
+```bash
+python manage.py test
+```
+
+Очікувано: `Ran 81 tests … OK (skipped=3)`. Три пропущені тести перевіряють `group_chat.js` і потребують
+Node.js — якщо `node` встановлено, вони теж виконаються.
+
+### 9. (За бажанням) PostgreSQL і Redis з Compose, Django — локально
+
+Потрібен Docker і файл `.env` (див. крок Б1–Б2: Compose вимагає `POSTGRES_PASSWORD`). Підніми лише базу й Redis,
+порти — тільки на `127.0.0.1`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db redis
+```
+
+Задай змінні (пароль — значення `POSTGRES_PASSWORD` з `.env`, без лапок).
+
+Windows (PowerShell):
+
+```powershell
+$env:DATABASE_URL = "postgres://notes_user:<POSTGRES_PASSWORD>@localhost:5432/notes_db"
+```
+
+```powershell
+$env:REDIS_URL = "redis://localhost:6379/0"
+```
+
+Linux / macOS:
+
+```bash
+export DATABASE_URL=postgres://notes_user:<POSTGRES_PASSWORD>@localhost:5432/notes_db
+```
+
+```bash
+export REDIS_URL=redis://localhost:6379/0
+```
+
+Далі `migrate`, `runserver`, `test` — як у кроках 5–8.
+
+## Б. Увесь стек у Docker Compose
+
+### Б1. Створи `.env` з шаблону
+
+Windows (PowerShell):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Linux / macOS:
+
+```bash
+cp .env.example .env
+```
+
+### Б2. Заповни `.env`
+
+Згенеруй ключ Django (потрібен встановлений Django — активований `.venv` зі способу А):
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
+```
+
+Впиши в `.env`: `POSTGRES_PASSWORD=` — будь-який пароль без символів `@ : / ? #`; `DJANGO_SECRET_KEY='…'` — ключ **в одинарних
+лапках** (у ньому бувають `$` і `#`). Якщо порт 80 зайнятий (часто на Windows) — `HTTP_PORT=8080`.
+
+### Б3. Збери образ і підніми стек
+
+Порядок старту: `db`, `redis` → `release` (міграції + статика) → `web` (здоровий) → `nginx`.
+
+```bash
+docker compose up -d --build --wait
+```
+
+### Б4. Створи адміністратора в контейнері
+
+```bash
+docker compose exec web python manage.py createsuperuser
+```
+
+### Б5. Перевір стан і журнали
+
+```bash
+docker compose ps
+```
+
+```bash
+docker compose logs web --tail 50
+```
+
+### Б6. (За бажанням) друга репліка `web` і бекап
+
+```bash
+docker compose up -d --scale web=2
+```
+
+```bash
+docker compose exec nginx nginx -s reload
+```
+
+Бекап (bash: Linux, macOS, WSL або Git Bash):
+
+```bash
+./scripts/backup.sh
+```
+
+### Б7. Зупинити стек (`-v` — ще й видалити томи з базою)
+
+```bash
+docker compose down
+```
+
+## Що відкрити
+
+Локально (спосіб А) — `http://127.0.0.1:8000`; у Compose (спосіб Б) — `http://localhost` (або `http://localhost:8080`, якщо
+`HTTP_PORT=8080`): усе йде через nginx.
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| `/` | головна сторінка | зареєструйся на `/register/` або увійди адміністратором |
+| `/accounts/login/` | вхід | після входу — список нотаток `/notes/` |
+| `/notes/` | нотатки | створи нотатку, записник (`/notebooks/`), тег; закріпи нотатку |
+| `/groups/` | групи | створи групу (`/groups/new/`), на сторінці групи додай другого користувача |
+| `/groups/<pk>/chat/` | чат групи (WebSocket `ws://…/ws/groups/<pk>/chat/`) | відкрий чат у двох браузерах (один — у режимі інкогніто) під двома учасниками групи й пиши по черзі; вилучи учасника зі сторінки групи — його чат закриється |
+| `/admin/` | адмін-панель | подивись моделі, зокрема «Повідомлення чату» |
+| `/api/notes/` | DRF API нотаток (Browsable API) | після входу на сайті — список; `?search=` і `?notebook=<id>` |
+| `/api/docs/` | **Swagger UI** | у кожного ендпоінта є опис, параметри й коди відповідей. Отримай токен: `POST /api/token/` → **Try it out** → `username` і `password` → **Execute** → скопіюй `access`; натисни **Authorize** і встав лише сам токен (без `Bearer`); тепер виконай `GET /api/notes/`, `POST /api/notes/`, `PATCH`, `DELETE`. Без токена — 401, чужа нотатка — 404, нотатка групи не твоя — 403 на зміну |
+| `/api/redoc/` | ReDoc — та сама схема для читання | порівняй опис `POST /api/token/` (коди 400 / 401 / 429) |
+| `/api/schema/` | OpenAPI-схема (YAML) | її імпортують у Postman: **Import → Link** |
+| /health/ | готовність: `{"status": "ok", "checks": {"database": "ok", "redis": "ok"}}` | зупини Redis (`docker compose stop redis`) — 503 з назвою винятку |
+| `/nginx-health` | лише у Compose: nginx живий | — |
+
+Токен access живе 5 хвилин: коли API знову відповідає 401, візьми новий через `POST /api/token/refresh/`
+з `refresh` або повтори `POST /api/token/`. Більше 5 спроб входу за хвилину — 429.
+
+## Історія проєкту по уроках
+
+Що додавав кожен урок — від найновішого до уроку 41. Команди тут короткі; повний порядок запуску — вище.
+
 > **Урок 50 курсу — рефакторинг 7: Docker, Compose і деплой (кроки 8–9 Django-книги).** Це `crispy_notes_project`
 > з уроку 46 плюс `Dockerfile`, `nginx/nginx.conf` і `docker-compose.yml` з `notes_chat_app` Django-книги. Урок 50 змінює:
 >
@@ -8,7 +288,7 @@
 > - nginx передає `Host` з портом (`$http_host`) — інакше форми на `localhost:8080` отримують 403 CSRF;
 > - `DJANGO_HTTPS=1` за nginx з TLS — secure cookies, HSTS, `SECURE_PROXY_SSL_HEADER`;
 > - `scripts/backup.sh` / `restore.sh` — `pg_dump` з контейнера.
-> Розбір: [урок 50 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m5/lesson_49/).
+> Розбір: [урок 50 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m5/lesson_50/).
 >
 > ```bash
 > cp .env.example .env                          # заповнити POSTGRES_PASSWORD, DJANGO_SECRET_KEY (в одинарних лапках)
@@ -25,7 +305,7 @@
 > самими selectors і services (урок 45): право писати перевіряється на кожне повідомлення, вилученого з групи
 > від'єднує, WebSocket приймається лише з наших сторінок (`AllowedHostsOriginValidator`).
 > Channel layer — Redis за `REDIS_URL`, без нього — у пам'яті процесу.
-> Розбір: [урок 46 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/).
+> Розбір: [урок 46 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_46/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -49,7 +329,7 @@
 > - база — з `DATABASE_URL` (`hello_project/database.py`): PostgreSQL 16 у `docker-compose.yml`, без змінної — SQLite.
 >
 > Розбір змін і каталог патернів (разом з `news_hub` FastAPI-гілки):
-> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_44/).
+> [урок 45 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_45/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -64,6 +344,8 @@
 > ```
 >
 > Нижче — стартовий туторіал автентифікації без змін (урок 41).
+
+---
 
 # CrispyNotes — Django Автентифікація та Безпека
 
@@ -1553,16 +1835,16 @@ crispy_notes_project/
 
 ## Документація уроку
 
-| Файл | Тема |
+| Сторінка Django-книги | Тема |
 |------|------|
-| [`../AUTH_BASICS.md`](../AUTH_BASICS.md) | authenticate(), @login_required, middleware — детально |
-| [`../SESSIONS_FLOW.md`](../SESSIONS_FLOW.md) | cookies, sessions, login/logout, password reset |
-| [`../PERMISSIONS.md`](../PERMISSIONS.md) | IDOR, object-level permissions, Q-filter для груп |
-| [`../SECURITY_FOUNDATIONS.md`](../SECURITY_FOUNDATIONS.md) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
-| [`../SECURITY_MISCONCEPTIONS.md`](../SECURITY_MISCONCEPTIONS.md) | 6 типових помилок безпеки |
-| [`../DJANGO_ADMIN.md`](../DJANGO_ADMIN.md) | is_staff, is_superuser, ModelAdmin |
-| [`../DJANGO_SECURITY_ARCHITECTURE.md`](../DJANGO_SECURITY_ARCHITECTURE.md) | middleware pipeline, ORM, CSRF/XSS |
-| [`../OWASP_TOP_10.md`](../OWASP_TOP_10.md) | 10 вразливостей та Django захист |
-| [`../ZERO_TRUST.md`](../ZERO_TRUST.md) | Zero Trust архітектура з Django кодом |
-| [`../SIEM.md`](../SIEM.md) | логування, rsyslog, ELK Stack |
-| [`../INDEX.md`](../INDEX.md) | навігація по всіх файлах |
+| [Автентифікація vs Авторизація — Основи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/) | authenticate(), @login_required, middleware — детально |
+| [Сесії, Login/Logout та Власність даних](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) | cookies, sessions, login/logout, password reset |
+| [Дозволи та Групи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/) | IDOR, object-level permissions, Q-filter для груп |
+| [Основи безпеки вебзастосунків](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_foundations_full/) | CIA Triad, Trust Boundary, хешування паролів, CSRF |
+| [Типові помилки безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/security_misconceptions_full/) | 6 типових помилок безпеки |
+| [Django Admin — Адміністрування](https://nikoriakviktor.github.io/notes_chat_app/05_frontend_and_templates/django_admin_full/) | is_staff, is_superuser, ModelAdmin |
+| [Архітектура безпеки Django](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/django_security_architecture_full/) | middleware pipeline, ORM, CSRF/XSS |
+| [OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) | 10 вразливостей та Django захист |
+| [Zero Trust Architecture](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/zero_trust_full/) | Zero Trust архітектура з Django кодом |
+| [SIEM — системи управління подіями безпеки](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/siem_full/) | логування, rsyslog, ELK Stack |
+| [Частина VII. Authentication і Security](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/) | навігація по всіх сторінках розділу |

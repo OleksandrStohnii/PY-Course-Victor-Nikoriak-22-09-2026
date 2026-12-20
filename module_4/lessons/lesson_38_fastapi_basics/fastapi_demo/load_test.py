@@ -10,7 +10,7 @@ FastAPI Concurrency Load Test
 
 Сервер має бути запущений:
   docker compose up --build
-  (або без Docker: uvicorn app.main:app --port 8001)
+  (або без Docker: uvicorn app.main:app --port 8021)
 
 Що демонструє скрипт:
   1. /sync-broken   — 10 concurrent → CASCADE BLOCK (10s замість 2s)
@@ -27,7 +27,7 @@ from typing import Optional
 import aiohttp
 import httpx
 
-BASE_URL = "http://localhost:8001"
+BASE_URL = "http://localhost:8021"
 TIMEOUT = 60.0  # секунд: 20 blocking-запитів × 2s = 40s (з 30s запити обривались, а сервер їх усе одно виконував)
 
 

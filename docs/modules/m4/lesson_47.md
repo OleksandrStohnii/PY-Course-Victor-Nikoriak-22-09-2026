@@ -21,15 +21,15 @@ $ curl -X POST http://127.0.0.1:8000/api/analyze/jobs -d '{"limit": 200}'       
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36–39 | парсер і модель, FastAPI, база, Redis |
-| 41–43 | тести; Claude Code і RSS-джерело; аналіз LLM |
-| **46** | **безпека: запис лише адміну з JWT, RSS-джерела за URL без SSRF, підписані webhook** |
-| 47 | Telegram-бот: `/news`, `/digest`, webhook Telegram |
-| 48–50 | Docker, Compose, CI/CD |
+| 37–40 | парсер і модель, FastAPI, база, Redis |
+| 42–44 | тести; Claude Code і RSS-джерело; аналіз LLM |
+| **47** | **безпека: запис лише адміну з JWT, RSS-джерела за URL без SSRF, підписані webhook** |
+| 48 | Telegram-бот: `/news`, `/digest`, webhook Telegram |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_47_security_advanced/news_hub).
 
-**Що потрібно з попередніх уроків:** JWT — будова, підпис, `exp` (урок 41); `Depends` і `dependency_overrides` (37); Alembic (38); Redis, `SET NX`, rate limit (39); тести API й локальний aiohttp-сервер замість мережі (41); HTTP-перенаправлення й DNS (31).
+**Що потрібно з попередніх уроків:** JWT — будова, підпис, `exp` (урок 41); `Depends` і `dependency_overrides` (38); Alembic (39); Redis, `SET NX`, rate limit (40); тести API й локальний aiohttp-сервер замість мережі (42); HTTP-перенаправлення й DNS (32).
 
 **Після уроку ти зможеш:**
 
@@ -40,6 +40,40 @@ $ curl -X POST http://127.0.0.1:8000/api/analyze/jobs -d '{"limit": 200}'       
 - відрізняти, які перевірки ловлять тести, а які — лише рецензія (порівняння секретів за сталий час).
 
 **Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_47_security_advanced/note_lesson_47_security_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_47_security_advanced/note_lesson_47_security.ipynb){ .solutions-link } — підробка токенів, SSRF на локальних серверах, підпис webhook; мережа не потрібна.
+
+!!! tip "Презентація уроку"
+    Файл **`Як атакують API і як захищатися.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_47_security_advanced). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 32 екрани: кожна атака — запит, чому вона спрацювала, виправлення в коді, той самий запит знову. Карта архітектури, шлях `DELETE /api/news` у п'яти сценаріях (без токена, `alg: none`, токен читача, адмін, не налаштовано), паролі, SSRF, підписані webhook.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 8 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Адмін і JWT | [8 · Адмін і JWT](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/admin_jwt/) | [Паролі: хеш, сіль, вартість](https://nikoriakviktor.github.io/news_hub/08_security/passwords/)<br>[Автентифікація: сесії і JWT](https://nikoriakviktor.github.io/news_hub/08_security/authentication/)<br>[Авторизація: ролі, scopes](https://nikoriakviktor.github.io/news_hub/08_security/authorization/) | хешування, будова і перевірка JWT, ролі |
+| SSRF: куди ходить сервер | [8 · SSRF](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/ssrf/) | [SSRF і вихідні запити](https://nikoriakviktor.github.io/news_hub/08_security/ssrf_and_outbound/) | чому сервер не можна пускати на довільні адреси |
+| Підписані webhook | [8 · Підписані webhook](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/webhooks/) | [Webhook і підписи](https://nikoriakviktor.github.io/news_hub/08_security/webhooks_and_signatures/) | HMAC-підпис, захист від повтору |
+| Тести безпеки, секрети, OWASP | [8 · Тести безпеки](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/security_tests/) | [Секрети, заголовки, проксі](https://nikoriakviktor.github.io/news_hub/08_security/secrets_and_headers/)<br>[OWASP API Top 10](https://nikoriakviktor.github.io/news_hub/08_security/owasp_api_top10/) | як тестувати безпеку, заголовки, OWASP для API |
+
+**Порядок читання після уроку:**
+
+1. [Крок 8. Безпека](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/checkpoint/)
+2. [Частина VIII. Безпека API](https://nikoriakviktor.github.io/news_hub/08_security/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Користувачі, паролі | вбудований `django.contrib.auth`: `User`, PBKDF2-хеші, вхід, скидання пароля — нічого не пишеш сам | [5 · Password Security](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/password_security/)<br>[Автентифікація](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/auth_basics_full/) |
+| JWT | з коробки — сесії в cookie; JWT для API — пакет `djangorestframework-simplejwt` (у книзі лише згадано) | [Сесії](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/sessions_flow_full/) |
+| Ролі й права | `permissions`, `Group`, `IsAuthenticated`, object-level перевірки | [Дозволи та групи](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/permissions_full/)<br>[5 · Object Permissions](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/object_permissions/) |
+| SSRF, webhook-підписи | фреймворк не захищає: перевірка адрес і HMAC пишеться так само вручну — у книзі Django немає | — |
+| Секрети, заголовки, OWASP | `SECURE_*`-налаштування, `check --deploy`, CSRF з коробки | [5 · Security Settings](https://nikoriakviktor.github.io/notes_chat_app/tutorials/05_auth_and_security/security_settings/)<br>[OWASP Top 10](https://nikoriakviktor.github.io/notes_chat_app/07_auth_and_security/owasp_top_10_full/) |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#auth) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -210,7 +244,8 @@ flowchart TD
 Захист — `dependencies=[AdminDep]` у декораторі: 10 наявних ендпоінтів (запис, збір, аналіз і статуси задач) і 4 нові `/api/sources` — разом 14:
 
 ```python title="news_hub/api.py (фрагмент)"
-@app.delete("/api/news", tags=["news"], dependencies=[AdminDep])
+@app.delete("/api/news", tags=["news"], summary="Видалити всі новини", description=DELETE_ALL_NEWS_DOC,
+            dependencies=[AdminDep], responses=ADMIN_ONLY)
 async def delete_all_news(repo: RepoDep) -> dict[str, int]:
     return {"deleted": await repo.clear()}
 ```
@@ -251,7 +286,7 @@ $ curl -X POST .../api/scrape -H "Authorization: Bearer $TOKEN" -d '{"source":"s
 
 У Swagger (`/docs`) з'явилась кнопка **Authorize**: `HTTPBearer` описує схему в OpenAPI, і закриті ендпоінти позначено замком. Колекція Postman отримала запит «Вхід адміна», який зберігає `token` у змінну. `newman run … --env-var adminPassword=…` дає 19 запитів і 27 перевірок, 0 падінь.
 
-Поглиблено: урок 41 курсу — [JWT для API](lesson_41.md); FastAPI — [OAuth2 з JWT](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/).
+Поглиблено: урок 41 курсу — [JWT для API](lesson_41.md); FastAPI — [OAuth2 з JWT](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/); FastAPI-книга — [адмін і JWT](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/admin_jwt/), [паролі](https://nikoriakviktor.github.io/news_hub/08_security/passwords/), [сесії і JWT](https://nikoriakviktor.github.io/news_hub/08_security/authentication/).
 
 ## Рефакторинг 2. SSRF: куди ходить сервер { #refactor-2 }
 
@@ -404,7 +439,7 @@ flowchart TD
     class W warning
 ```
 
-Поглиблено: [OWASP — SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html); Python — [`ipaddress`](https://docs.python.org/3/library/ipaddress.html); aiohttp — [Resolvers](https://docs.aiohttp.org/en/stable/client_reference.html#resolvers).
+Поглиблено: [OWASP — SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html); Python — [`ipaddress`](https://docs.python.org/3/library/ipaddress.html); aiohttp — [Resolvers](https://docs.aiohttp.org/en/stable/client_reference.html#resolvers); FastAPI-книга — [SSRF: куди ходить сервер](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/ssrf/), [SSRF і вихідні запити](https://nikoriakviktor.github.io/news_hub/08_security/ssrf_and_outbound/).
 
 ## Рефакторинг 3. Підписані webhook { #refactor-3 }
 
@@ -428,35 +463,51 @@ INFO:     127.0.0.1:40018 - "POST /webhook/s3cr3t-from-env HTTP/1.1" 200 OK
 
 Заголовок з секретом кращий, але він ходить у **кожному** запиті: хто перехопив один запит, той знає секрет назавжди і може надсилати будь-що.
 
-### Стало: підпис HMAC, час і захист від повтору
+### Стало: підпис HMAC, час, id доставки
 
-Відправник рахує підпис:
+Відправник рахує підпис і надсилає три заголовки:
 
-```python
+```text
 X-Webhook-Timestamp: 1790574152
-X-Webhook-Signature: sha256=hex(HMAC-SHA256(WEBHOOK_SECRET, "1790574152." + тіло))
+X-Webhook-Delivery: 9f1c2b7e4d0a4c3b8e6f5a2d1c0b9a87
+X-Webhook-Signature: sha256=hex(HMAC-SHA256(WEBHOOK_SECRET, "1790574152.9f1c2b7e4d0a4c3b8e6f5a2d1c0b9a87." + тіло))
 ```
 
+`X-Webhook-Delivery` — id **події** (як `X-GitHub-Delivery`): відправник, що не дочекався відповіді й повторює ту саму подію, надсилає той самий id — навіть з новим часом і новим підписом.
+
 ```python title="news_hub/webhooks.py"
+def sign(secret: bytes, timestamp: int, delivery: str, body: bytes) -> str:
+    """Те, що рахує відправник: sha256=<hex>."""
+    message = f"{timestamp}.{delivery}.".encode() + body
+    return "sha256=" + hmac.new(secret, message, hashlib.sha256).hexdigest()
+
+
 def verify_signature(secret: bytes, headers: Mapping[str, str], body: bytes, now: float | None = None) -> str:
-    """Перевіряє час і підпис; повертає підпис (для захисту від повтору). WebhookRejected — ні."""
+    """Перевіряє час, id і підпис; повертає id доставки (для захисту від повтору). WebhookRejected — ні."""
     signature, timestamp = headers.get(SIGNATURE_HEADER, ""), headers.get(TIMESTAMP_HEADER, "")
-    if not signature or not timestamp.isdigit():
-        raise WebhookRejected(f"потрібні заголовки {SIGNATURE_HEADER} і {TIMESTAMP_HEADER}")
+    delivery = headers.get(DELIVERY_HEADER, "")
+    if not signature or not (timestamp.isascii() and timestamp.isdigit()):   # "²".isdigit() — True, int("²") — ValueError
+        raise WebhookRejected(f"потрібні заголовки {SIGNATURE_HEADER}, {TIMESTAMP_HEADER} і {DELIVERY_HEADER}")
+    if not DELIVERY_ID.fullmatch(delivery):
+        raise WebhookRejected(f"{DELIVERY_HEADER}: 8–64 символи A-Z a-z 0-9 _ -")
     now = time.time() if now is None else now
     if abs(now - int(timestamp)) > TOLERANCE_SECONDS:
         raise WebhookRejected(f"запит старший за {TOLERANCE_SECONDS} с (або годинник відправника не той)")
-    if not hmac.compare_digest(signature.encode(), sign(secret, int(timestamp), body).encode()):
+    if not hmac.compare_digest(signature.encode(), sign(secret, int(timestamp), delivery, body).encode()):
         raise WebhookRejected("підпис не збігається")
-    return signature
+    return delivery
 
 
-async def remember_delivery(redis: Redis, signature: str) -> None:
-    """Той самий підпис удруге за вікно — повтор. Ключ живе вдвічі довше за вікно часу."""
-    fresh = await redis.set(f"webhook:seen:{signature}", "1", nx=True, ex=2 * TOLERANCE_SECONDS)
-    if not fresh:
-        raise WebhookRejected("цей запит уже отримано (повтор)", status_code=409)
+async def claim_delivery(redis: Redis, delivery: str, job_id: str) -> str | None:
+    """None — доставка нова, тепер вона за job_id. Інакше — job_id, з яким її вже прийняли."""
+    key = f"webhook:delivery:{delivery}"
+    if await redis.set(key, job_id, nx=True, ex=2 * TOLERANCE_SECONDS):
+        return None
+    existing = await redis.get(key)
+    return str(existing) if existing is not None else None      # ключ щойно зник — вважаємо доставку новою
 ```
+
+Ключ повтору — id доставки, а не підпис. Якби ключем був підпис, відправник, що повторює подію з новим часом, отримав би новий підпис — і збір запустився б удруге. Повтор відповідає `200` з **тим самим** завданням, а не `409`: відправник, що не дочекався першої відповіді, бачить успіх і не повторює по колу.
 
 Що дає кожна частина:
 
@@ -465,7 +516,7 @@ async def remember_delivery(redis: Redis, signature: str) -> None:
 | підпис від **тіла** | перехоплений запит можна переслати зі зміненим тілом (`"source": "live"` замість `"snapshot"`) |
 | підпис від **сирих байтів**, до розбору JSON | `{"a":1}` і `{"a": 1}` — той самий JSON, але інші байти й інший підпис; розбирати чужий JSON до перевірки — зайвий ризик |
 | **час** у підписі + вікно 5 хв | перехоплений запит можна повторити завтра |
-| **`SET NX`** на підпис | усередині 5 хвилин той самий запит можна повторити багато разів |
+| **id доставки** у підписі + `SET NX` на id | усередині 5 хвилин ту саму подію можна запустити багато разів — і чужим перехопленим запитом, і власним повтором відправника з новим часом |
 | `hmac.compare_digest` | `==` порівнює до першої розбіжності, тож за часом відповіді підпис можна підбирати по символу |
 | секрет **не передається** | хто перехопив запит, секрету не знає |
 
@@ -476,31 +527,31 @@ sequenceDiagram
     participant S as news_hub
     participant R as Redis
 
-    C->>S: POST /api/webhooks/scrape<br/>X-Webhook-Timestamp, X-Webhook-Signature
-    S->>S: час у вікні 5 хв? HMAC(час + тіло) збігається?
-    S->>R: SET webhook:seen:«підпис» NX EX 600
+    C->>S: POST /api/webhooks/scrape<br/>Timestamp, Delivery d1, Signature
+    S->>S: час у вікні 5 хв? HMAC(час.d1.тіло) збігається?
+    S->>R: SET webhook:delivery:d1 job1 NX EX 600
     R-->>S: OK (вперше)
-    S-->>C: 202 job_id — збір у фоні
-    A->>S: той самий запит (перехоплений)
-    S->>R: SET … NX
-    R-->>S: nil (уже був)
-    S-->>A: 409 повтор
-    A->>S: те саме, тіло змінено
+    S-->>C: 202 job1 — збір у фоні
+    C->>S: повтор після тайм-ауту: новий час і підпис, той самий d1
+    S->>R: SET webhook:delivery:d1 … NX
+    R-->>S: nil — уже за job1
+    S-->>C: 200 job1 (той самий, збір не повторюється)
+    A->>S: перехоплений запит, d1 замінено на d2
     S-->>A: 401 підпис не збігається
 ```
 
 Справжній запуск (відправник підписує `news_hub.webhooks.sign`, як це зробив би cron):
 
 ```text
-підписаний        → 202 queued
-той самий ще раз  → 409 цей запит уже отримано (повтор)
-змінене тіло      → 401 підпис не збігається
-без підпису       → 401 потрібні заголовки X-Webhook-Signature і X-Webhook-Timestamp
+підписаний                          → 202 queued
+той самий ще раз                    → 200 той самий job_id, збір не запускається
+змінене тіло                        → 401 підпис не збігається
+без підпису                         → 401 потрібні заголовки X-Webhook-Signature, X-Webhook-Timestamp і X-Webhook-Delivery
 ```
 
 Telegram (урок 48) так не підписує: він надсилає лише заголовок `X-Telegram-Bot-Api-Secret-Token`. Для нього в `webhooks.py` є `verify_secret_token` — теж з `compare_digest`, і теж без секрету в URL.
 
-Поглиблено: [GitHub — Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries); Python — [`hmac.compare_digest`](https://docs.python.org/3/library/hmac.html#hmac.compare_digest).
+Поглиблено: [GitHub — Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries); Python — [`hmac.compare_digest`](https://docs.python.org/3/library/hmac.html#hmac.compare_digest); FastAPI-книга — [підписані webhook](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/webhooks/), [webhook і підписи](https://nikoriakviktor.github.io/news_hub/08_security/webhooks_and_signatures/).
 
 ## Архітектура { #architecture }
 
@@ -521,7 +572,7 @@ graph LR
         RL["rate limit<br>login / scrape / analyze"]
         RD["GET /api/news*<br>публічно"]
         WR["запис, збір, аналіз,<br>/api/sources — AdminDep"]
-        WH["/api/webhooks/scrape<br>verify_signature + SET NX"]
+        WH["/api/webhooks/scrape<br>verify_signature + claim_delivery"]
     end
     subgraph OUT["куди ходить сервер"]
         SF["safe_fetch<br>IP після DNS, перенаправлення"]
@@ -546,7 +597,7 @@ graph LR
 |---|---|
 | `security.py` | пароль (bcrypt), JWT, `require_admin`; налаштування з env з трьома станами |
 | `safe_fetch.py` | один вихід у мережу для URL ззовні: `FetchPolicy`, `check_url`, `PolicyResolver` |
-| `webhooks.py` | підпис, вікно часу, повтор; `verify_secret_token` для Telegram |
+| `webhooks.py` | підпис, вікно часу, id доставки (`claim_delivery` — повтор не запускає збір вдруге); `verify_secret_token` для Telegram |
 | `middleware.py` | + ліміт спроб входу |
 | `api.py` | лише підключає: `dependencies=[AdminDep]`, `Depends(get_fetch_policy)`, `Depends(get_webhook_secret)` |
 
@@ -556,12 +607,12 @@ graph LR
 
 | Файл | Що перевіряє | Тестів |
 |---|---|---|
-| `tests/unit/test_security.py` | хеш і сіль, 72 байти, вхід, строк дії; 7 підроблених токенів (інший секрет, `alg: none`, HS512 тим самим секретом, змінений payload, без `role`, без `exp`, не JWT); налаштування з env | 16 |
+| `tests/unit/test_security.py` | хеш і сіль, 72 байти, вхід, строк дії; 7 підроблених токенів (інший секрет, `alg: none`, HS512 тим самим секретом, змінений payload, без `role`, без `exp`, не JWT); налаштування з env; `LoginGuard` — невдачі на одне ім'я | 17 |
 | `tests/unit/test_safe_fetch.py` | 16 адрес `is_public_ip`; 14 заборонених URL; дозволені; явна політика; IPv4 всередині IPv6 | 35 |
-| `tests/unit/test_webhooks.py` | підпис; 8 способів підробити (змінене тіло, інший порядок байтів, чужий секрет, старий і майбутній час, …); повтор; секрет Telegram | 11 |
-| `tests/integration/test_admin_api.py` | `PUBLIC` = усі незахищені маршрути; кожен закритий без токена → 401; вхід, brute-force → 429, прострочений, `alg: none`, роль → 403, не налаштовано → 503, Swagger | 27 |
+| `tests/unit/test_webhooks.py` | підпис; 8 способів підробити (змінене тіло, інший порядок байтів, чужий секрет, старий і майбутній час, …); повтор; id доставки: той самий при повторі з новим часом, `claim_delivery` один раз; секрет Telegram | 15 |
+| `tests/integration/test_admin_api.py` | `PUBLIC` = усі незахищені маршрути; кожен закритий без токена → 401; вхід, brute-force → 429, прострочений, `alg: none`, роль → 403, не налаштовано → 503, Swagger, `DOCS_ENABLED`; невдачі під одним ім'ям з різних адрес → 429; заголовки безпеки в кожній відповіді | 36 |
 | `tests/integration/test_sources_ssrf.py` | справжній aiohttp проти двох локальних серверів: стрічка через перенаправлення; перенаправлення на внутрішній сервіс, метадані, `file://` → 400 (внутрішній сервер — 0 запитів); HTML, 2,6 МБ, петля → 502; `localhost` за DNS → 400 | 14 |
-| `tests/integration/test_webhooks_api.py` | 202 без JWT; 4 × 401; повтор 409; непідписане сміття — 401, а не 422; без секрету — 503 | 8 |
+| `tests/integration/test_webhooks_api.py` | 202 без JWT; 4 × 401; точний повтор і повтор з новим підписом — 200 з тим самим завданням, збір один; непідписане сміття — 401, а не 422; без секрету — 503 | 9 |
 
 Тести уроків 38–44 не змінились: фікстура `client` тепер надсилає токен адміна, а для «будь-кого» є нова фікстура `anon`. Змінились два тести: `test_openapi_lists_endpoints` — нові ендпоінти в переліку; `test_failed_commit_is_500_not_200` — його власний клієнт тепер з токеном.
 
@@ -704,7 +755,7 @@ is_safe_url: True
 | Налаштування | без значень за замовчуванням: не задано → 503, задано погано → не стартує |
 | Хто може писати | `dependencies=[AdminDep]` + тест, що обходить усі маршрути і порівнює з `PUBLIC` |
 | SSRF | перевіряти IP **з'єднання** (resolver), а не рядок URL; кожне перенаправлення; порти, розмір, тип; відповідь не віддавати |
-| Webhook | HMAC(час + сирі байти тіла), вікно 5 хв, `SET NX` проти повтору, `compare_digest`, секрет не в URL |
+| Webhook | HMAC(час + id доставки + сирі байти тіла), вікно 5 хв, `SET NX` на id доставки — повтор отримує те саме завдання, `compare_digest`, секрет не в URL |
 | Що ловлять тести | атаки — так (підроблені токени, адреси, повтори); витік часу — ні: це рецензія |
 
 ### Самоперевірка
@@ -712,7 +763,7 @@ is_safe_url: True
 1. Чим `401` відрізняється від `403` у `require_admin`? Наведи запит для кожного.
 2. Навіщо перевіряти пароль, коли ім'я вже неправильне?
 3. Чому `http://localhost/admin` пройшов `POST /api/sources`, але не пройшов `/fetch`? Чи не краще перевіряти DNS при додаванні?
-4. Навіщо в підписі webhook час, якщо є `SET NX`? І навпаки?
+4. Навіщо в підписі webhook час, якщо є `SET NX` на id доставки? І навпаки?
 5. Чому підпис рахують від сирих байтів, а не від `json.loads(body)`?
 6. Який захист уроку жоден тест не перевіряє і чому?
 
@@ -721,7 +772,7 @@ is_safe_url: True
     1. `401` — ми не знаємо, хто це: токена немає, підпис не збігається, строк минув (`DELETE /api/news` без заголовка). `403` — знаємо, хто, але прав немає: справжній токен з `role: user`.
     2. Інакше чуже ім'я відповідає миттєво, а своє — після bcrypt (~0,2 с). Різниця в часі підказує, що ім'я вгадано, і далі треба перебирати лише паролі.
     3. Ім'я без DNS не перевірити, а DNS можна змінити будь-коли після додавання. Перевірка при додаванні дала б хибну впевненість, тому IP перевіряє resolver при **кожному** з'єднанні.
-    4. `SET NX` без часу мусив би пам'ятати підписи вічно. Час без `SET NX` дозволяє повторити запит багато разів за 5 хвилин. Разом: старе відкидає час, свіже повторення — Redis, а ключі живуть лише 10 хвилин.
+    4. `SET NX` без часу мусив би пам'ятати id доставок вічно. Час без `SET NX` дозволяє повторити запит багато разів за 5 хвилин. Разом: старе відкидає час, свіже повторення — Redis, а ключі живуть лише 10 хвилин.
     5. Відправник підписує байти, які надсилає. `json.loads` + `json.dumps` дає інші байти (пробіли, порядок ключів), і підписи не збігалися б навіть для справжнього запиту. До того ж розбирати JSON до перевірки — означає обробляти дані невідомо від кого.
     6. Порівняння секрету за сталий час (`compare_digest`): результат той самий, що в `==`, різниця лише в часі. Це правило в `CLAUDE.md` проєкту і пункт рецензії.
 
@@ -734,8 +785,9 @@ is_safe_url: True
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_47_security_advanced/news_hub) — `security.py` з `production_bot/backend/core/security.py`, `api/deps.py`, `api/admin/auth.py`; `webhooks.py` з `api/webhook.py`; `safe_fetch.py` — розділ A10 `OWASP_TOP_10.md`.
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 8 Zero to Hero: [огляд](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/), [тести безпеки](https://nikoriakviktor.github.io/news_hub/tutorials/08_security/security_tests/); частина VIII «Безпека API»: [авторизація](https://nikoriakviktor.github.io/news_hub/08_security/authorization/), [секрети, заголовки, проксі](https://nikoriakviktor.github.io/news_hub/08_security/secrets_and_headers/), [OWASP API Top 10](https://nikoriakviktor.github.io/news_hub/08_security/owasp_api_top10/)
 - OWASP: [Top 10](https://owasp.org/Top10/), [SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html), [Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [JSON Web Token for Java Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html) (атаки на JWT — не лише для Java).
 - Бібліотеки: [PyJWT](https://pyjwt.readthedocs.io/en/stable/usage.html), [bcrypt](https://github.com/pyca/bcrypt), [aiohttp — client reference](https://docs.aiohttp.org/en/stable/client_reference.html), Python — [`hmac`](https://docs.python.org/3/library/hmac.html), [`ipaddress`](https://docs.python.org/3/library/ipaddress.html), [`secrets`](https://docs.python.org/3/library/secrets.html).
 - FastAPI: [Security](https://fastapi.tiangolo.com/tutorial/security/), [OAuth2 з JWT](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/).
 - Webhook: [GitHub — Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), [Telegram Bot API — setWebhook (`secret_token`)](https://core.telegram.org/bots/api#setwebhook).
-- Уроки курсу: [40 — автентифікація та security basics](lesson_41.md), [39 — Redis і rate limit](lesson_40.md), [41 — тести, мок і фейк](lesson_42.md), [43 — LLM API](lesson_44.md).
+- Уроки курсу: [41 — автентифікація та security basics](lesson_41.md), [40 — Redis і rate limit](lesson_40.md), [42 — тести, мок і фейк](lesson_42.md), [44 — LLM API](lesson_44.md).

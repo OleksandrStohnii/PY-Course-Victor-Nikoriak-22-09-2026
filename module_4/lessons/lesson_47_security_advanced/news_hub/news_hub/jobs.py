@@ -1,13 +1,13 @@
 """Фоновий збір: POST відповідає одразу `202 Accepted`, збір іде після відповіді.
 
 Основа — `POST /api/scrape/archive` + `GET /api/scrape/archive/{job_id}` з `app/main.py`
-прототипу `news_dashboard`: `BackgroundTasks`, uuid задачі, статус у колекції MongoDB `scrape_jobs`.
-Рефакторинг уроку 39:
+прототипу: `BackgroundTasks`, uuid задачі, статус у колекції MongoDB `scrape_jobs`.
+Рефакторинг кроку 4:
 - статус задачі — hash у Redis `job:<id>` з TTL (добу), а не документ у базі новин;
 - фонова задача відкриває **власну** сесію бази: сесія запиту (get_db) закривається разом із запитом,
   а старий код передавав у задачу `db` запиту;
 - помилка всередині задачі не губиться: статус `failed` і текст помилки.
-Урок 43: друга фонова задача — аналіз LLM новин, яких ще не аналізували (`run_analyze_job`).
+Крок 7: друга фонова задача — аналіз LLM новин, яких ще не аналізували (`run_analyze_job`).
 """
 import logging
 import uuid
@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -32,30 +32,36 @@ JOB_TTL = 24 * 3600
 
 
 class JobStatus(BaseModel):
-    job_id: str
-    kind: Literal["scrape", "analyze"] = "scrape"
-    status: Literal["queued", "running", "done", "failed"]
-    source: str
-    mode: str
-    news_found: int = 0
-    news_saved: int = 0
-    news_analyzed: int = 0
-    news_failed: int = 0
-    error: str | None = None
-    created_at: str
-    finished_at: str | None = None
+    job_id: str = Field(description="id задачі: для GET …/jobs/{job_id}", examples=["3f2a9c1b7d4e"])
+    kind: Literal["scrape", "analyze"] = Field(default="scrape", description="scrape — збір; analyze — аналіз LLM")
+    status: Literal["queued", "running", "done", "failed"] = Field(
+        description="queued — у черзі; running — виконується; done — готово; failed — помилка (див. error)")
+    source: str = Field(description="збір: live або snapshot; аналіз: db")
+    mode: str = Field(description="збір: async або sequential; аналіз: назва моделі")
+    news_found: int = Field(default=0, description="збір: новин знайдено; аналіз: новин без аналізу")
+    news_saved: int = Field(default=0, description="збір: нових новин збережено")
+    news_analyzed: int = Field(default=0, description="аналіз: скільки новин проаналізовано")
+    news_failed: int = Field(default=0, description="аналіз: скільки новин не вдалося проаналізувати")
+    error: str | None = Field(default=None, description="що пішло не так (лише для failed)")
+    created_at: str = Field(description="коли задачу створено, UTC ISO 8601")
+    finished_at: str | None = Field(default=None, description="коли задача закінчилась; null — ще працює")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def new_job_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
 class JobStore:
     def __init__(self, redis: Redis) -> None:
         self._redis = redis
 
-    async def create(self, source: str, mode: str, kind: Literal["scrape", "analyze"] = "scrape") -> JobStatus:
-        job = JobStatus(job_id=uuid.uuid4().hex[:12], kind=kind, status="queued", source=source, mode=mode,
+    async def create(self, source: str, mode: str, kind: Literal["scrape", "analyze"] = "scrape",
+                     job_id: str | None = None) -> JobStatus:
+        job = JobStatus(job_id=job_id or new_job_id(), kind=kind, status="queued", source=source, mode=mode,
                         created_at=_now())
         await self._save(job.job_id, job.model_dump(exclude_none=True))
         return job

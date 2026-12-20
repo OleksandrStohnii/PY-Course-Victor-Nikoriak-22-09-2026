@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Від дизайну до Bootstrap</title>
+<style>
+/* «Машинний зал», як у «Як працюють форми» (урок 35): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.c-a { border-left-color: var(--hot); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працює Bootstrap» (урок 35) --- */
+/* «вікно браузера» — модель екрана заданої ширини */
+.vpwrap { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.vp { background: #fff; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; transition: width .25s; font-family: 'Segoe UI', Arial, sans-serif; color: #212529; font-size: 11px; line-height: 1.3; }
+.vp .bar { background: #E9E5D8; padding: 4px 8px; font-family: var(--mono); font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
+.vp .nav { background: #212529; color: #fff; padding: 6px 0; }
+.vp .navin { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.vp .brandm { font-weight: 700; white-space: nowrap; }
+.vp .links { display: flex; gap: 8px; color: rgba(255,255,255,.65); white-space: nowrap; overflow: hidden; }
+.vp .burger { border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 0 6px; font-size: 12px; }
+.vp .cont { margin: 0 auto; }
+.vp .hdr { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; gap: 6px; }
+.vp .hdr b { font-size: 14px; }
+.vp .bbtn { background: #0d6efd; color: #fff; border-radius: 4px; padding: 2px 6px; white-space: nowrap; font-size: 10px; }
+.vp .bbtn.out { background: #fff; color: #6c757d; border: 1px solid #6c757d; }
+.vp .bbtn.red { background: #fff; color: #dc3545; border: 1px solid #dc3545; }
+.vp .rowm { display: flex; flex-wrap: wrap; }
+.vp .colm { transition: width .25s; }
+.vp .cardm { border: 1px solid #dee2e6; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); height: 100%; display: flex; flex-direction: column; }
+.vp .cb { padding: 6px 8px; flex: 1; }
+.vp .cb b { color: #212529; display: block; }
+.vp .cb span { color: #6c757d; font-size: 10px; }
+.vp .cf { border-top: 1px solid #dee2e6; padding: 4px 8px; display: flex; justify-content: space-between; align-items: center; color: #6c757d; font-size: 9px; gap: 4px; }
+.vp .foot { background: #212529; color: rgba(255,255,255,.5); text-align: center; padding: 4px; font-size: 9px; margin-top: 8px; }
+.vp .empty { text-align: center; padding: 18px 4px; color: #6c757d; }
+.vp .empty .big { font-size: 26px; display: block; }
+.vp .plain { all: unset; display: block; font-family: 'Times New Roman', serif; font-size: 13px; padding: 8px; color: #000; }
+.vp .plain a { color: #00e; text-decoration: underline; }
+.vp .formc { border: 1px solid #dee2e6; border-radius: 6px; }
+.vp .formc .fh { background: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 5px 8px; font-weight: 700; }
+.vp .formc .fb2 { padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.vp .inp { border: 1px solid #ced4da; border-radius: 4px; padding: 3px 6px; color: #6c757d; background: #fff; }
+.vp .inp.bad { border-color: #dc3545; }
+.vp .ifb { color: #dc3545; font-size: 9px; }
+.vp .lbl { font-weight: 600; }
+/* підсвітка коробок */
+.vp.boxes [data-r] { outline: 2px dashed var(--signal); outline-offset: -2px; position: relative; cursor: pointer; }
+.vp.boxes [data-r]::before { display: none; content: attr(data-lbl); position: absolute; top: 0; left: 0; background: var(--signal); color: #fff; font: 700 8px/1.4 var(--mono); padding: 0 3px; z-index: 2; white-space: nowrap; }
+.vp.boxes [data-r].hit { outline: 3px solid var(--hot); background-color: rgba(201,88,28,.08); }
+.vp.boxes [data-r].hit::before { display: block; background: var(--hot); font-size: 10px; padding: 1px 5px; }
+.vp [data-r].hit2 { outline: 3px solid var(--hot); outline-offset: -2px; background-color: rgba(201,88,28,.10); }
+
+/* лінійка 12 колонок */
+.ruler { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.ruler i { height: 26px; border-radius: 5px; background: #ECE8DC; font: 700 11px/26px var(--mono); text-align: center; color: var(--muted); font-style: normal; }
+.blocks { display: flex; flex-wrap: wrap; row-gap: 6px; margin: 0 -2px; }
+.blocks div { padding: 0 2px; transition: width .3s; }
+.blocks span { display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 8px; font: 700 14px var(--mono); color: #fff; background: var(--signal); }
+.blocks div:nth-child(2) span { background: var(--hot); }
+.blocks div:nth-child(3) span { background: var(--ok); }
+.blocks div:nth-child(4) span { background: #6A3E8F; }
+.sum { font-family: var(--mono); font-size: 16px; }
+
+/* вкладені коробки ієрархії */
+.nest { font-family: var(--mono); font-size: 12px; position: relative; }
+.nest .lvl { border: 2px solid; border-radius: 8px; padding: 18px 0 8px; position: relative; transition: padding .3s, margin .3s; }
+.nest .lvl > .tag { position: absolute; top: 2px; left: 6px; font-weight: 700; font-size: 11px; }
+.nest .L0 { border-color: #8A93A8; background: #F4F2EA; }
+.nest .L1 { border-color: var(--signal); background: var(--signal-soft); }
+.nest .L2 { border-color: var(--hot); background: var(--hot-soft); }
+.nest .L3 { border-color: var(--ok); background: var(--ok-soft); }
+.nest .L3 > .tag { color: var(--ok); } .nest .L2 > .tag { color: var(--hot-ink); } .nest .L1 > .tag { color: var(--signal); } .nest .L0 > .tag { color: var(--muted); }
+.nest .content { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: var(--body); font-size: 13px; }
+.nest .edge { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--bad); z-index: 3; }
+.cols2 { display: flex; }
+.measure { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+/* шкала ширини */
+.bpscale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.bpscale div { border-radius: 8px; padding: 6px; text-align: center; background: #ECE8DC; font-size: 12px; line-height: 1.2; transition: background .2s; }
+.bpscale div b { display: block; font-family: var(--mono); font-size: 14px; }
+.bpscale div.on { background: var(--hot); color: #fff; }
+.bpscale div.past { background: var(--hot-soft); }
+.tok { display: inline-block; font-family: var(--mono); font-size: 17px; padding: 4px 10px; border-radius: 8px; margin: 2px; border: 2px solid var(--line); background: #fff; transition: all .2s; }
+.tok.on { border-color: var(--ok); background: var(--ok-soft); font-weight: 700; }
+.tok.shadow { color: var(--muted); text-decoration: line-through; }
+.tok.off { color: #B0AA98; }
+
+/* граматика класу */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--mono); font-size: 14px; padding: 4px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
+.chip:hover { border-color: var(--signal); }
+.chip.sel { border-color: var(--hot); background: var(--hot-soft); }
+.formula { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: 26px; align-items: flex-start; }
+.formula span { padding: 4px 12px 6px; border-radius: 8px; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.formula span::after { content: attr(data-l); margin-top: 4px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; line-height: 1.2; }
+.f-what { background: var(--signal-soft); } .f-what::after { color: var(--signal); }
+.f-bp { background: var(--hot-soft); } .f-bp::after { color: var(--hot-ink); }
+.f-val { background: var(--ok-soft); } .f-val::after { color: var(--ok); }
+.f-sep { padding: 4px 0 !important; color: var(--muted); }
+.f-sep::after { content: none !important; }
+
+/* хто за що відповідає */
+.who { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; }
+.who.dj { background: #DDEFE3; color: #0C4B33; }
+.who.br { background: var(--signal-soft); color: var(--signal); }
+.who.bs { background: #EDE3F5; color: #6A3E8F; }
+.who.ai { background: var(--hot-soft); color: var(--hot-ink); }
+.fn.c-b { border-left-color: #6A3E8F; }
+.sketch { font-family: var(--mono); font-size: 13px; background: #fff; border: 2px dashed var(--line); border-radius: 12px; padding: 10px 14px; white-space: pre; overflow-x: auto; margin: 0; line-height: 1.35; }
+
+/* --- частини 1–3: дизайн, HTML, CSS --- */
+.lf { border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #fff; max-width: 100%; }
+.lfbar { background: #E9E5D8; padding: 4px 8px; font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+.lfv { overflow: hidden; }
+.lfv iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
+.layers { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.layers .arr { align-self: center; font-size: 22px; color: var(--muted); }
+.lyr { flex: 1; min-width: 110px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; cursor: pointer; }
+.lyr .ic { font-size: 28px; }
+.lyr b { font-family: var(--display); font-size: 18px; }
+.lyr .nd { font-size: 13px; color: var(--muted); }
+.lyr.sel { border-color: var(--hot); background: var(--hot-soft); }
+textarea.edit { width: 100%; min-height: 170px; font-family: var(--mono); font-size: 13px; border: 2px solid var(--line); border-radius: 10px; padding: 10px; background: #fff; color: var(--ink); }
+.treev { font-family: var(--mono); font-size: 13px; background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 10px; margin: 6px 0 0; white-space: pre; overflow-x: auto; }
+.treev .tg { color: var(--signal); font-weight: 700; } .treev .cl { color: var(--hot-ink); } .treev .tx { color: var(--ok); }
+.bmwrap { display: flex; justify-content: center; overflow-x: auto; }
+.bm-m { background: #FBE6D6; border: 1px dashed var(--hot); position: relative; }
+.bm-b { border-style: solid; border-color: #E0B84A; }
+.bm-p { background: #DDEFE3; position: relative; }
+.bm-c { background: #DCE7F5; padding: 18px 6px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--signal); }
+.bmwrap .bl { position: absolute; top: 0; left: 4px; font: 700 10px var(--mono); color: var(--muted); }
+.fopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; }
+.fopts .btn { padding: 4px 10px; font-size: 13px; }
+.tbl tr.click td code { white-space: normal; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Від дизайну до Bootstrap</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const CH = '05_frontend_and_templates/bootstrap_5_full/';
+
+/* ---------- модель Bootstrap 5.3: ті самі пороги й ширини, що в bootstrap.css ---------- */
+const BPS = [['xs', 0], ['sm', 576], ['md', 768], ['lg', 992], ['xl', 1200], ['xxl', 1400]];
+const CMAX = { xs: 0, sm: 540, md: 720, lg: 960, xl: 1140, xxl: 1320 };
+const DEV = { xs: '📱 телефон', sm: '📱 телефон боком', md: '📟 планшет', lg: '💻 ноутбук', xl: '🖥️ монітор', xxl: '🖥️ великий монітор' };
+const bpOf = w => BPS.filter(b => w >= b[1]).pop()[0];
+const contW = w => CMAX[bpOf(w)] || w;
+/* який клас із рядка класів діє на ширині w (prefix: 'col' або 'row-cols') */
+function activeTok(cls, w, prefix) {
+  let r = null;
+  for (const [b, min] of BPS) {
+    if (w < min) break;
+    const re = new RegExp('^' + prefix + (b === 'xs' ? '' : '-' + b) + '(?:-(\\d+|auto))?$');
+    for (const t of cls.trim().split(/\s+/)) { const m = t.match(re); if (m) r = { tok: t, val: m[1] || 'eq', bp: b }; }
+  }
+  return r;
+}
+
+const NOTES = [
+  ['Купити молоко', '2 л, 2.5%', '5 хв'],
+  ['Урок 35: форми', 'Повторити ModelForm і PRG', '2 год'],
+  ['Ідеї для проєкту', 'Сітка карток, пошук, теги', '1 день'],
+  ['Подзвонити мамі', '', '3 дні'],
+  ['Розділ про Bootstrap', 'Сітка: container → row → col', '5 днів'],
+];
+
+/* міні-сайт «Bootstrap Notes» шириною w пікселів — розкладка рахується за правилами Bootstrap */
+const dispW = w => Math.round(200 + (Math.min(w, 1440) - 320) * (440 / 1120));
+function site(w, o = {}) {
+  const disp = o.disp || dispW(w), sc = disp / w, px = v => (v * sc).toFixed(1) + 'px';
+  const cpct = (contW(w) / w * 100).toFixed(2) + '%';
+  const R = (r, l) => ` data-r="${r}" data-lbl="${esc(l)}"`;
+  const n = o.notes ?? 3, list = NOTES.slice(0, n);
+  let inner;
+  if (o.mode === 'raw') {
+    inner = `<div class="plain"><div style="font-size:22px;font-weight:bold;margin:4px 0 8px">Мої нотатки</div><a>Нова нотатка</a><ul style="padding-left:20px;margin:8px 0">${list.map(x => `<li><a>${esc(x[0])}</a> — ${esc(x[1] || 'Зміст відсутній.')}</li>`).join('')}</ul></div>`;
+  } else {
+    const nav = `<div class="nav"${R('nav', 'navbar navbar-expand-lg')}><div class="cont navin" style="width:${cpct};padding:0 ${px(12)}"><span class="brandm">📓 Bootstrap Notes</span>${w >= 992 ? '<span class="links"><span>Всі нотатки</span><span>Нова нотатка</span><span>Адмін</span></span>' : '<span class="burger">☰</span>'}</div></div>`;
+    let body;
+    if (o.page === 'form') {
+      const fc = 'col-12 col-md-8 col-lg-6', a = activeTok(fc, w, 'col'), span = +a.val;
+      body = `<div class="rowm" style="margin:${px(20)} ${px(-12)} 0;justify-content:center"${R('frow', 'row justify-content-center')}><div style="width:${(span / 12 * 100).toFixed(3)}%;padding:0 ${px(12)}"${R('fcol', fc)}><div class="formc"${R('fcard', 'card shadow-sm')}><div class="fh">➕ Нова нотатка</div><div class="fb2"><span class="lbl">Заголовок <span style="color:#dc3545">*</span></span><span class="inp"${R('inp', 'form-control')}>${o.formErr ? '&nbsp;' : 'Введіть назву нотатки...'}</span>${o.formErr ? `<span class="ifb"${R('ifb', 'invalid-feedback d-block')}>⚠ Це поле обовʼязкове.</span>` : ''}<span class="lbl">Зміст</span><span class="inp" style="height:${px(80)}">Текст нотатки...</span><div style="display:flex;justify-content:space-between;margin-top:4px"><span class="bbtn out">✕ Скасувати</span><span class="bbtn">✓ Створити</span></div></div></div></div></div>`;
+    } else {
+      const hdr = `<div class="hdr"${R('hdr', 'd-flex justify-content-between')}><div><b>📓 Мої нотатки</b><br><span style="color:#6c757d">${n} нотаток</span></div><span class="bbtn">+ Нова нотатка</span></div>`;
+      if (!n) body = hdr + `<div class="empty"${R('empty', 'text-center py-5')}><span class="big">🗒️</span><b>Ще немає нотаток</b><br>Створіть першу нотатку<br><span class="bbtn" style="display:inline-block;margin-top:6px">+ Створити нотатку</span></div>`;
+      else {
+        const rc = o.rowCols || 'row-cols-1 row-cols-md-2 row-cols-lg-3', a = activeTok(rc, w, 'row-cols'), per = a ? +a.val : 1;
+        body = hdr + `<div class="rowm" style="margin:0 ${px(-12)}"${R('row', 'row ' + rc + ' g-4')}>${list.map((x, i) => {
+          const f = i === 0, r = (k, l) => f ? R(k, l) : '';
+          return `<div class="colm" style="width:${(100 / per).toFixed(3)}%;padding:0 ${px(12)};margin-top:${i >= per ? px(24) : '0'}"${R('col', 'col')}><div class="cardm"${r('card', 'card h-100')}><div class="cb"${r('body', 'card-body')}><b${r('title', 'card-title')}>${esc(x[0])}</b><span${r('text', 'card-text')}>${x[1] ? esc(x[1]) : '<i>Зміст відсутній.</i>'}</span></div><div class="cf"${r('footer', 'card-footer d-flex')}><span>🕒 ${esc(x[2])} тому</span><span${r('btns', 'btn-group')}><span class="bbtn out">✎</span> <span class="bbtn red">🗑</span></span></div></div></div>`;
+        }).join('')}</div>`;
+      }
+    }
+    inner = nav + `<div class="cont" style="width:${cpct};padding:${px(2)} ${px(12)} ${px(6)}"${R('container', 'container')}>${body}</div><div class="foot">Bootstrap Notes © 2026</div>`;
+  }
+  return `<div class="vp${o.boxes ? ' boxes' : ''}" style="width:${disp}px"><div class="bar"><span>127.0.0.1:8000${o.page === 'form' ? '/notes/new/' : '/notes/'}</span><span>${w}px · ${bpOf(w)}</span></div>${inner}</div>`;
+}
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+
+/* ================= ЧАСТИНИ 1–3: дизайн → HTML → CSS (до Bootstrap) ================= */
+
+/* жива сторінка: справжній HTML + CSS у iframe; w — «ширина екрана», disp — ширина на слайді */
+function live(host, html, css, w = 1000, disp = 560, url = '/notes/') {
+  const sc = Math.min(1, disp / w), shown = Math.round(w * sc);
+  host.innerHTML = `<div class="lf" style="width:${shown + 6}px"><div class="lfbar"><span>127.0.0.1:8000${url}</span><span class="lfw">${w}px</span></div><div class="lfv"><iframe title="приклад"></iframe></div></div>`;
+  const f = $('iframe', host), v = $('.lfv', host);
+  const fit = () => {
+    let h = 240;
+    try { h = f.contentDocument.documentElement.scrollHeight; } catch (e) { /* без доступу — лишаємо 240 */ }
+    f.style.height = h + 'px';
+    v.style.height = Math.ceil(h * sc) + 'px';
+  };
+  f.style.width = w + 'px';
+  f.style.transform = `scale(${sc})`;
+  f.onload = () => { fit(); setTimeout(fit, 120); };
+  f.srcdoc = `<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>${html}</body></html>`;
+  return { fit };
+}
+
+const NOTE_HTML = (n, ind = '    ') => `${ind}<article class="note">
+${ind}  <h2>${n[0]}</h2>
+${ind}  <p>${n[1] || 'Зміст відсутній.'}</p>
+${ind}  <footer><small>${n[2]} тому</small> <a href="#">Редагувати</a></footer>
+${ind}</article>`;
+const PAGE_HTML = `<header class="site-header">
+  <a class="brand" href="#">Bootstrap Notes</a>
+  <nav><a href="#">Всі нотатки</a> <a href="#">Нова нотатка</a></nav>
+</header>
+<main class="page">
+  <div class="page-head">
+    <h1>Мої нотатки</h1>
+    <a class="button" href="#">+ Нова нотатка</a>
+  </div>
+  <section class="notes">
+${NOTES.map(n => NOTE_HTML(n)).join('\n')}
+  </section>
+</main>`;
+
+/* CSS сторінки нотаток, написаний руками — без Bootstrap */
+const HAND = [
+  ['основа сторінки', 'body { margin: 0; font-family: system-ui, Arial, sans-serif;\n       background: #f8f9fa; color: #212529; }'],
+  ['смуга меню', '.site-header { display: flex; justify-content: space-between;\n               align-items: center; background: #212529; padding: 12px 24px; }\n.site-header a { color: #fff; text-decoration: none; margin-left: 16px; }\n.site-header .brand { font-weight: 700; margin-left: 0; }'],
+  ['поля сторінки', '.page { max-width: 960px; margin: 24px auto; padding: 0 12px; }'],
+  ['заголовок + кнопка', '.page-head { display: flex; justify-content: space-between;\n             align-items: center; margin-bottom: 24px; }\n.page-head h1 { margin: 0; font-size: 28px; }\n.button { background: #0d6efd; color: #fff; padding: 8px 14px;\n          border-radius: 6px; text-decoration: none; }'],
+  ['картки поруч', '.notes { display: flex; flex-wrap: wrap; gap: 24px; }'],
+  ['картка', '.note { box-sizing: border-box; width: 100%; background: #fff;\n        border: 1px solid #dee2e6; border-radius: 8px; padding: 16px;\n        box-shadow: 0 1px 3px rgba(0,0,0,.08); }\n.note h2 { font-size: 18px; margin: 0 0 6px; }\n.note p { color: #6c757d; margin: 0 0 12px; font-size: 14px; }\n.note footer { display: flex; justify-content: space-between;\n               font-size: 13px; color: #6c757d; }'],
+  ['планшет: 2 в ряд', '@media (min-width: 768px) {\n  .note { width: calc((100% - 24px) / 2); }\n}'],
+  ['ноутбук: 3 в ряд', '@media (min-width: 992px) {\n  .note { width: calc((100% - 48px) / 3); }\n}'],
+];
+const HAND_CSS = HAND.map(h => `/* ${h[0]} */\n${h[1]}`).join('\n\n');
+const RAW_CSS = 'body { margin: 8px; font-family: "Times New Roman", serif; }';
+
+/* 1. Титул: чотири шари */
+add('intro', 'Від дизайну до Bootstrap', (el) => {
+  const L = [
+    ['🎯', 'Дизайн', 'що показати і що головне', 'Питання до коду: <b>що</b> користувач має побачити і <b>що важливіше</b>. Відповідь — ескіз коробками на папері.', 'папір / Figma', 'design_foundations_full/'],
+    ['🧱', 'HTML', 'структура: <i>що це</i>', 'Теги кажуть браузеру, <b>що це</b>: заголовок, стаття, посилання, форма. У Django це шаблони <code>templates/*.html</code>.', 'hello_app/templates/', 'html_basics_full/'],
+    ['🎨', 'CSS', 'вигляд: <i>як це виглядає</i>', 'Правила кажуть, <b>як</b> виглядає: відступи, кольори, «поруч чи під», «на телефоні одна колонка».', 'static/css/*.css', 'css_basics_full/'],
+    ['📦', 'Bootstrap', 'готовий CSS', '<b>Чужий CSS, уже написаний</b> для типових речей. Ти не пишеш правила — обираєш класи.', 'CDN у base.html', 'bootstrap_5_full/'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 35 · django_bootstrap_project</p>
+    <h1>Від дизайну до Bootstrap</h1>
+    <p class="lead">Bootstrap — <b>останній</b> шар, а не перший. Щоб розуміти його класи, треба знати, що вони замінюють.</p>
+    <p>Маршрут уроку: <b>дизайн</b> (що і навіщо) → <b>HTML</b> (структура) → <b>CSS</b> (вигляд, пишемо руками) → <b>Bootstrap</b> (те саме, але готове).</p>
+    <p class="tip">Головне речення: <span class="key">Django друкує HTML-текст, а вигляд і розкладку робить браузер за правилами CSS</span>. Bootstrap — це просто готовий набір таких правил.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Чотири шари сторінки — натисни</span>
+    <div class="layers">${L.map((l, i) => `<button class="lyr" data-i="${i}" type="button"><span class="ic">${l[0]}</span><b>${l[1]}</b><span class="nd">${l[2]}</span></button>`).join('<span class="arr">→</span>')}</div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    $$('.lyr', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    const l = L[i];
+    $('#cap', el).innerHTML = `<b>${l[1]}</b> — ${l[3]}<br><span class="note">У проєкті: <code>${l[4]}</code> · книга: ${book('05_frontend_and_templates/' + l[5], l[1] === 'Bootstrap' ? 'Bootstrap 5' : l[1] === 'Дизайн' ? 'Основи дизайну' : l[1] + ' основи')}</span>`;
+  };
+  $$('.lyr', el).forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(0);
+});
+
+/* 2. Дизайн: ієрархія — принципи стають CSS */
+add('hier', 'Дизайн', (el) => {
+  const BASE = 'body { margin: 8px; font: 15px/1.5 system-ui, Arial, sans-serif; color: #222; }\nh1, h2 { font-size: 15px; font-weight: 400; margin: 0; }\np { margin: 0; }\na { color: #222; text-decoration: none; }\nnav a, footer a { margin-left: 8px; }';
+  const P = [
+    ['Розмір і вага', 'головне — більше й жирніше', 'Око спершу бачить <b>найбільше</b>. Заголовок сторінки більший за заголовок картки, а той — за текст.', 'h1 { font-size: 28px; font-weight: 700; }\nh2 { font-size: 18px; font-weight: 600; }\n.brand { font-weight: 700; }'],
+    ['Колір і контраст', 'дія — яскрава, другорядне — сіре', 'Кнопка «Нова нотатка» — <b>єдина яскрава</b> річ: це головна дія. Дати й опис — приглушені.', '.site-header { background: #212529; }\n.site-header a { color: #fff; }\n.button { background: #0d6efd; color: #fff; padding: 6px 12px; border-radius: 6px; }\n.note p, .note small { color: #6c757d; }'],
+    ['Відступи й групування', 'що поруч — те разом', 'Принцип <b>близькості</b>: заголовок, текст і дата однієї нотатки ближче між собою, ніж до сусідньої нотатки. Рамка робить групу видимою.', 'body { margin: 0; background: #f8f9fa; }\n.site-header { padding: 12px 16px; }\n.page { padding: 16px; }\n.page-head { margin-bottom: 20px; }\n.note { background: #fff; border: 1px solid #dee2e6; border-radius: 8px;\n        padding: 14px; margin-bottom: 16px; }\n.note h2 { margin-bottom: 4px; }'],
+    ['Вирівнювання й сітка', 'усе стоїть на лініях', 'Елементи стоять на <b>спільних лініях</b>: меню по краях, картки однакової ширини в ряд. Це і є «сітка».', '.site-header, .page-head, .note footer { display: flex;\n  justify-content: space-between; align-items: center; }\n.notes { display: flex; flex-wrap: wrap; gap: 16px; }\n.note { box-sizing: border-box; width: calc((100% - 32px) / 3); margin-bottom: 0; }'],
+  ];
+  const on = P.map(() => false);
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 1 · Дизайн</p>
+    <h2>Дизайн — це не «гарно», а «зрозуміло, що головне»</h2>
+    <p class="lead">Ліворуч та сама сторінка. Вмикай принципи по одному — і дивись, як з’являється <b>ієрархія</b>.</p>
+    <div class="chips" id="pp">${P.map((p, i) => `<button class="chip" data-i="${i}" type="button">${i + 1}. ${p[0]}</button>`).join('')}</div>
+    <div class="caption" id="cap">Зараз усе однаковим шрифтом і без відступів: дані є, але око не знає, куди дивитись.</div>
+    <pre class="log" id="css" style="min-height:0;max-height:220px;overflow:auto"></pre>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Сторінка нотаток (справжній HTML + CSS)</span>
+    <div id="v"></div>
+    <p class="note">Кожен принцип дизайну перетворився на кілька рядків CSS. Дизайнер вирішує <b>що</b>, CSS записує <b>як</b>.</p>
+  </div>`;
+  const show = last => {
+    $$('.chip', el).forEach((b, i) => b.classList.toggle('sel', on[i]));
+    const extra = P.filter((_, i) => on[i]).map(p => `/* ${p[0]} */\n${p[3]}`).join('\n\n');
+    live($('#v', el), PAGE_HTML, BASE + '\n' + extra, 1000, 600);
+    $('#css', el).textContent = extra || '/* увімкни принцип ліворуч */';
+    if (last != null) $('#cap', el).innerHTML = `<b>${P[last][0]}</b> — ${P[last][1]}. ${P[last][2]}`;
+  };
+  $$('.chip', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; on[i] = !on[i]; show(i); });
+  show(null);
+});
+
+/* 3. Дизайн: ескіз коробками, телефон спершу */
+add('sketch', 'Дизайн', (el) => {
+  const SK = {
+    phone: `телефон (390px)
+┌──────────────────┐
+│ ☰  Notes         │  ← меню згорнуте
+├──────────────────┤
+│ Мої нотатки      │
+│ [+ Нова нотатка] │  ← головна дія
+├──────────────────┤
+│ ┌──────────────┐ │
+│ │ нотатка 1    │ │
+│ └──────────────┘ │
+│ ┌──────────────┐ │  ← одна під одною,
+│ │ нотатка 2    │ │    у порядку важливості
+│ └──────────────┘ │
+└──────────────────┘`,
+    laptop: `ноутбук (1280px)
+┌───────────────────────────────────────────┐
+│ Notes                 Всі нотатки · Нова  │
+├───────────────────────────────────────────┤
+│   Мої нотатки              [+ Нова]       │
+│   ┌────────┐  ┌────────┐  ┌────────┐      │
+│   │нотатка │  │нотатка │  │нотатка │      │  ← 3 в ряд
+│   └────────┘  └────────┘  └────────┘      │
+│   ┌────────┐  ┌────────┐                  │
+│   │нотатка │  │нотатка │                  │
+│   └────────┘  └────────┘                  │
+│ ↑ поля по боках: текст не розтягується    │
+└───────────────────────────────────────────┘`,
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 1 · Дизайн</p>
+    <h2>Ескіз коробками — ще до HTML</h2>
+    <p class="lead">Дизайнер не починає з кольорів. Він відповідає на питання користувача і малює <b>прямокутники</b>.</p>
+    <table class="tbl"><thead><tr><th>Коробка</th><th>На яке питання відповідає</th></tr></thead><tbody>
+      <tr><td>меню</td><td>«де я і куди можу піти?»</td></tr>
+      <tr><td>заголовок</td><td>«що це за сторінка?»</td></tr>
+      <tr><td>кнопка «Нова»</td><td>«що я тут можу зробити?» — <b>головна дія</b></td></tr>
+      <tr><td>картки нотаток</td><td>«що в мене є?» — основний вміст</td></tr>
+    </tbody></table>
+    <p class="tip blue"><b>Телефон спершу</b> (mobile first): на вузькому екрані все стоїть <b>в один стовпчик</b> у порядку важливості. На широкому вирішуємо, що стає <b>поруч</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Один зміст — два ескізи</span>
+    <div class="tabs"><button class="btn ghost sc" data-k="phone" type="button">📱 Телефон</button><button class="btn ghost sc" data-k="laptop" type="button">💻 Ноутбук</button></div>
+    <pre class="sketch" id="sk"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const C = {
+    phone: 'Порядок коробок = порядок у HTML. Нічого не стоїть поруч — тому на телефоні CSS майже не потрібен.',
+    laptop: 'Ті самі коробки, той самий порядок у HTML. Змінилось лише <b>розташування</b>: меню в рядок, картки по три, поля по боках. Це робота CSS.',
+  };
+  const show = k => { $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $('#sk', el).textContent = SK[k]; $('#cap', el).innerHTML = C[k]; };
+  $$('.sc', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('phone');
+});
+
+/* 4. HTML: текст → дерево */
+add('tree', 'HTML', (el) => {
+  const START = `<article class="note">
+  <h2>Купити молоко</h2>
+  <p>2 л, <strong>2.5%</strong></p>
+  <footer>
+    <small>5 хв тому</small>
+    <a href="/notes/1/edit/">Редагувати</a>
+  </footer>
+</article>`;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 2 · HTML</p>
+    <h2>HTML — це дерево коробок</h2>
+    <p class="lead">Django надсилає браузеру <b>текст</b>. Браузер читає теги і будує з них <b>дерево</b> (DOM): що всередині чого.</p>
+    <p>Кожен тег — коробка. Вкладений тег — коробка всередині коробки. Саме це дерево потім розфарбовує CSS.</p>
+    <p class="tip">Зміни HTML праворуч (додай тег, видали <code>&lt;footer&gt;</code>) і натисни «Побудувати» — дерево перебудується.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">HTML (це друкує шаблон Django)</span>
+    <textarea class="edit" id="src" spellcheck="false">${esc(START)}</textarea>
+    <div class="controls"><button class="btn" id="go" type="button">Побудувати дерево</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start">
+      <div><span class="wlabel">DOM-дерево</span><pre class="treev" id="tr"></pre></div>
+      <div><span class="wlabel">Що показав браузер (без CSS)</span><div id="v"></div></div>
+    </div>
+  </div>`;
+  const walk = (n, d) => {
+    let out = '';
+    for (const c of n.childNodes) {
+      if (c.nodeType === 1) {
+        out += `${'  '.repeat(d)}<span class="tg">${c.tagName.toLowerCase()}</span>${c.className ? `<span class="cl">.${esc(c.className)}</span>` : ''}\n` + walk(c, d + 1);
+      } else if (c.nodeType === 3 && c.textContent.trim()) {
+        out += `${'  '.repeat(d)}<span class="tx">"${esc(c.textContent.trim())}"</span>\n`;
+      }
+    }
+    return out;
+  };
+  const build = () => {
+    const html = $('#src', el).value;
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+    $('#tr', el).innerHTML = walk(doc.body, 0) || '(порожньо)';
+    live($('#v', el), html, RAW_CSS, 420, 260, '/notes/1/');
+  };
+  $('#go', el).onclick = build;
+  build();
+});
+
+/* 5. HTML: правильні теги */
+add('semantic', 'HTML', (el) => {
+  const V = {
+    soup: `<div class="top">
+  <div class="logo">Bootstrap Notes</div>
+  <div class="menu"><div>Всі нотатки</div></div>
+</div>
+<div class="content">
+  <div class="big">Мої нотатки</div>
+  <div class="item">
+    <div class="t">Купити молоко</div>
+    <div>2 л, 2.5%</div>
+  </div>
+</div>`,
+    sem: `<header class="site-header">
+  <a class="brand" href="/">Bootstrap Notes</a>
+  <nav><a href="/notes/">Всі нотатки</a></nav>
+</header>
+<main class="page">
+  <h1>Мої нотатки</h1>
+  <article class="note">
+    <h2>Купити молоко</h2>
+    <p>2 л, 2.5%</p>
+  </article>
+</main>`,
+  };
+  const LM = { header: 'шапка сайту', nav: 'меню', main: 'основна частина', article: 'нотатка', h1: 'головний заголовок', h2: 'заголовок', a: 'посилання', footer: 'низ', section: 'розділ' };
+  const SAY = { a: 1, h1: 1, h2: 1 };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 2 · HTML</p>
+    <h2>Правильний тег замість <code>&lt;div&gt;</code></h2>
+    <p class="lead">Усе можна зверстати самими <code>&lt;div&gt;</code> — на вигляд буде те саме. Але <code>&lt;div&gt;</code> нічого не каже про вміст.</p>
+    <p>Правильний тег одразу каже, <b>що</b> всередині:</p>
+    <table class="tbl"><tbody>
+      <tr><td><code>&lt;nav&gt;</code></td><td>меню</td></tr>
+      <tr><td><code>&lt;h1&gt;</code>, <code>&lt;h2&gt;</code></td><td>заголовки</td></tr>
+      <tr><td><code>&lt;a&gt;</code></td><td>посилання — на нього можна натиснути</td></tr>
+      <tr><td><code>&lt;main&gt;</code>, <code>&lt;article&gt;</code></td><td>основний вміст, окрема нотатка</td></tr>
+    </tbody></table>
+    <p><b>Кому це треба?</b> Незрячі люди «читають» сайт програмою, яка промовляє сторінку вголос (вона називається <b>скрінрідер</b>; у Windows є вбудована — «Диктор», Ctrl+Win+Enter). Вона не бачить кольорів — лише теги. Бачить <code>&lt;nav&gt;</code> — каже «меню». Бачить самі <code>&lt;div&gt;</code> — каже «група, група, текст…».</p>
+    <p class="note">Ще правильні теги допомагають Google і тобі самому: шаблон читається як план сторінки.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Однакова сторінка — два варіанти HTML. Що почує незряча людина?</span>
+    <div class="tabs"><button class="btn ghost sc" data-k="soup" type="button">❌ самі div</button><button class="btn ghost sc" data-k="sem" type="button">✅ правильні теги</button></div>
+    <pre class="log" id="code" style="min-height:0"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = k => {
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#code', el).textContent = V[k];
+    const doc = new DOMParser().parseFromString(`<body>${V[k]}</body>`, 'text/html');
+    const found = Array.from(doc.body.querySelectorAll('*')).filter(n => LM[n.tagName.toLowerCase()]).map(n => { const t = n.tagName.toLowerCase(); return LM[t] + (SAY[t] ? ` «${n.textContent.trim()}»` : ''); });
+    $('#cap', el).innerHTML = found.length
+      ? `Програма скаже вголос: ${found.map(t => `<span class="pill ok">${esc(t)}</span>`).join(' ')}<br><span class="note">Людина розуміє, де меню, де заголовок і що можна натиснути.</span>`
+      : 'Програма скаже: <span class="pill bad">група, група, група, текст…</span> Людина не знає, де меню і що можна натиснути. А «Всі нотатки» в <code>&lt;div&gt;</code> не клікається навіть мишею — це просто текст.';
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('soup');
+});
+
+/* 6. HTML: block vs inline */
+add('flow-bi', 'HTML', (el) => {
+  const HTML = `<h1>Мої нотатки</h1>
+<p>Абзац з <a href="#">посиланням</a> і <strong>жирним</strong> словом.</p>
+<article>article</article>
+<a href="#">посилання 1</a> <a href="#">посилання 2</a> <small>дата</small>
+<div>div 1</div><div>div 2</div>`;
+  const BASE = 'body{margin:10px;font:15px/1.6 system-ui,Arial,sans-serif}\nh1,p,article,div{outline:2px dashed #2F6FB5;margin:6px 0}\na,strong,small{outline:2px solid #C9581C;background:#FBE6D6}';
+  const T = [
+    ['a { display: block; }', 'Посилання стали <b>блоками</b>: кожне на всю ширину і з нового рядка.'],
+    ['div { display: inline-block; width: 140px; }', '<code>div</code> став <b>inline-block</b>: стоять поруч і тепер мають ширину. Так колись верстали «колонки».'],
+    ['article { width: 50%; }', 'Блоку можна задати ширину — він усе одно займає <b>окремий рядок</b>, решта місця порожня.'],
+  ];
+  const on = T.map(() => false);
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 2 · HTML</p>
+    <h2>Чому все стає в стовпчик «саме собою»</h2>
+    <p class="lead">Кожен тег за замовчуванням або <b style="color:var(--signal)">block</b>, або <b style="color:var(--hot-ink)">inline</b>.</p>
+    <table class="tbl"><tbody>
+      <tr><td><b style="color:var(--signal)">block</b><br><code>h1 p div article section</code></td><td>на всю ширину, з нового рядка, ширину можна задати</td></tr>
+      <tr><td><b style="color:var(--hot-ink)">inline</b><br><code>a strong span small</code></td><td>у потоці тексту, як слово в реченні; <code>width</code> не діє</td></tr>
+    </tbody></table>
+    <p class="tip blue">Тому картки нотаток (<code>article</code>) на голому HTML стоять одна під одною. Поставити їх <b>поруч</b> — це вже робота CSS (flexbox) — і саме це робить <code>.row</code> у Bootstrap.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Пунктир — block, суцільна рамка — inline. Вмикай CSS:</span>
+    <div class="chips">${T.map((t, i) => `<button class="chip" data-i="${i}" type="button">${esc(t[0])}</button>`).join('')}</div>
+    <div id="v"></div>
+    <div class="caption" id="cap">Подивись: заголовок, абзац, article і div — кожен на своєму рядку. Посилання і small — в одному рядку, як слова.</div>
+  </div>`;
+  const show = last => {
+    $$('.chip', el).forEach((b, i) => b.classList.toggle('sel', on[i]));
+    live($('#v', el), HTML, BASE + '\n' + T.filter((_, i) => on[i]).map(t => t[0]).join('\n'), 700, 560, '/demo/');
+    if (last != null) $('#cap', el).innerHTML = on[last] ? T[last][1] : 'Правило вимкнено — повернулась поведінка за замовчуванням.';
+  };
+  $$('.chip', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; on[i] = !on[i]; show(i); });
+  show(null);
+});
+
+/* 7. HTML: class — ім'я коробки */
+add('classattr', 'HTML', (el) => {
+  const K = [
+    ['site-header', '<header class="site-header">', 'Одна смуга меню на сторінці.'],
+    ['page-head', '<div class="page-head">', 'Рядок «заголовок + кнопка».'],
+    ['notes', '<section class="notes">', 'Контейнер для всіх карток.'],
+    ['note', '<article class="note">', 'Тут цікаво: у шаблоні це <b>один рядок</b> усередині <code>{% for note in notes %}</code>, а в HTML — <b>5 елементів</b> з тим самим класом. Одне CSS-правило <code>.note { … }</code> оформить усі.'],
+    ['button', '<a class="button" href="…">', 'Головна дія. Клас можна дати будь-якому тегу.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 2 · HTML</p>
+    <h2><code>class</code> — ім’я, за яким CSS знайде коробку</h2>
+    <p class="lead">HTML каже <b>що</b> це, а <code>class</code> дає коробці <b>ім’я типу</b>: «це картка нотатки».</p>
+    <pre class="log" style="min-height:0">{% for note in notes %}
+&lt;article <span class="warn">class="note"</span>&gt;          ← шаблон: 1 рядок
+    &lt;h2&gt;{{ note.title }}&lt;/h2&gt; …
+&lt;/article&gt;
+{% endfor %}
+
+<span class="ok">.note</span> { border: 1px solid #dee2e6; }   ← CSS: 1 правило</pre>
+    <table class="tbl"><tbody>
+      <tr><td><code>class="note"</code></td><td>тип коробки — може бути на <b>багатьох</b> елементах; для стилів</td></tr>
+      <tr><td><code>id="navbarNav"</code></td><td>одна <b>унікальна</b> коробка; для посилань і JS</td></tr>
+      <tr><td><code>class="note shadow"</code></td><td>кілька імен через пробіл — так і працює Bootstrap: <code>class="card h-100 shadow-sm"</code></td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни клас — CSS знайде всі такі коробки</span>
+    <div class="chips">${K.map((k, i) => `<button class="chip" data-i="${i}" type="button">.${k[0]}</button>`).join('')}</div>
+    <div id="v"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    const k = K[i];
+    $$('.chip', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    live($('#v', el), PAGE_HTML, RAW_CSS + `\n.${k[0]} { outline: 3px solid #C9581C; outline-offset: 2px; background: #FBE6D6; }`, 1000, 560);
+    const n = new DOMParser().parseFromString(`<body>${PAGE_HTML}</body>`, 'text/html').querySelectorAll('.' + k[0]).length;
+    $('#cap', el).innerHTML = `<code>${esc(k[1])}</code> → селектор <code>.${k[0]}</code> знайшов <b>${n}</b> ${n === 1 ? 'елемент' : 'елементів'}. ${k[2]}`;
+  };
+  $$('.chip', el).forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(3);
+});
+
+/* 8. CSS: анатомія правила, по одному правилу */
+add('rule', 'CSS', (el) => {
+  const R = [
+    ['background', '#fff'], ['border', '1px solid #dee2e6'], ['border-radius', '8px'], ['padding', '16px'],
+    ['box-shadow', '0 1px 3px rgba(0,0,0,.12)'], ['font-family', 'system-ui, Arial, sans-serif'], ['max-width', '320px'],
+  ];
+  const on = R.map(() => false);
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 3 · CSS</p>
+    <h2>CSS-правило: кому — що — яке</h2>
+    <div class="formula"><span class="f-what" data-l="селектор: кому">.note</span><span class="f-sep">{</span><span class="f-bp" data-l="властивість: що">border</span><span class="f-sep">:</span><span class="f-val" data-l="значення: яке">1px solid #dee2e6</span><span class="f-sep">;}</span></div>
+    <p class="lead">Селектор знаходить коробки (за класом, тегом, id), а властивості змінюють їхній вигляд. Ось і все CSS.</p>
+    <p class="note">Підключається у Django файлом <code>static/css/style.css</code> через <code>{% load static %}</code> і <code>&lt;link rel="stylesheet" href="{% static 'css/style.css' %}"&gt;</code> у <code>base.html</code>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Збери картку з властивостей</span>
+    <div class="chips">${R.map((r, i) => `<button class="chip" data-i="${i}" type="button">${r[0]}</button>`).join('')}</div>
+    <pre class="log" id="css" style="min-height:0"></pre>
+    <div id="v"></div>
+  </div>`;
+  const show = () => {
+    $$('.chip', el).forEach((b, i) => b.classList.toggle('sel', on[i]));
+    const css = `.note {\n${R.filter((_, i) => on[i]).map(r => `  ${r[0]}: ${r[1]};`).join('\n') || '  /* порожньо — вигляд браузера за замовчуванням */'}\n}`;
+    $('#css', el).textContent = css;
+    live($('#v', el), NOTE_HTML(NOTES[1], ''), 'body{margin:16px;background:#f8f9fa}\n.note h2{margin:0 0 6px}\n' + css, 480, 480, '/notes/');
+  };
+  $$('.chip', el).forEach(b => b.onclick = () => { on[+b.dataset.i] = !on[+b.dataset.i]; show(); });
+  show();
+});
+
+/* 9. CSS: box model */
+add('boxmodel', 'CSS', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 3 · CSS</p>
+    <h2>Box model: кожна коробка — чотири шари</h2>
+    <p class="lead">Усі «відступи» на сайті — це лише <b>padding</b> (всередині рамки) і <b>margin</b> (зовні рамки).</p>
+    <table class="tbl"><tbody>
+      <tr><td><span class="pill info">content</span></td><td>текст і вміст</td></tr>
+      <tr><td><span class="pill ok">padding</span></td><td>простір <b>всередині</b> рамки — фон його зафарбовує</td></tr>
+      <tr><td><span class="pill warn">border</span></td><td>рамка</td></tr>
+      <tr><td><span class="pill hot">margin</span></td><td>простір <b>зовні</b> — відштовхує сусідів, прозорий</td></tr>
+    </tbody></table>
+    <p class="tip blue">У Bootstrap це класи: <code>p-3</code> = padding 16px, <code>mb-3</code> = margin-bottom 16px, <code>border</code>, <code>rounded</code>. Ті самі чотири шари, лише короткі імена.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Крути — дивись, звідки береться розмір</span>
+    <div class="range"><span>width (content)</span><input type="range" id="w" min="120" max="300" value="220"><b id="wv"></b></div>
+    <div class="range"><span>padding</span><input type="range" id="p" min="0" max="40" value="16"><b id="pv"></b></div>
+    <div class="range"><span>border</span><input type="range" id="b" min="0" max="12" value="2"><b id="bv"></b></div>
+    <div class="range"><span>margin</span><input type="range" id="m" min="0" max="40" value="16"><b id="mv"></b></div>
+    <div class="controls"><label><input type="checkbox" id="bs"> <code>box-sizing: border-box</code></label></div>
+    <div class="bmwrap" id="bm"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = () => {
+    const w = +$('#w', el).value, p = +$('#p', el).value, b = +$('#b', el).value, m = +$('#m', el).value, bb = $('#bs', el).checked;
+    ['w', 'p', 'b', 'm'].forEach(k => $('#' + k + 'v', el).textContent = $('#' + k, el).value + 'px');
+    const content = bb ? Math.max(0, w - 2 * p - 2 * b) : w, total = bb ? w : w + 2 * p + 2 * b;
+    $('#bm', el).innerHTML = `<div class="bm-m" style="padding:${m}px"><span class="bl">margin ${m}</span><div class="bm-b" style="border-width:${b}px"><div class="bm-p" style="padding:${p}px"><span class="bl">padding ${p}</span><div class="bm-c" style="width:${content}px">content ${content}px</div></div></div></div>`;
+    $('#cap', el).innerHTML = bb
+      ? `<code>border-box</code>: <code>width: ${w}px</code> — це <b>вся</b> коробка разом з padding і border. Вміст стиснувся до ${content}px. Bootstrap вмикає це для всіх елементів — тому <code>col-6</code> рівно 50%.`
+      : `Видима ширина = ${w} + 2×${p} + 2×${b} = <b>${total}px</b>, хоча написано <code>width: ${w}px</code>. Через це «50% + padding» вилазить за 50%.`;
+  };
+  $$('input', el).forEach(i => i.oninput = show);
+  show();
+});
+
+/* 10. CSS: flexbox — поставити поруч */
+add('flex', 'CSS', (el) => {
+  const O = {
+    display: ['block', 'flex'],
+    justify: ['flex-start', 'space-between', 'center'],
+    wrap: ['nowrap', 'wrap'],
+    width: ['auto', '100%', 'calc((100% - 48px) / 3)'],
+  };
+  const st = { display: 'block', justify: 'flex-start', wrap: 'nowrap', width: 'auto' };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 3 · CSS</p>
+    <h2>Flexbox: «постав поруч»</h2>
+    <p class="lead"><code>display: flex</code> на батьківській коробці ставить дітей <b>в рядок</b>. Далі вирішуємо, як їх розподілити.</p>
+    <table class="tbl"><tbody>
+      <tr><td><code>justify-content</code></td><td>як розподілити по горизонталі: зліва / по краях / по центру</td></tr>
+      <tr><td><code>flex-wrap: wrap</code></td><td>не влазить — <b>переносити</b> на новий рядок</td></tr>
+      <tr><td><code>gap</code></td><td>проміжок між дітьми</td></tr>
+      <tr><td><code>width</code> дитини</td><td>скільки місця займає кожна</td></tr>
+    </tbody></table>
+    <p class="tip blue">Запам’ятай цей екран: <code>.row</code> у Bootstrap = <code>display: flex; flex-wrap: wrap</code>, а <code>d-flex justify-content-between</code> — буквально ці властивості.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Збери розкладку списку нотаток</span>
+    <div class="fopts">${Object.entries(O).map(([k, vs]) => `<div><b>${{ display: '.notes display', justify: '.notes justify-content', wrap: '.notes flex-wrap', width: '.note width' }[k]}</b><div class="tabs">${vs.map(v => `<button class="btn ghost op" data-k="${k}" data-v="${v}" type="button">${v.replace('calc((100% - 48px) / 3)', '1/3')}</button>`).join('')}</div></div>`).join('')}</div>
+    <pre class="log" id="css" style="min-height:0"></pre>
+    <div id="v"></div>
+  </div>`;
+  const show = () => {
+    $$('.op', el).forEach(b => b.classList.toggle('sel', st[b.dataset.k] === b.dataset.v));
+    const css = `.notes {\n  display: ${st.display};\n  justify-content: ${st.justify};\n  flex-wrap: ${st.wrap};\n  gap: 24px;\n}\n.note { width: ${st.width}; }`;
+    $('#css', el).textContent = css;
+    const base = HAND_CSS.split('/* планшет')[0].replace(/\.notes \{[^}]*\}/, '').replace('width: 100%; background', 'background');
+    live($('#v', el), PAGE_HTML, base + '\n' + css, 1000, 560);
+  };
+  $$('.op', el).forEach(b => b.onclick = () => { st[b.dataset.k] = b.dataset.v; show(); });
+  show();
+});
+
+/* 11. CSS: media query */
+add('media', 'CSS', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 3 · CSS</p>
+    <h2>Media query: «якщо екран ширший — додай правила»</h2>
+    <p class="lead">Браузер знає свою ширину. <code>@media (min-width: 768px) { … }</code> вмикає правила <b>лише</b> на екранах від 768px.</p>
+    <p><b>Mobile first</b>: спершу правила для телефона (без умов), потім <b>додаємо</b> для ширших. Більша умова записана нижче — вона й перемагає.</p>
+    <pre class="code" id="code"></pre>
+    <p class="note">Django про ширину нічого не знає: вона не надсилається на сервер. Усе вирішує браузер — і перераховує при зміні розміру вікна.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Тягни ширину екрана</span>
+    <div class="range"><span>Ширина</span><input type="range" id="w" min="320" max="1300" step="10" value="1000"><b id="wv"></b></div>
+    <div id="v"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const CODE = [
+    ['.note { width: 100%; }', 'base', '← телефон: завжди'],
+    ['', '', ''],
+    ['@media (min-width: 768px) {', 'md', ''],
+    ['  .note { width: calc((100% - 24px) / 2); }', 'md', '← від 768: 2 в ряд'],
+    ['}', 'md', ''],
+    ['@media (min-width: 992px) {', 'lg', ''],
+    ['  .note { width: calc((100% - 48px) / 3); }', 'lg', '← від 992: 3 в ряд'],
+    ['}', 'lg', ''],
+  ];
+  let timer;
+  const show = () => {
+    const w = +$('#w', el).value, md = w >= 768, lg = w >= 992;
+    $('#wv', el).textContent = w + 'px';
+    $('#code', el).innerHTML = CODE.map(c => `<span class="ln${(c[1] === 'base' || (c[1] === 'md' && md) || (c[1] === 'lg' && lg)) && c[0] ? ' pick' : ''}">${esc(c[0])}${c[2] ? `  <span class="dim">${esc(c[2])}</span>` : ''}</span>`).join('');
+    $('#cap', el).innerHTML = `${w}px → ${lg ? '<b>3 в ряд</b> (діють обидві умови, нижня перемагає)' : md ? '<b>2 в ряд</b> (умова 768 виконується, 992 — ні)' : '<b>1 в ряд</b> (жодна умова не виконується — працює базове правило)'}.`;
+    clearTimeout(timer);
+    timer = setTimeout(() => live($('#v', el), PAGE_HTML, HAND_CSS, w, w < 560 ? Math.max(220, w * .7) : 560), 60);
+  };
+  $('#w', el).oninput = show;
+  show();
+});
+
+/* 12. Сторінка руками: скільки це CSS */
+add('hand', 'CSS', (el) => {
+  const lines = HAND_CSS.split('\n').length;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 3 · CSS</p>
+    <h2>Сторінка нотаток на чистому CSS</h2>
+    <p class="lead">Ми щойно написали її самі: <b>${lines} рядків</b> CSS для однієї сторінки.</p>
+    <p>А на сайті ще потрібні:</p>
+    <ul style="margin:0;padding-left:22px;line-height:1.7">
+      <li>гамбургер-меню на телефоні (CSS + JS)</li>
+      <li>форми: поля, підписи, червоні помилки</li>
+      <li>кнопки: hover, focus, disabled</li>
+      <li>сповіщення «Нотатку створено», модальні вікна</li>
+      <li>однаковий вигляд у Chrome, Firefox, Safari</li>
+      <li>фокус і контраст для доступності</li>
+    </ul>
+    <p class="tip">Кожна команда писала це заново — тисячі рядків. <b>Bootstrap — це ці тисячі рядків, уже написані й перевірені.</b> Далі побачимо: кожен клас Bootstrap — це CSS, який ти щойно писав сам.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost sc" data-k="raw" type="button">Голий HTML</button><button class="btn ghost sc" data-k="hand" type="button">+ наш CSS (${lines} рядків)</button></div>
+    <div id="v"></div>
+    <details class="reveal"><summary>Показати весь CSS</summary><pre class="log" style="min-height:0;max-height:320px;overflow:auto">${esc(HAND_CSS)}</pre></details>
+  </div>`;
+  const show = k => { $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); live($('#v', el), PAGE_HTML, k === 'raw' ? RAW_CSS : HAND_CSS, 1100, 580); };
+  $$('.sc', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('hand');
+});
+
+/* ================= ЧАСТИНА 4: Bootstrap ================= */
+
+/* Bootstrap: та сама сторінка без Bootstrap і з ним */
+add('start', 'Bootstrap', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 4 · Bootstrap</p>
+    <h2>Bootstrap: той самий CSS, тільки вже написаний</h2>
+    <p class="lead">Ті самі нотатки, той самий view, та сама база. Замість нашого CSS-файлу — один <code>&lt;link&gt;</code> на Bootstrap і <span class="key">class="…"</span> у шаблонах.</p>
+    <p>Bootstrap — це <b>готовий CSS-файл</b> (і трохи JS), який браузер завантажує з CDN (Content Delivery Network — публічний сервер, що роздає популярні бібліотеки, тут <code>cdn.jsdelivr.net</code>). У ньому тисячі правил на кшталт <code>.btn</code>, <code>.card</code>, <code>.col-md-6</code>. Ти не пишеш CSS — ти <b>вибираєш класи</b>.</p>
+    <p class="tip">Головне речення уроку: <span class="key">Django повертає HTML-текст із класами, а розкладає сторінку браузер</span>. Python ніколи не рахує колонки.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перемикай: одна сторінка — два вигляди</span>
+    <div class="tabs"><button class="btn ghost sc" data-m="raw" type="button">Голий HTML (урок 34)</button><button class="btn ghost sc" data-m="bs" type="button">+ Bootstrap (урок 35)</button></div>
+    <div class="vpwrap" id="v"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const C = {
+    raw: 'Браузер показує HTML <b>своїми стилями за замовчуванням</b>: шрифт Times, сині підкреслені посилання, список на всю ширину. Дані є — дизайну немає.',
+    bs: 'Той самий список <code>notes</code> з view. Додано один рядок <code>&lt;link … bootstrap.min.css&gt;</code> у <code>base.html</code> і класи: <code>navbar</code>, <code>container</code>, <code>row</code>, <code>col</code>, <code>card</code>, <code>btn</code>. Більше нічого.',
+  };
+  const show = m => { $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.m === m)); $('#v', el).innerHTML = site(1100, { mode: m, disp: 560 }); $('#cap', el).innerHTML = C[m]; };
+  $$('.sc', el).forEach(b => b.onclick = () => show(b.dataset.m));
+  show('raw');
+});
+
+
+/* 13. Міст: наш CSS ↔ класи Bootstrap */
+add('bmap', 'Bootstrap', (el) => {
+  const M = [
+    ['Поля сторінки', '.page { max-width: 960px;\n        margin: 0 auto; padding: 0 12px; }', 'container', 'Те саме, тільки max-width змінюється на кожному breakpoint: 540 / 720 / 960 / 1140 / 1320px.'],
+    ['Заголовок і кнопка по краях', '.page-head { display: flex;\n  justify-content: space-between;\n  align-items: center; }', 'd-flex justify-content-between align-items-center', 'Буквально ті самі властивості — кожна стала окремим класом-утилітою.'],
+    ['Відступ знизу 24px', 'margin-bottom: 24px;', 'mb-4', '<code>m</code> = margin, <code>b</code> = bottom, <code>4</code> = крок шкали (24px).'],
+    ['Картки поруч з переносом', '.notes { display: flex;\n         flex-wrap: wrap; gap: 24px; }', 'row g-4', '<code>.row</code> = flex + wrap; <code>g-4</code> = проміжок 24px.'],
+    ['1 → 2 → 3 в ряд', '.note { width: 100%; }\n@media (min-width: 768px) {\n  .note { width: calc((100% - 24px)/2); } }\n@media (min-width: 992px) {\n  .note { width: calc((100% - 48px)/3); } }', 'row row-cols-1 row-cols-md-2 row-cols-lg-3 + col', 'Дві наші media query → два класи. <code>md</code> = «від 768px», <code>lg</code> = «від 992px».'],
+    ['Картка', '.note { background: #fff;\n  border: 1px solid #dee2e6;\n  border-radius: 8px; padding: 16px;\n  box-shadow: 0 1px 3px rgba(0,0,0,.08); }', 'card shadow-sm + card-body', 'Компонент: рамка, заокруглення, фон — у <code>card</code>, внутрішній відступ — у <code>card-body</code>.'],
+    ['Сірий другорядний текст', '.note p { color: #6c757d; }', 'text-muted', 'Утиліта кольору тексту.'],
+    ['Синя кнопка', '.button { background: #0d6efd; color: #fff;\n  padding: 8px 14px; border-radius: 6px; }', 'btn btn-primary', 'Плюс те, чого ми не писали: hover, focus, disabled, однаково в усіх браузерах.'],
+    ['Смуга меню', '.site-header { display: flex; … background: #212529; }\n/* + гамбургер на телефоні: ще CSS і JS */', 'navbar navbar-expand-lg navbar-dark bg-dark', 'Гамбургер-меню ми взагалі не писали — у Bootstrap воно готове (CSS + bootstrap.bundle.js).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 4 · Bootstrap</p>
+    <h2>Кожен клас Bootstrap — це CSS, який ти вже писав</h2>
+    <p class="lead">Bootstrap не придумує нового. Він дає <b>короткі імена</b> тим самим правилам: замість писати CSS-файл — ставиш класи в HTML.</p>
+    <table class="tbl"><thead><tr><th>Що робимо</th><th>Клас Bootstrap</th></tr></thead><tbody>
+      ${M.map((m, i) => `<tr class="click" data-i="${i}"><td>${m[0]}</td><td><code>${esc(m[2])}</code></td></tr>`).join('')}
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни рядок — порівняй</span>
+    <div style="display:grid;grid-template-columns:1fr;gap:10px">
+      <div><span class="pill hot">наш CSS (частина 3)</span><pre class="log" id="a" style="min-height:0;margin-top:6px"></pre></div>
+      <div><span class="pill info">Bootstrap: лише класи в HTML (по елементах)</span><pre class="log" id="b" style="min-height:0;margin-top:6px"></pre></div>
+    </div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    const m = M[i];
+    $$('tr.click', el).forEach(r => r.classList.toggle('sel', +r.dataset.i === i));
+    $('#a', el).textContent = m[1];
+    $('#b', el).textContent = m[2].split(' + ').map(c => `class="${c}"`).join('\n');
+    $('#cap', el).innerHTML = m[3];
+  };
+  $$('tr.click', el).forEach(r => r.onclick = () => show(+r.dataset.i));
+  show(4);
+});
+
+/* Ескіз → назви Bootstrap */
+add('boxes', 'Bootstrap', (el) => {
+  const INFO = {
+    nav: ['Навігація', 'navbar navbar-expand-lg', 'Смуга на всю ширину. Усередині — свій <code>.container</code>, тому логотип стоїть на одній лінії з контентом.'],
+    container: ['Сторінка з полями', 'container', 'Обмежує ширину контенту (на ноутбуці — 960px) і ставить його по центру. Без нього текст розтягнувся б від краю до краю монітора.'],
+    hdr: ['Заголовок сторінки', 'd-flex justify-content-between', 'Дві коробки в один рядок: заголовок ліворуч, кнопка праворуч. Це не сітка, а flex-утиліта — для «розсунути по краях».'],
+    row: ['Полиця для колонок', 'row row-cols-… g-4', 'Рядок сітки. Каже: «мої діти — колонки, став їх поруч і переноси, коли не влазять». <code>g-4</code> — проміжок між ними.'],
+    col: ['Колонка', 'col', 'Комірка сітки. Її ширину задає сітка (тут — <code>row-cols-*</code> на рядку). У колонку кладемо вміст — тут картку.'],
+    card: ['Картка', 'card h-100', 'Готовий компонент: рамка, заокруглення, тінь. <code>h-100</code> — картка на всю висоту колонки, тому в рядку всі однакові.'],
+    body: ['Тіло картки', 'card-body', 'Внутрішні відступи картки. Сюди — заголовок і текст.'],
+    title: ['Заголовок картки', 'card-title', '<code>{{ note.title }}</code> — дані з бази, класи — з Bootstrap.'],
+    text: ['Текст картки', 'card-text text-muted small', '<code>{{ note.content|truncatechars:100 }}</code> — сірим і дрібніше.'],
+    footer: ['Низ картки', 'card-footer d-flex', 'Дата ліворуч, кнопки праворуч — знову flex «розсунути по краях».'],
+    btns: ['Кнопки', 'btn-group btn-group-sm', 'Дві кнопки склеєні в групу: редагувати / видалити.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Частина 4 · Bootstrap</p>
+    <h2>Коробки з ескізу отримують імена Bootstrap</h2>
+    <p class="lead">Ескіз із частини 1 той самий: смуга меню, поля сторінки, заголовок, картки в ряд.</p>
+    <p>Bootstrap дає цим коробкам <b>імена</b>. Твоя робота — побачити коробку і назвати її правильним класом.</p>
+    <pre class="sketch">┌───────── navbar ─────────┐
+│ ┌────── container ─────┐ │
+│ │ заголовок    [кнопка]│ │
+│ │ ┌──── row ─────────┐ │ │
+│ │ │ [col] [col] [col]│ │ │
+│ │ └──────────────────┘ │ │
+│ └──────────────────────┘ │
+└──────────────────────────┘</pre>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни на будь-яку коробку</span>
+    <div class="vpwrap" id="v">${site(1100, { boxes: true, disp: 560 })}</div>
+    <div class="caption" id="cap">Пунктир — межі коробок (так їх видно у DevTools браузера). Почни з найбільшої — <b>container</b>.</div>
+  </div>`;
+  $$('[data-r]', el).forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const k = b.dataset.r, i = INFO[k]; if (!i) return;
+    $$('[data-r]', el).forEach(x => x.classList.toggle('hit', x.dataset.r === k));
+    $('#cap', el).innerHTML = `<b>${i[0]}</b> · <code>class="${esc(i[1])}"</code><br>${i[2]}`;
+  });
+});
+
+/* 3. Лінійка 12 колонок */
+add('ruler', 'Bootstrap · сітка', (el) => {
+  const P = [['12', [12]], ['6 + 6', [6, 6]], ['4 + 4 + 4', [4, 4, 4]], ['8 + 4', [8, 4]], ['3 + 9', [3, 9]], ['3 × 4', [3, 3, 3, 3]], ['7 + 7 ⚠', [7, 7]]];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Сітка · крок 1</p>
+    <h2>12 колонок — це лінійка, а не 12 коробок</h2>
+    <p class="lead">Рядок ділять на <b>12 рівних частин</b>. Колонка каже, <b>скільки частин</b> вона займає: <code>col-4</code> = 4 з 12 = третина.</p>
+    <p>Чому 12? Бо 12 ділиться на 1, 2, 3, 4 і 6 — половини, третини й чверті виходять цілими числами.</p>
+    <p class="tip blue">Сума в рядку більша за 12 → зайва колонка <b>переїжджає на новий рядок</b> (flex-wrap). Це не помилка, а основа адаптивності.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Обери розкладку</span>
+    <div class="tabs">${P.map((p, i) => `<button class="btn ghost sc" data-i="${i}" type="button">${p[0]}</button>`).join('')}</div>
+    <div class="ruler">${Array.from({ length: 12 }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>
+    <div class="blocks" id="bl"></div>
+    <pre class="log" id="code" style="min-height:0"></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = i => {
+    const p = P[i][1], sum = p.reduce((a, b) => a + b, 0);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    $('#bl', el).innerHTML = p.map(s => `<div style="width:${s / 12 * 100}%"><span>col-${s}</span></div>`).join('');
+    $('#code', el).textContent = `<div class="row">\n${p.map(s => `    <div class="col-${s}">…</div>`).join('\n')}\n</div>`;
+    $('#cap', el).innerHTML = sum <= 12
+      ? `Сума: <b>${p.join(' + ')} = ${sum}</b>${sum === 12 ? ' — рядок заповнено рівно.' : ' — справа лишилось місце.'} Ширина <code>col-${p[0]}</code> = ${p[0]}/12 = <b>${(p[0] / 12 * 100).toFixed(1)}%</b> рядка.`
+      : `Сума: <b>${p.join(' + ')} = ${sum} &gt; 12</b> — друга колонка не влазить і <b>переноситься</b> вниз. Так телефонна версія сайту робить «все в стовпчик».`;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(2);
+});
+
+/* 4. Ієрархія і відступи */
+add('nest', 'Bootstrap · сітка', (el) => {
+  const M = {
+    ok: ['✅ Правильно', 'container → row → col → вміст', 'Поле контейнера (12px) «з’їдає» від’ємний margin рядка (−12px), а колонка повертає свої 12px. Підсумок: <b>текст колонок стоїть рівно на лінії заголовка</b> — червона пунктирна лінія.'],
+    norow: ['❌ Вміст прямо в row', 'container → row → вміст', 'Рядок має margin −12px, а колонки, яка повернула б відступ, немає. Текст <b>вилазить за лінію</b> на 12px ліворуч.'],
+    double: ['❌ container у container', 'container → container → row → col', 'Два контейнери — два поля по 12px. Вміст <b>зсувається всередину</b> і не збігається з navbar та іншими сторінками.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Сітка · крок 2</p>
+    <h2>container → row → col → вміст</h2>
+    <p class="lead">Чотири поверхи, завжди в цьому порядку. Кожен має одну роботу:</p>
+    <table class="tbl"><tbody>
+      <tr><td><code>.container</code></td><td>обмежує ширину і дає поле 12px з боків</td></tr>
+      <tr><td><code>.row</code></td><td>ставить дітей у рядок; margin <b>−12px</b> з боків</td></tr>
+      <tr><td><code>.col-*</code></td><td>ширина з 12 частин; padding <b>12px</b> = половина проміжку (gutter)</td></tr>
+      <tr><td>вміст</td><td>картка, текст, форма — <b>тільки всередині col</b></td></tr>
+    </tbody></table>
+    <p class="note">−12 і +12 — не магія: так крайні колонки стають рівно на краї контейнера, а між сусідніми лишається 24px.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Перемикай варіанти — дивись на червону лінію</span>
+    <div class="tabs">${Object.entries(M).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div id="box"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const PAD = 24; /* 12px у масштабі ×2 */
+  const lvl = (cls, tag, style, inner) => `<div class="lvl ${cls}" style="${style}"><span class="tag">${tag}</span>${inner}</div>`;
+  const content = t => `<div class="content">${t}</div>`;
+  const show = k => {
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    let html;
+    const cols = `<div class="cols2">${['Картка 1', 'Картка 2'].map(t => lvl('L3', '.col-6', `width:50%;padding-left:${PAD}px;padding-right:${PAD}px;border-radius:6px`, content(t))).join('')}</div>`;
+    if (k === 'ok') html = lvl('L1', '.container', `padding-left:${PAD}px;padding-right:${PAD}px`, content('Мої нотатки — заголовок') + `<div style="height:8px"></div>` + lvl('L2', '.row', `margin:0 -${PAD}px;padding-left:0;padding-right:0`, cols));
+    else if (k === 'norow') html = lvl('L1', '.container', `padding-left:${PAD}px;padding-right:${PAD}px`, content('Мої нотатки — заголовок') + `<div style="height:8px"></div>` + lvl('L2', '.row', `margin:0 -${PAD}px`, content('Текст прямо в row — вилазить за лінію')));
+    else html = lvl('L1', '.container', `padding-left:${PAD}px;padding-right:${PAD}px`, content('Мої нотатки — заголовок') + `<div style="height:8px"></div>` + lvl('L0', '.container (зайвий)', `padding-left:${PAD}px;padding-right:${PAD}px`, lvl('L2', '.row', `margin:0 -${PAD}px`, cols)));
+    $('#box', el).innerHTML = `<div class="nest">${html}<div class="edge" style="left:${PAD + 2}px"></div></div><p class="measure">${esc(M[k][1])}</p>`;
+    $('#cap', el).innerHTML = M[k][2];
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  show('ok');
+});
+
+/* 5. Breakpoints: ширина екрана вирішує */
+add('bp', 'Bootstrap · ширина екрана', (el) => {
+  const CL = 'row-cols-1 row-cols-md-2 row-cols-lg-3';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Адаптивність</p>
+    <h2>Один HTML — різна розкладка на різних екранах</h2>
+    <p class="lead">Літери в класі — це <b>поріг ширини</b>: <code>md</code> означає «<b>від 768px і ширше</b>».</p>
+    <p>Bootstrap — <b>mobile first</b>: клас без літер діє завжди (телефон), а кожен наступний <b>перекриває</b> його, щойно екран стає достатньо широким. Читай класи зліва направо, як сходинки.</p>
+    <p class="tip">Пастка: <code>col-md-6</code> — це <b>не</b> «лише на планшеті». Це «від планшета і більше», поки щось ширше (<code>lg</code>) не перекриє.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Тягни ширину вікна</span>
+    <div class="range"><span>Ширина екрана</span><input type="range" id="w" min="320" max="1440" step="10" value="1100"><b id="wv"></b></div>
+    <div class="bpscale" id="sc">${BPS.map(([b, m]) => `<div data-b="${b}"><b>${b === 'xs' ? '—' : b}</b>від ${m}px</div>`).join('')}</div>
+    <div>${CL.split(' ').map(t => `<span class="tok" data-t="${t}">${t}</span>`).join('')}</div>
+    <div class="vpwrap" id="v"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  const show = () => {
+    const w = +$('#w', el).value, b = bpOf(w), a = activeTok(CL, w, 'row-cols'), bi = BPS.findIndex(x => x[0] === b);
+    $('#wv', el).textContent = w + 'px';
+    $$('#sc div', el).forEach((d, i) => { d.classList.toggle('on', i === bi); d.classList.toggle('past', i < bi); });
+    $$('.tok', el).forEach(t => {
+      const tb = (t.dataset.t.match(/-(sm|md|lg|xl|xxl)-/) || [, 'xs'])[1], ti = BPS.findIndex(x => x[0] === tb);
+      t.className = 'tok ' + (t.dataset.t === a.tok ? 'on' : ti <= bi ? 'shadow' : 'off');
+    });
+    $('#v', el).innerHTML = site(w, { notes: 5 });
+    $('#cap', el).innerHTML = `${DEV[b]} · <b>${w}px</b> → діє <code>${a.tok}</code> → <b>${a.val} ${a.val === '1' ? 'картка' : 'картки'} в ряд</b>. Контейнер: ${CMAX[b] ? `<b>${CMAX[b]}px</b> по центру` : '<b>на всю ширину</b>'}. Меню: ${w >= 992 ? 'посилання в рядок' : '<b>☰ гамбургер</b> (<code>navbar-expand-lg</code>: розгорнуте лише від 992px)'}.`;
+  };
+  $('#w', el).oninput = show;
+  show();
+});
+
+/* 6. Граматика класу */
+add('grammar', 'Bootstrap · класи', (el) => {
+  const C = [
+    ['col-12', 'col', '', '12', 'ширина колонки 12/12 = 100% — на будь-якому екрані', '.col-12 { flex: 0 0 auto; width: 100%; }'],
+    ['col-md-8', 'col', 'md', '8', 'від 768px колонка займає 8/12 = 66.7%', '@media (min-width: 768px) {\n  .col-md-8 { flex: 0 0 auto; width: 66.666667%; }\n}'],
+    ['row-cols-lg-3', 'row-cols', 'lg', '3', 'від 992px рядок ділить місце на 3 колонки (ставиться на .row, не на col)', '@media (min-width: 992px) {\n  .row-cols-lg-3 > * { flex: 0 0 auto; width: 33.333333%; }\n}'],
+    ['g-4', 'g', '', '4', 'gutter — проміжок між колонками, крок 4 = 1.5rem = 24px', '.g-4 { --bs-gutter-x: 1.5rem; --bs-gutter-y: 1.5rem; }'],
+    ['mb-3', 'mb', '', '3', 'margin-bottom, крок 3 = 1rem = 16px (кроки: 0, 1=4px, 2=8px, 3=16px, 4=24px, 5=48px)', '.mb-3 { margin-bottom: 1rem !important; }'],
+    ['my-4', 'my', '', '4', 'margin по осі y (зверху й знизу), 24px', '.my-4 { margin-top: 1.5rem !important;\n        margin-bottom: 1.5rem !important; }'],
+    ['d-none', 'd', '', 'none', 'display: none — сховати', '.d-none { display: none !important; }'],
+    ['d-md-block', 'd', 'md', 'block', 'від 768px — показати. Разом з d-none: «сховано на телефоні, видно від планшета»', '@media (min-width: 768px) {\n  .d-md-block { display: block !important; }\n}'],
+    ['justify-content-between', 'justify-content', '', 'between', 'flex: розсунути дітей по краях (заголовок ↔ кнопка)', '.justify-content-between {\n  justify-content: space-between !important; }'],
+    ['btn-primary', 'btn', '', 'primary', 'компонент «кнопка» в кольорі теми primary (синій). Завжди разом з базовим btn', '.btn-primary { --bs-btn-bg: #0d6efd; … }'],
+    ['text-muted', 'text', '', 'muted', 'приглушений сірий текст', '.text-muted { color: var(--bs-secondary-color) !important; }'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Читати класи, а не зубрити</p>
+    <h2>Майже кожен клас — це речення з трьох слів</h2>
+    <div class="formula"><span class="f-what" data-l="що">col</span><span class="f-sep">-</span><span class="f-bp" data-l="від якого екрана">md</span><span class="f-sep">-</span><span class="f-val" data-l="скільки / яке">6</span></div>
+    <p class="lead">«Колонка, <b>від планшета</b>, шириною <b>6 з 12</b>». Середнього слова може не бути — тоді правило діє на всіх екранах.</p>
+    <p class="note">Справжній CSS праворуч — скорочений фрагмент із <code>bootstrap.css</code> 5.3. Утиліти (<code>mb-3</code>, <code>d-none</code>) мають <code>!important</code>: вони навмисно перемагають інші стилі.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Класи з нашого проєкту — натисни</span>
+    <div class="chips">${C.map((c, i) => `<button class="chip" data-i="${i}" type="button">${c[0]}</button>`).join('')}</div>
+    <div class="formula" id="f"></div>
+    <div class="caption" id="cap"></div>
+    <pre class="log" id="css" style="min-height:0"></pre>
+  </div>`;
+  const show = i => {
+    const c = C[i];
+    $$('.chip', el).forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+    $('#f', el).innerHTML = `<span class="f-what" data-l="що">${c[1]}</span><span class="f-sep">-</span>${c[2] ? `<span class="f-bp" data-l="від ${BPS.find(b => b[0] === c[2])[1]}px">${c[2]}</span><span class="f-sep">-</span>` : ''}<span class="f-val" data-l="значення">${c[3]}</span>`;
+    $('#cap', el).innerHTML = `<code>${c[0]}</code> — ${c[4]}.`;
+    $('#css', el).textContent = c[5];
+  };
+  $$('.chip', el).forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(1);
+});
+
+/* 7. ФЛОВ — серце уроку: від view до пікселів */
+add('flow', 'Від view до пікселів', (el, ctx) => {
+  const N = {
+    req: ['🌐', 'Браузер → GET', 'просить сторінку', 'br', 'Користувач відкриває список. Браузер надсилає запит — він ще нічого не знає ні про Bootstrap, ні про картки.', ['GET /notes/ HTTP/1.1', 'Host: 127.0.0.1:8000'], 'Ширина екрана <b>не надсилається</b> на сервер. Django не знає, телефон це чи монітор.'],
+    url: ['🗺️', 'urls.py', 'шукає view', 'dj', 'Django знаходить маршрут і викликає функцію.', ["path('notes/', views.note_list, name='note_list')"], 'Звичайна маршрутизація з уроку 34.'],
+    view: ['🧭', 'view · note_list()', 'бере дані з бази', 'dj', 'View робить запит до бази і кладе результат у <b>context</b>. Тут немає жодного слова про колонки чи кольори.', ['notes = Note.objects.all()', "context = {'notes': notes}", "return render(request, 'hello_app/note_list.html', context)"], 'View відповідає за <b>дані</b>, не за вигляд. Той самий view працював і з голим HTML.'],
+    ctx: ['📦', 'context', 'дані для шаблону', 'dj', 'Словник, який отримує шаблон.', ["{'notes': <QuerySet [<Note: Купити молоко>,", "                    <Note: Урок 35: форми>,", "                    <Note: Ідеї для проєкту>]>}"], 'Скільки нотаток — стільки буде карток.'],
+    ctx0: ['📦', 'context', 'порожній список', 'dj', 'У базі ще немає нотаток — QuerySet порожній.', ["{'notes': <QuerySet []>}"], 'Порожній QuerySet у шаблоні — це <b>False</b> для <code>{% if notes %}</code>.'],
+    base: ['🧱', "{% extends 'base.html' %}", 'каркас сторінки', 'dj', 'Шаблонізатор бере <b>base.html</b>: там <code>&lt;head&gt;</code> з посиланням на Bootstrap, navbar, повідомлення, footer. Сторінка заповнює лише <code>{% block content %}</code>.', ['<link rel="stylesheet" href="…/bootstrap@5.3.3/dist/css/bootstrap.min.css">', '<nav class="navbar navbar-expand-lg navbar-dark bg-dark">', '<main class="container my-4 flex-grow-1">', '    {% block content %}{% endblock %}'], 'Bootstrap підключено <b>один раз</b> — у base.html — і він діє на всіх сторінках.'],
+    loop: ['🔁', '{% for note in notes %}', 'одна колонка на нотатку', 'dj', 'Цикл <b>друкує</b> шматок HTML стільки разів, скільки нотаток. Класи — просто текст, який Django копіює.', ['<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">', '  {% for note in notes %}', '  <div class="col"><div class="card h-100 shadow-sm">', '      <h5 class="card-title">{{ note.title }}</h5> …', '  {% endfor %}'], 'Django підставляє <b>дані</b> (<code>{{ note.title }}</code>), а класи лишає як є.'],
+    empty: ['🗒️', '{% else %} — Empty State', 'немає даних', 'dj', 'Гілка <code>{% else %}</code> друкує заглушку з кнопкою «Створити нотатку».', ['<div class="text-center py-5">', '    <h4 class="text-muted">Ще немає нотаток</h4>', '    <a class="btn btn-primary mt-2" href="/notes/new/">…'], 'Порожній стан — теж дизайн: користувач бачить, що робити далі.'],
+    html: ['📄', 'HTML-відповідь 200', 'просто текст', 'dj', 'Django віддає браузеру <b>рядок HTML</b>. На цьому робота Python закінчена.', ['HTTP/1.1 200 OK', 'Content-Type: text/html; charset=utf-8', '', '<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">', '  <div class="col"><div class="card h-100 shadow-sm">…', '  <div class="col"><div class="card h-100 shadow-sm">…', '  <div class="col"><div class="card h-100 shadow-sm">…'], 'Відкрий <b>Ctrl+U</b> (вихідний код сторінки) — побачиш саме це. Ніяких «колонок» тут ще немає, лише класи.'],
+    css: ['🎨', 'bootstrap.min.css', 'браузер вантажить CSS', 'bs', 'Браузер бачить <code>&lt;link&gt;</code> і завантажує Bootstrap із CDN (jsdelivr). Тепер у нього є правила для кожного класу.', ['.row  { display: flex; flex-wrap: wrap; … }', '.card { border: 1px solid …; border-radius: .375rem; }', '@media (min-width: 768px) { .row-cols-md-2 > * { width: 50%; } }', '@media (min-width: 992px) { .row-cols-lg-3 > * { width: 33.33%; } }'], 'Цей файл не з твого сервера — Django його навіть не бачить.'],
+    mq: ['📏', '@media: яка ширина?', 'браузер міряє екран', 'br', '', [], ''],
+    paint: ['🖼️', 'Розкладка й малювання', 'пікселі на екрані', 'br', '', [], ''],
+    js: ['⚙️', 'bootstrap.bundle.js', 'поведінка', 'bs', 'Окремий JS-файл оживляє компоненти: гамбургер розкриває меню, хрестик закриває alert. Він читає атрибути <code>data-bs-*</code>.', ['<button class="navbar-toggler" data-bs-toggle="collapse"', '        data-bs-target="#navbarNav">', '<button class="btn-close" data-bs-dismiss="alert">'], 'Без JS-файлу сітка і картки працюють (це CSS), а гамбургер — ні.'],
+  };
+  const SC = {
+    desk: ['① 3 нотатки · ноутбук 1280px', ['req', 'url', 'view', 'ctx', 'base', 'loop', 'html', 'css', 'mq', 'paint', 'js'], { w: 1280, notes: 3 }],
+    phone: ['② ті самі 3 · телефон 390px', ['req', 'url', 'view', 'ctx', 'base', 'loop', 'html', 'css', 'mq', 'paint', 'js'], { w: 390, notes: 3 }],
+    zero: ['③ 0 нотаток', ['req', 'url', 'view', 'ctx0', 'base', 'empty', 'html', 'css', 'mq', 'paint'], { w: 1280, notes: 0 }],
+  };
+  const ORDER = ['req', 'url', 'view', 'ctx', 'ctx0', 'base', 'loop', 'empty', 'html', 'css', 'mq', 'paint', 'js'];
+  const COL = { dj: 'c-s', br: 'c-m', bs: 'c-b' };
+  const WHO = { dj: '<span class="who dj">Django · сервер</span>', br: '<span class="who br">браузер</span>', bs: '<span class="who bs">Bootstrap · у браузері</span>' };
+  let sc = 'desk', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку</p>
+    <h2>Від view до пікселів: хто що робить</h2>
+    <p class="lead">Зелене — <b>Django на сервері</b>, синє — <b>браузер</b>, фіолетове — <b>Bootstrap</b> (теж у браузері). Обери сценарій і йди кроками: дивись, де з’являються дані, а де — колонки.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол)</span>
+      <div class="fgrid" id="g" style="grid-template-columns:1fr"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <div class="vpwrap" id="pv"></div>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[N[k][3]]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const dyn = (k, o) => {
+    const w = o.w, b = bpOf(w), a = activeTok('row-cols-1 row-cols-md-2 row-cols-lg-3', w, 'row-cols');
+    if (k === 'mq') return [
+      `Браузер знає свою ширину — <b>${w}px</b> (${DEV[b]}). Він перевіряє кожне <code>@media (min-width: …)</code> і вмикає ті правила, де умова виконується.`,
+      [`ширина вікна: ${w}px`, `@media (min-width: 768px)  → ${w >= 768 ? 'так ✓  row-cols-md-2 діє' : 'ні  ✗'}`, `@media (min-width: 992px)  → ${w >= 992 ? 'так ✓  row-cols-lg-3 діє' : 'ні  ✗'}`, `переможець: ${a.tok}  → ${a.val} в ряд`, `.container: ${CMAX[b] ? CMAX[b] + 'px' : '100%'}   navbar: ${w >= 992 ? 'розгорнутий' : 'гамбургер'}`],
+      `Ось чому той самий HTML виглядає по-різному: <b>рішення приймає браузер</b>, у момент показу, і перераховує при зміні ширини вікна.`];
+    if (k === 'paint') return [
+      o.notes ? `Браузер розставляє коробки: <b>${a.val} ${a.val === '1' ? 'картка' : 'картки'} в ряд</b>, однакової висоти (<code>h-100</code>), з проміжком 24px (<code>g-4</code>).` : 'Браузер малює заглушку по центру (<code>text-center</code>) з великими відступами (<code>py-5</code>).',
+      [], o.notes ? 'Перетягни вікно браузера вужче — сторінка перебудується <b>без нового запиту</b> до Django.' : 'Сітки тут немає — <code>{% if %}</code> у шаблоні вибрав іншу гілку.'];
+    return null;
+  };
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k], o = SC[sc][2], d = dyn(k, o);
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).innerHTML = `${n[0]} ${esc(n[1])} &nbsp;${WHO[n[3]]}`;
+    $('#nl', el).innerHTML = d ? d[0] : n[4];
+    const lines = d ? d[1] : n[5];
+    $('#nc', el).style.display = lines.length ? '' : 'none';
+    $('#nc', el).textContent = lines.join('\n');
+    $('#pv', el).innerHTML = (k === 'paint' || k === 'mq' || k === 'js') ? site(o.w, { notes: o.notes, disp: o.w < 600 ? 230 : 520 }) : '';
+    $('#nn', el).innerHTML = d ? d[2] : n[6];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1700); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 8. Карта коду: note_list.html ↔ екран */
+add('codemap', 'Bootstrap · розбір шаблону', (el) => {
+  const L = [
+    ['<div class="d-flex justify-content-between align-items-center mb-4">', 'hdr'],
+    ['    <h1 class="h2 mb-1">Мої нотатки</h1>', 'hdr'],
+    ['    <p class="text-muted mb-0">{{ notes|length }} нотаток</p>', 'hdr'],
+    ['    <a href="{% url \'hello_app:note_create\' %}" class="btn btn-primary">…</a>', 'hdr'],
+    ['</div>', 'hdr'],
+    ['{% if notes %}', ''],
+    ['<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">', 'row'],
+    ['  {% for note in notes %}', 'col'],
+    ['  <div class="col">', 'col'],
+    ['    <div class="card h-100 shadow-sm">', 'card'],
+    ['      <div class="card-body">', 'body'],
+    ['        <h5 class="card-title"><a href="…">{{ note.title }}</a></h5>', 'title'],
+    ['        <p class="card-text text-muted small">{{ note.content|truncatechars:100 }}</p>', 'text'],
+    ['      </div>', 'body'],
+    ['      <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">', 'footer'],
+    ['        <small class="text-muted">{{ note.created_at|timesince }} тому</small>', 'footer'],
+    ['        <div class="btn-group btn-group-sm">…редагувати / видалити…</div>', 'btns'],
+    ['      </div>', 'footer'],
+    ['    </div>', 'card'],
+    ['  </div>', 'col'],
+    ['  {% endfor %}', 'col'],
+    ['</div>', 'row'],
+    ['{% else %} … Empty State … {% endif %}', ''],
+  ];
+  const T = {
+    hdr: 'Шапка сторінки — <b>flex, не сітка</b>: <code>d-flex justify-content-between</code> розсуває заголовок і кнопку по краях, <code>align-items-center</code> вирівнює їх по вертикалі, <code>mb-4</code> — 24px відступу знизу.',
+    row: '<b>Рядок сітки</b>. Кількість колонок задана тут, на <code>.row</code>: 1 на телефоні, 2 від 768px, 3 від 992px. <code>g-4</code> — проміжки 24px по горизонталі й вертикалі.',
+    col: '<b>Колонка</b> — без числа, бо ширину вже задав <code>row-cols-*</code> на батьківському рядку. <code>{% for %}</code> друкує її стільки разів, скільки нотаток.',
+    card: '<b>Картка</b> всередині колонки (не замість неї!). <code>h-100</code> — висота 100% колонки, тому картки в ряду рівні; <code>shadow-sm</code> — легка тінь.',
+    body: '<code>card-body</code> — внутрішні відступи картки.',
+    title: 'Тут зустрічаються дві системи: <code>{{ note.title }}</code> — <b>дані від Django</b>, <code>card-title</code> — <b>вигляд від Bootstrap</b>.',
+    text: '<code>truncatechars:100</code> — фільтр Django (обрізати), <code>text-muted small</code> — утиліти Bootstrap (сірий, дрібний).',
+    footer: 'Низ картки — знову flex: дата ліворуч, кнопки праворуч.',
+    btns: '<code>btn-group</code> склеює кнопки; <code>btn-group-sm</code> — маленький розмір.',
+    '': 'Тег Django — не друкується в HTML, лише вибирає, яку гілку показати.',
+  };
+  el.innerHTML = `
+  <div class="text" style="gap:12px">
+    <p class="eyebrow">Код ↔ екран</p>
+    <h2>Розбираємо note_list.html рядок за рядком</h2>
+    <p class="note">Справжній файл <code>hello_app/templates/hello_app/note_list.html</code> без коментарів. Натисни рядок — підсвітиться коробка. Натисни коробку — підсвітяться рядки.</p>
+    <div style="font-size:.9em">${codeLines(L.map(l => [l[0], l[0].trim().startsWith('{%') ? 'ok' : '']), 'code')}</div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Екран (ноутбук, 1100px)</span>
+    <div class="vpwrap" id="v">${site(1100, { notes: 3, disp: 600 })}</div>
+    <div class="caption" id="cap">Почни з рядка <code>&lt;div class="row …"&gt;</code>.</div>
+  </div>`;
+  const pick = r => {
+    $$('.code .ln', el).forEach((x, i) => x.classList.toggle('pick', L[i][1] === r));
+    $$('#v [data-r]', el).forEach(x => x.classList.toggle('hit2', x.dataset.r === r));
+    $('#cap', el).innerHTML = T[r];
+  };
+  $$('.code .ln', el).forEach((x, i) => x.onclick = () => pick(L[i][1]));
+  $$('#v [data-r]', el).forEach(x => x.onclick = e => { e.stopPropagation(); if (T[x.dataset.r]) pick(x.dataset.r); });
+});
+
+/* 9. Форма: центрування і звідки класи у полях */
+add('form', 'Bootstrap · форма', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">note_form.html</p>
+    <h2>Форма: вузька колонка по центру</h2>
+    <p class="lead">Форма на всю ширину монітора незручна — рядок тексту в 1200px. Тому форму ставлять у <b>вужчу колонку по центру</b>:</p>
+    <pre class="log" style="min-height:0">&lt;div class="row justify-content-center"&gt;
+    &lt;div class="col-12 col-md-8 col-lg-6"&gt;
+        &lt;div class="card shadow-sm"&gt; … форма … &lt;/div&gt;
+    &lt;/div&gt;
+&lt;/div&gt;</pre>
+    <p><code>justify-content-center</code> ставить колонку посередині рядка; ширина: 12 → 8 → 6 частин зі зростанням екрана.</p>
+    <h3>А звідки <code>form-control</code> в інпутах?</h3>
+    <table class="tbl"><thead><tr><th>Хто додає клас</th><th>Де</th></tr></thead><tbody>
+      <tr><td><b>Проєкт 1</b>: <code>widgets = {'title': forms.TextInput(attrs={'class': 'form-control'})}</code></td><td><code>forms.py</code></td></tr>
+      <tr><td>Помилки: <code>&lt;div class="invalid-feedback d-block"&gt;{{ error }}&lt;/div&gt;</code></td><td><code>note_form.html</code></td></tr>
+      <tr><td><b>Проєкт 2</b>: <code>{% crispy form %}</code> — класи генерує бібліотека</td><td>шаблон + crispy</td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Тягни ширину · перемикай стан</span>
+    <div class="range"><span>Ширина екрана</span><input type="range" id="w" min="320" max="1440" step="10" value="1100"><b id="wv"></b></div>
+    <div class="tabs"><button class="btn ghost sc" data-e="0" type="button">GET — порожня форма</button><button class="btn ghost sc" data-e="1" type="button">POST з помилкою</button></div>
+    <div class="vpwrap" id="v"></div>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  let err = 0;
+  const show = () => {
+    const w = +$('#w', el).value, a = activeTok('col-12 col-md-8 col-lg-6', w, 'col');
+    $('#wv', el).textContent = w + 'px';
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', +b.dataset.e === err));
+    $('#v', el).innerHTML = site(w, { page: 'form', formErr: !!err });
+    $$('#v [data-r="fcol"]', el).forEach(x => x.classList.add('hit2'));
+    $('#cap', el).innerHTML = `Діє <code>${a.tok}</code> → форма займає <b>${a.val}/12 = ${(a.val / 12 * 100).toFixed(0)}%</b> рядка${a.val === '12' ? ' (на телефоні — на всю ширину)' : ', решта — порожні поля з боків'}.${err ? ' Помилку <b>Django</b> поклав у <code>field.errors</code>, а <b>Bootstrap</b> зробив її червоною (<code>invalid-feedback</code>).' : ''}`;
+  };
+  $('#w', el).oninput = show;
+  $$('.sc', el).forEach(b => b.onclick = () => { err = +b.dataset.e; show(); });
+  show();
+});
+
+/* 10. Як верстати: алгоритм + задача */
+add('recipe', 'Алгоритм верстки', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Для Django-програміста</p>
+    <h2>Алгоритм: від ескізу до класів</h2>
+    <div class="sumlist" style="gap:10px">
+      <div class="sumrow" style="font-size:18px"><span class="sn">1</span><span><b>Ескіз коробками</b> на папері: що на сторінці і в якому порядку.</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">2</span><span><b>Телефон спершу</b>: усе в одну колонку, у порядку важливості.</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">3</span><span><b>Ширше</b>: що стає поруч? Скільки в ряд на планшеті, на ноутбуці?</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">4</span><span><b>Перепиши в класи</b>: container → row → col-12 col-md-… → вміст.</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">5</span><span><b>Компоненти</b> в колонки: card, btn, form-control, alert.</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">6</span><span><b>Відступи утилітами</b> (mb-3, g-4), не <code>style="…"</code>.</span></div>
+      <div class="sumrow" style="font-size:18px"><span class="sn">7</span><span><b>Перевір</b>: F12 → Ctrl+Shift+M (режим пристроїв), тягни ширину.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Задача для класу</span>
+    <p>Додай на сторінку нотаток <b>панель фільтра</b>. На телефоні — <b>над</b> списком. На ноутбуці (lg) — <b>ліворуч</b>, 3/12 ширини; список — 9/12, у ньому <b>2 картки</b> в ряд від md.</p>
+    <pre class="sketch">телефон            ноутбук (lg)
+┌────────┐         ┌────┬──────────────┐
+│ фільтр │         │філь│ [кар] [кар]  │
+├────────┤         │ тр │ [кар] [кар]  │
+│ [кар]  │         │    │              │
+│ [кар]  │         └────┴──────────────┘
+└────────┘</pre>
+    <details class="reveal"><summary>Показати рішення</summary>
+<pre class="log" style="min-height:0">&lt;div class="row g-4"&gt;
+  &lt;aside class="col-12 col-lg-3"&gt; … фільтр … &lt;/aside&gt;
+  &lt;section class="col-12 col-lg-9"&gt;
+    &lt;div class="row row-cols-1 row-cols-md-2 g-4"&gt;
+      {% for note in notes %}
+      &lt;div class="col"&gt;&lt;div class="card h-100"&gt;…&lt;/div&gt;&lt;/div&gt;
+      {% endfor %}
+    &lt;/div&gt;
+  &lt;/section&gt;
+&lt;/div&gt;</pre>
+      <p class="note">Внутрішній <code>.row</code> — <b>вкладена сітка</b>: його 12 частин рахуються від ширини батьківської колонки (9/12), а не від усієї сторінки. View при цьому не змінюється взагалі.</p>
+    </details>
+  </div>`;
+});
+
+/* 10a. Claude Design → Django: як дизайн з чату стає шаблоном */
+add('cdesign', 'Claude Design → Django', (el, ctx) => {
+  const CDB = '05_frontend_and_templates/claude_design_django_full/';
+  const N = {
+    prompt: ['✍️', 'Промпт + контракт', 'ти пишеш у чаті', 'me', 'У Claude обираєш <b>Output → Design</b> (або вкладка Artifacts → шаблон Design). Промпт починається з двох блоків: <b>контракт Django</b> (правила для коду) і <b>модель</b> (справжні поля з <code>forms.py</code>).',
+      ['КОНТРАКТ DJANGO: Bootstrap 5.3.3 з CDN, без React і Tailwind;', '  повтори → <!-- django:for note in notes -->', '  посилання → <!-- url: notes_app:note_detail pk=note.pk -->', '  форми → method="post" + <!-- csrf_token -->, id="id_<поле>"', 'МОДЕЛЬ Note: title (обов\'язкове) · content · priority · notebook · tags · group · is_pinned', '', 'Екран «Нова нотатка»: поля рівно як у NoteForm.', 'Покажи стан з помилкою «Це поле обов\'язкове.» під title.'],
+      'Без контракту вийде гарна картинка з вигаданими полями й власним CSS — переносити її в Django важко.'],
+    promptL: ['✍️', 'Промпт + контракт', 'ти пишеш у чаті', 'me', 'Той самий контракт, інше завдання: список. Головне — попросити <b>позначити повтор</b>, а не «намалювати 6 карток».',
+      ['[КОНТРАКТ DJANGO + МОДЕЛЬ Note]', '', 'Екран «Мої нотатки»: сітка карток 1 / 2 / 3 в ряд.', 'Картку обгорни <!-- django:for note in notes --> … <!-- django:endfor -->.', 'Порожній стан — під <!-- django:empty -->.', 'Кнопка «Нова нотатка» → <!-- url: notes_app:note_create -->'],
+      'Мітки — це «інструкція для перекладу»: на наступних кроках кожна стає тегом шаблонізатора.'],
+    canvas: ['🎨', 'Полотно Claude Design', 'дизайн + HTML', 'ai', 'Claude малює екран на полотні поруч із чатом. Під капотом — звичайний HTML з класами Bootstrap і мітками з контракту.',
+      ['<form method="post">', '  <!-- csrf_token -->', '  <label class="form-label" for="id_title">Заголовок *</label>', '  <input class="form-control is-invalid" id="id_title" name="title">', '  <div class="invalid-feedback">Це поле обов\'язкове.</div>', '  <label class="form-label" for="id_content">Зміст</label>', '  <textarea class="form-control" id="id_content" rows="8"></textarea>', '  <button class="btn btn-primary">Зберегти</button>', '</form>'],
+      'Перевір: поля ті самі, що в NoteForm? <code>id="id_title"</code> — саме такий <code>id</code> генерує Django.'],
+    canvasL: ['🎨', 'Полотно Claude Design', 'дизайн + HTML', 'ai', 'На полотні — 6 карток з тестовими даними, але в коді видно, що це <b>один блок</b>, позначений мітками.',
+      ['<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">', '  <!-- django:for note in notes -->', '  <div class="col"><div class="card h-100 shadow-sm">', '    <h5 class="card-title">Купити молоко</h5>', '    <a href="#" class="btn btn-sm btn-outline-primary">Відкрити</a>', '    <!-- url: notes_app:note_detail pk=note.pk -->', '  </div></div>', '  <!-- django:empty --> … «Ще немає нотаток» …', '  <!-- django:endfor -->', '</div>'],
+      '«Купити молоко» — тестові дані. У шаблоні їх замінить <code>{{ note.title }}</code>.'],
+    edit: ['💬', 'Правки', 'чат · коментар · полотно', 'ai', 'Структуру змінюєш у чаті, один компонент — коментарем по кліку на елементі, пікселі — прямо на полотні.',
+      ['чат:       «Дай 2 варіанти: картка по центру або на всю ширину»', 'коментар:  на полі content → «зроби 8 рядків висоти»', 'полотно:   перетягнути кнопку «Скасувати» ліворуч'],
+      'Історії версій немає: перед великою зміною попроси «Save what we have and try a completely different approach».'],
+    export: ['📦', 'Export', 'HTML · .zip · Handoff', 'ai', 'Кнопка <b>Export</b> угорі праворуч. Один екран — <b>standalone HTML</b>. Кілька екранів і є Claude Code — <b>Handoff to Claude Code → Send to local coding agent</b>.',
+      ['Export ▾', '  Download as .zip', '  Export as standalone HTML', '  Handoff to Claude Code', '    → Send to local coding agent', '    → Send to Claude Code Web'],
+      'PDF, PPTX, Google Slides для Django не потрібні. Експорту у Figma немає.'],
+    recon: ['🔎', 'Claude Code: розвідка', 'читає проєкт, не змінює', 'cc', 'Перший промпт після Handoff — <b>нічого не змінювати</b>, а прочитати проєкт: які блоки в шаблонах, які маршрути, які поля форми, що передає view.',
+      ['settings.py   → crispy_forms, crispy_bootstrap5, MESSAGE_TAGS', 'base.html     → {% block title %} {% block content %} {% block extra_js %}', 'urls.py       → app_name = "notes_app"; note_list, note_create, note_detail…', 'forms.py      → NoteForm: title, content, priority, notebook, tags, group, is_pinned', 'views.py      → note_create: context = {form, title}'],
+      'Розвідка ловить розбіжності до того, як з’являться <code>NoReverseMatch</code> і вигадані поля.'],
+    tpl: ['🧩', 'Шаблон Django', 'мітки → теги', 'dj', 'Claude Code переносить дизайн у шаблон: мітки стають тегами, тестові дані — змінними, поля форми — з <code>NoteForm</code>.',
+      ['{% extends "layouts/dashboard.html" %}', '{% block content %}', '<form method="post">', '  {% csrf_token %}', '  {% for field in form %}', '    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>', '    {{ field }}', '    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}', '  {% endfor %}', '  <button class="btn btn-primary">Зберегти</button>', '</form>', '{% endblock %}'],
+      'У проєкті з crispy весь цикл замінює один тег <code>{% crispy form %}</code>, а розкладка з дизайну стає <code>Layout</code> у forms.py.'],
+    tplL: ['🧩', 'Шаблон Django', 'мітки → теги', 'dj', 'Мітка <code>django:for</code> стала <code>{% for %}</code>, <code>url:</code> — тегом <code>{% url %}</code>, тестовий заголовок — <code>{{ note.title }}</code>.',
+      ['<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">', '  {% for note in notes %}', '  <div class="col"><div class="card h-100 shadow-sm">', '    <h5 class="card-title">{{ note.title }}</h5>', '    <a href="{% url \'notes_app:note_detail\' note.pk %}" class="btn btn-sm btn-outline-primary">Відкрити</a>', '  </div></div>', '  {% empty %}', '    {% include "components/empty_state.html" %}', '  {% endfor %}', '</div>'],
+      'Класи Bootstrap <b>не змінились</b> — змінились лише дані. Шість копій картки стали одним блоком.'],
+    post: ['🧭', 'POST → NoteForm', 'Django перевіряє', 'dj', 'Користувач надсилає порожній заголовок. Перевіряє <b>Django-форма на сервері</b>, а не дизайн.',
+      ['POST /notes/new/   title=""', 'form = NoteForm(request.POST)', 'form.is_valid()  → False', "form.errors      → {'title': ['Це поле обов'язкове.']}", 'render(request, "notes_app/note_form.html", {"form": form})  → 200'],
+      'Дизайн лише <b>показує</b> результат перевірки — той самий червоний стан, що був на полотні.'],
+    get: ['🧭', 'GET → note_list()', 'дані з бази', 'dj', 'View бере нотатки й передає їх у шаблон — так само, як і без Claude Design.',
+      ['GET /notes/', "notes = Note.objects.filter(...)", "render(request, 'notes_app/note_list.html', {'notes': notes})"],
+      'View не знає, звідки взявся дизайн: для нього це звичайний шаблон.'],
+    page: ['🖼️', 'Браузер', 'сторінка як на полотні', 'br', '', [], ''],
+    check: ['✅', 'Перевірка', 'check · тести · сторінки', 'cc', 'Останній промпт — перевірити й звітувати, що реально запущено.',
+      ['python manage.py check', 'тести: notes_app.tests.test_views, notes_app.tests.test_forms', 'пошук: method="post" без {% csrf_token %}', 'пошук: href="#", «Купити молоко», |safe на даних користувача'],
+      'AI дає чернетку. Комітиш лише після перевірки.'],
+  };
+  const SC = {
+    form: ['① Форма нотатки', ['prompt', 'canvas', 'edit', 'export', 'recon', 'tpl', 'post', 'page', 'check'], { page: 'form', formErr: true }],
+    list: ['② Список нотаток', ['promptL', 'canvasL', 'edit', 'export', 'recon', 'tplL', 'get', 'page', 'check'], { notes: 3 }],
+  };
+  const ORDER = ['prompt', 'promptL', 'canvas', 'canvasL', 'edit', 'export', 'recon', 'tpl', 'tplL', 'post', 'get', 'page', 'check'];
+  const COL = { me: 'c-m', ai: 'c-a', cc: 'c-g', dj: 'c-s', br: 'c-m' };
+  const WHO = { me: '<span class="who br">ти</span>', ai: '<span class="who ai">Claude Design</span>', cc: '<span class="who bs">Claude Code · твій репозиторій</span>', dj: '<span class="who dj">Django · сервер</span>', br: '<span class="who br">браузер</span>' };
+  let sc = 'form', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Дизайн за описом</p>
+    <h2>Claude Design → Django: як промпт стає шаблоном</h2>
+    <p class="lead">Помаранчеве — <b>Claude Design</b> (полотно в чаті), фіолетове — <b>Claude Code</b> у твоєму репозиторії, зелене — <b>Django</b>. Обери екран і йди кроками: стеж, як мітка з промпту стає тегом шаблону.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:28px;align-items:start">
+    <div class="widget">
+      <span class="wlabel">Шлях дизайну (натисни вузол)</span>
+      <div class="fgrid" id="g" style="grid-template-columns:1fr"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <div class="vpwrap" id="pv"></div>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+      <p class="note">Повністю — ${book(CDB, 'Claude Design → Django')}: контракт, готові промпти для сторінок і форм, Export, перенесення в шаблони, чек-лист.</p>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${COL[N[k][3]]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const path = SC[sc][1], k = path[i], n = N[k], o = SC[sc][2];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', b.dataset.k === k); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).innerHTML = `${n[0]} ${esc(n[1])} &nbsp;${WHO[n[3]]}`;
+    const isPage = k === 'page';
+    $('#nl', el).innerHTML = isPage ? (o.page === 'form' ? 'Браузер малює форму з помилкою — так само, як вона виглядала на полотні Claude Design, але тепер текст помилки прийшов з <code>form.errors</code>.' : 'Браузер малює картки — стільки, скільки нотаток у базі, у розкладці з дизайну.') : n[4];
+    $('#nc', el).style.display = isPage || !n[5].length ? 'none' : '';
+    $('#nc', el).textContent = n[5].join('\n');
+    $('#pv', el).innerHTML = isPage ? site(1280, Object.assign({ disp: 520 }, o)) : '';
+    $('#nn', el).innerHTML = isPage ? 'Дизайн → шаблон → дані з бази → той самий вигляд. Дизайн не замінює Django, він лише вирішує, <b>як</b> показати дані.' : n[6];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => {
+    ctx.run++;
+    let j = SC[sc][1].indexOf(b.dataset.k);
+    if (j < 0) { sc = Object.keys(SC).find(s => SC[s][1].includes(b.dataset.k)); j = SC[sc][1].indexOf(b.dataset.k); }
+    i = j; show();
+  });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1900); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 10b. Перекладач міток: рядок дизайну ↔ рядок шаблону */
+add('cmarks', 'Claude Design → Django', (el) => {
+  const P = [
+    ['<form method="post">', '<form method="post">', 'Без змін: метод POST був у контракті.'],
+    ['  <!-- csrf_token -->', '  {% csrf_token %}', 'Мітка → тег. Без токена Django поверне 403 на кожен POST.'],
+    ['  <label for="id_title">Заголовок *</label>', '  <label for="{{ form.title.id_for_label }}">{{ form.title.label }} *</label>', 'Текст підпису — з <code>labels</code> у NoteForm, <code>id_title</code> — з <code>id_for_label</code>. Тому контракт вимагав <code>id="id_&lt;поле&gt;"</code>.'],
+    ['  <input class="form-control is-invalid" id="id_title">', '  {{ form.title }}', 'Поле малює Django: <code>name</code>, <code>id</code>, <code>maxlength</code>, значення після помилки. Клас <code>form-control</code> — у <code>widgets</code> або crispy.'],
+    ['  <div class="invalid-feedback">Це поле обов\'язкове.</div>', '  {% for e in form.title.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}', 'Текст помилки — не з дизайну, а з <code>form.errors</code> після <code>is_valid()</code>.'],
+    ['  <a href="#">Скасувати</a> <!-- url: notes_app:note_list -->', '  <a href="{% url \'notes_app:note_list\' %}">Скасувати</a>', 'Мітка з іменем маршруту → <code>{% url %}</code>. Ніяких <code>href="#"</code> і <code>.html</code>.'],
+    ['<!-- django:for note in notes -->', '{% for note in notes %}', 'Повтор → цикл. Скільки нотаток у базі — стільки карток.'],
+    ['  <h5 class="card-title">Купити молоко</h5>', '  <h5 class="card-title">{{ note.title }}</h5>', 'Тестові дані → змінна. Класи Bootstrap лишаються як були.'],
+    ['<!-- django:empty -->', '{% empty %}', 'Порожній стан з дизайну → гілка <code>{% empty %}</code>.'],
+    ['<!-- block content -->', '{% block content %}…{% endblock %}', 'Місце для вмісту сторінки в <code>base.html</code> / <code>layouts/dashboard.html</code>.'],
+  ];
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перекладач</p>
+    <h2>Мітка в дизайні → тег у шаблоні</h2>
+    <p class="lead">Ліворуч — HTML з полотна Claude Design за контрактом Django. Праворуч — той самий рядок у Django-шаблоні. Натисни рядок з будь-якого боку.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start">
+    <div class="widget"><span class="wlabel">Дизайн (HTML з мітками)</span>${codeLines(P.map(p => [p[0], p[0].includes('<!--') ? 'warn' : '']), 'dl')}</div>
+    <div class="widget"><span class="wlabel">Django-шаблон</span>${codeLines(P.map(p => [p[1], /\{[%{]/.test(p[1]) ? 'ok' : '']), 'tl')}</div>
+  </div>
+  <div class="widget">
+    <p id="cap" class="tip"></p>
+    <p class="note">Правило: <b>дизайн вирішує, як виглядає</b>; дані, поля, помилки й посилання дає Django. Якщо в шаблоні лишився текст з дизайну — це баг.</p>
+  </div>`;
+  const pick = i => {
+    $$('.ln', el).forEach(l => l.classList.toggle('pick', +l.dataset.i === i));
+    $('#cap', el).innerHTML = `<b>Рядок ${i + 1}.</b> ${P[i][2]}`;
+  };
+  $$('.ln', el).forEach(l => l.onclick = () => pick(+l.dataset.i));
+  pick(1);
+});
+
+/* 11. Перевір себе */
+add('quiz', 'Перевір себе', (el) => {
+  const Q = [
+    ['Картки нотаток (<code>&lt;article&gt;</code>) на голому HTML стоять одна під одною. Чому?', ['так задумав Django', '<code>article</code> — block-елемент: на всю ширину, з нового рядка', 'бракує Bootstrap JS', 'забули <code>class</code>'], 1, 'Block-елементи займають увесь рядок. Поставити їх поруч — робота CSS: <code>display: flex</code> (у Bootstrap — <code>.row</code>).'],
+    ['<code>mb-3</code> у Bootstrap — це який CSS?', ['<code>margin-bottom: 1rem</code> (16px)', '<code>max-width: 3</code>', '<code>padding: 3px</code>', 'media query від 3px'], 0, 'm = margin, b = bottom, 3 = крок шкали (16px). Звичайний box model.'],
+    ['<code>&lt;div class="col-12 col-md-6"&gt;</code> × 4 на екрані 1300px. Скільки в ряд?', ['1', '2', '4', '12'], 1, '1300 ≥ 768 → діє <code>col-md-6</code> (6/12). Ширших правил немає — <b>2 в ряд</b>. <code>md</code> = «від 768px і більше».'],
+    ['Де в Django-проєкті вирішується, скільки карток у ряд на телефоні?', ['у view', 'у моделі Note', 'у класах шаблону, а застосовує браузер', 'у settings.py'], 2, 'View і модель дають лише <b>дані</b>. Шаблон пише класи, браузер міряє ширину і застосовує CSS Bootstrap.'],
+    ['Текст поклали прямо в <code>.row</code>, без <code>.col</code>. Що буде?', ['нічого, все ок', 'текст вилізе за лінію контейнера на 12px', 'Django видасть помилку', 'текст сховається'], 1, '<code>.row</code> має margin −12px. Повернути відступ мала колонка — її немає.'],
+    ['Телефон — 1, планшет — 2, ноутбук — 4 картки в ряд. Які класи на <code>.row</code>?', ['row-cols-1 row-cols-md-2 row-cols-lg-4', 'row-cols-4 row-cols-md-2 row-cols-1', 'row-cols-lg-4', 'col-1 col-md-2 col-lg-4'], 0, 'Mobile first: базовий клас для телефона, далі — ширші. <code>col-1</code> означав би ширину 1/12, а не «1 в ряд».'],
+    ['Ти просиш Claude Design намалювати список нотаток. Що додати до промпту, щоб дизайн легко став Django-шаблоном?', ['«зроби красиво і сучасно»', 'контракт Django (Bootstrap з CDN, мітки <code>django:for</code>, <code>url:</code>, <code>csrf_token</code>) + справжні поля моделі', 'попросити React-компоненти', 'нічого, Claude Code сам здогадається'], 1, 'Контракт задає правила коду, модель — справжні поля. Тоді мітки з дизайну стають <code>{% for %}</code>, <code>{% url %}</code>, <code>{% csrf_token %}</code>, а тестові дані — <code>{{ note.title }}</code>.'],
+    ['Звідки в проєкті 1 клас <code>form-control</code> на <code>&lt;input&gt;</code>?', ['Bootstrap сам знаходить інпути', 'з <code>widgets</code> у forms.py', 'з base.html', 'з models.py'], 1, '<code>forms.TextInput(attrs={\'class\': \'form-control\'})</code> — Django друкує цей атрибут у HTML. Bootstrap лише має правило для <code>.form-control</code>.'],
+  ];
+  let i = 0, score = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>7 запитань</h2>
+    <p class="lead">Спершу подумай, потім натискай.</p>
+    <div class="stats"><div class="stat"><span class="sl">Питання</span><span class="big" id="qn"></span></div><div class="stat"><span class="sl">Правильно</span><span class="big" id="qs">0</span></div></div>
+  </div>
+  <div class="widget">
+    <div class="q" id="q"></div>
+    <div class="opts" id="o"></div>
+    <div class="fb caption" id="fb"></div>
+    <div class="controls"><button class="btn" id="nx" type="button">Наступне →</button></div>
+  </div>`;
+  const show = () => {
+    const q = Q[i];
+    $('#qn', el).textContent = `${i + 1}/${Q.length}`;
+    $('#q', el).innerHTML = q[0];
+    $('#fb', el).innerHTML = '';
+    $('#nx', el).disabled = true;
+    $('#o', el).innerHTML = q[1].map((t, n) => `<button class="opt" type="button" data-n="${n}">${t}</button>`).join('');
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if ($('.opt.right', el)) return;
+      const ok = +b.dataset.n === q[2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === q[2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#qs', el).textContent = score;
+      $('#fb', el).innerHTML = (ok ? '✅ ' : '❌ ') + q[3];
+      $('#nx', el).disabled = i === Q.length - 1;
+    });
+  };
+  $('#nx', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 12. Підсумок і де читати */
+add('summary', 'Підсумок', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Підсумок</p>
+    <h2>Шість речень уроку</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span>Дизайн: що головне → ескіз коробками → телефон спершу.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span>HTML — структура (<i>що це</i>), <code>class</code> — ім’я коробки.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>CSS — вигляд: box model, flex «поруч», media query «на ширшому екрані».</span></div>
+      <div class="sumrow"><span class="sn">4</span><span>Bootstrap — той самий CSS, уже написаний: класи замість правил.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span><code>container → row → col → вміст</code>; рядок = 12 частин; <code>md</code> = «від 768px».</span></div>
+      <div class="sumrow"><span class="sn">6</span><span>Django друкує HTML із класами, розкладає сторінку браузер.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Де читати в книзі</span>
+    <table class="tbl"><tbody>
+      <tr><td>Дизайн: ієрархія, компонування</td><td>${book('05_frontend_and_templates/design_foundations_full/', 'Основи дизайну')}</td></tr>
+      <tr><td>HTML: дерево, правильні теги, block / inline, class</td><td>${book('05_frontend_and_templates/html_basics_full/', 'HTML основи')}</td></tr>
+      <tr><td>CSS: правило, box model, flexbox, media queries</td><td>${book('05_frontend_and_templates/css_basics_full/', 'CSS основи')}</td></tr>
+      <tr><td>Коробки, сітка, breakpoints з живими прикладами</td><td>${book(CH + '#grid', 'Bootstrap 5 · Сітка')}</td></tr>
+      <tr><td>Від view до пікселів, розбір шаблонів цього проєкту</td><td>${book(CH + '#django-flow', 'Bootstrap 5 · Django → браузер')}</td></tr>
+      <tr><td>Компоненти: navbar, card, форми, alerts, modal</td><td>${book(CH + '#components', 'Bootstrap 5 · Компоненти')}</td></tr>
+      <tr><td>Дизайн за описом: Claude Design, промпти для Django, перенесення в шаблони</td><td>${book('05_frontend_and_templates/claude_design_django_full/', 'Claude Design → Django')}</td></tr>
+      <tr><td>Figma, Penpot, безкоштовні UI-набори</td><td>${book('05_frontend_and_templates/ui_design_tools_full/', 'Від макета до шаблону')}</td></tr>
+      <tr><td>Покроково весь проєкт</td><td>${book('tutorials/02_first_model/modelform_and_crud/', 'Zero to Hero · крок 2')}</td></tr>
+      <tr><td>Офіційно: сітка</td><td><a href="https://getbootstrap.com/docs/5.3/layout/grid/" target="_blank" rel="noopener">getbootstrap.com · Grid</a></td></tr>
+    </tbody></table>
+    <p class="note">Наступна презентація уроку — <code>Як працюють форми.html</code>: що відбувається, коли натискаєш «Створити».</p>
+    <div class="controls"><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  $('#home', el).onclick = () => go(0);
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

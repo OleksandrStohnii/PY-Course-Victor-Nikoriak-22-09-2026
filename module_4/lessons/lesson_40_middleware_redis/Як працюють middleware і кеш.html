@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Як працюють middleware і кеш</title>
+<style>
+/* «Машинний зал», як у «Як тече запит» (урок 32): пояснення ліворуч, жива модель праворуч. Працює офлайн. */
+:root {
+  --paper: #F3F0E7; --card: #FBF9F3; --ink: #15213B; --muted: #4D5872; --line: #D8D1BF;
+  --tape: #EFE3A8; --tape-edge: #CDBB6E;
+  --signal: #2F6FB5; --signal-soft: #DCE7F5;
+  --hot: #C9581C; --hot-ink: #A4440F; --hot-soft: #FBE6D6;
+  --ok: #2E7D4F; --ok-soft: #DDEFE3; --bad: #B3261E; --bad-soft: #F8DEDC;
+  --warn: #8A6A00; --warn-soft: #F6EDC8;
+  --display: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --body: 'Nunito', 'Segoe UI', Verdana, sans-serif;
+  --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 18px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); }
+code { font-size: .9em; background: rgba(21,33,59,.07); padding: 1px 6px; border-radius: 6px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+header.top { display: flex; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sect { font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--hot-ink); }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+main { overflow: auto; }
+.stage { max-width: 1240px; margin: 0 auto; padding: 40px 28px 48px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.stage.wide { grid-template-columns: 1fr; }
+.text { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--hot-ink); margin: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6vw, 76px); line-height: 1.02; font-weight: 600; }
+h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; font-weight: 600; }
+h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+p { margin: 0; max-width: 62ch; }
+.lead { font-size: 20px; color: var(--muted); }
+.note { font-size: 15px; color: var(--muted); }
+.key { font-weight: 800; }
+.tip { border-left: 4px solid var(--hot); background: var(--hot-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 16px; }
+.tip.blue { border-color: var(--signal); background: var(--signal-soft); }
+.tip.green { border-color: var(--ok); background: var(--ok-soft); }
+
+.widget { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 1px 0 rgba(21,33,59,.04), 0 12px 30px -18px rgba(21,33,59,.25); min-width: 0; }
+.wlabel { font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: #F8F6EF; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .12s, background .12s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.sel { background: var(--signal); border-color: var(--signal); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 800; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.info { background: var(--signal-soft); color: var(--signal); }
+.pill.wait { background: #ECE8DC; color: var(--muted); }
+.pill.hot { background: var(--hot-soft); color: var(--hot-ink); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.log, .raw { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log { min-height: 110px; white-space: pre; overflow-x: auto; word-break: normal; }
+.raw .dim, .log .dim { color: #9AA6BF; }
+.raw .ok, .log .ok { color: #8FD3A7; }
+.raw .warn, .log .warn { color: #F4B183; }
+.raw .bad, .log .bad { color: #FF9C94; }
+.raw .hl { background: rgba(244,177,131,.25); border-radius: 4px; }
+.raw .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: default; }
+.raw .ln.pick { background: rgba(143,211,167,.22); }
+
+.caption { background: var(--paper); border-radius: 12px; padding: 14px 16px; font-size: 17px; min-height: 84px; }
+.caption b { color: var(--hot-ink); }
+.steps { display: flex; gap: 6px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #E3DDCC; }
+.steps i.on { background: var(--hot); }
+.field { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.field input, .field select { font: inherit; font-size: 18px; font-family: var(--mono); padding: 8px 12px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); min-width: 0; }
+.field input.wide { flex: 1; min-width: 240px; }
+.range { display: grid; grid-template-columns: 170px 1fr 80px; gap: 10px; align-items: center; font-size: 15px; }
+.range input { width: 100%; }
+.range b { font-family: var(--mono); text-align: right; }
+.big { font-family: var(--display); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .sl { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* journey */
+.chain { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.node { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; transition: border-color .25s, background .25s, transform .25s; min-height: 118px; }
+.node .ic { font-size: 26px; line-height: 1; }
+.node .nt { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.node .nd { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.node.on { border-color: var(--hot); background: var(--hot-soft); transform: translateY(-4px); }
+.node.done { border-color: var(--ok); }
+
+/* wire: client — server with a flying packet */
+.wire { position: relative; height: 150px; background: var(--paper); border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; padding: 0 12px; }
+.box { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 6px; text-align: center; font-weight: 800; font-size: 14px; z-index: 1; }
+.box .ic { font-size: 28px; display: block; }
+.lane-line { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); margin: 0 6px; }
+.packet { position: absolute; top: 40px; left: 130px; padding: 4px 10px; border-radius: 8px; font-family: var(--mono); font-size: 13px; background: var(--signal); color: #fff; white-space: nowrap; opacity: 0; transition: left 1.1s cubic-bezier(.5,.1,.3,1), opacity .2s; z-index: 2; }
+.packet.back { background: var(--ok); top: 92px; }
+.packet.err { background: var(--bad); }
+
+/* tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tbl th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--signal-soft); }
+.tbl tr.sel td { background: var(--hot-soft); }
+.m { font-family: var(--mono); font-weight: 700; font-size: 13px; padding: 1px 7px; border-radius: 6px; }
+.m.GET { background: var(--signal-soft); color: var(--signal); }
+.m.POST { background: var(--ok-soft); color: var(--ok); }
+.m.PATCH { background: var(--warn-soft); color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 19px; }
+.card.pickable { cursor: pointer; text-align: left; }
+.card.pickable:hover { border-color: var(--signal); }
+.card.sel { border-color: var(--hot); background: var(--hot-soft); }
+
+/* URL parts */
+.urlparts { display: flex; flex-wrap: wrap; font-family: var(--mono); font-size: 19px; gap: 2px; }
+.urlparts span { padding: 6px 4px 22px; border-radius: 8px; position: relative; }
+.urlparts span::after { content: attr(data-l); position: absolute; left: 4px; bottom: 2px; font-family: var(--body); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.u-scheme { background: var(--signal-soft); } .u-scheme::after { color: var(--signal); }
+.u-host { background: var(--hot-soft); } .u-host::after { color: var(--hot-ink); }
+.u-port { background: var(--warn-soft); } .u-port::after { color: var(--warn); }
+.u-path { background: var(--ok-soft); } .u-path::after { color: var(--ok); }
+.u-query { background: #EDE3F5; } .u-query::after { color: #6A3E8F; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; gap: 3px; }
+.tl-row { display: grid; grid-template-columns: 36px 1fr; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tl-track { position: relative; height: 12px; background: #ECE8DC; border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; height: 12px; border-radius: 4px; background: var(--signal); }
+.tl-bar.hs { background: var(--hot); }
+.tl-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); padding-left: 44px; }
+
+/* clock */
+.clock { display: flex; align-items: center; gap: 18px; }
+.dial { width: 110px; height: 110px; border-radius: 50%; border: 4px solid var(--ink); position: relative; background: #fff; flex: none; }
+.dial .hand { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; background: var(--hot); transform-origin: 50% 0; border-radius: 2px; margin-left: -2px; }
+.dial .cap { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); }
+
+/* quiz */
+.q { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
+.opt:hover { border-color: var(--signal); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.fb { min-height: 60px; font-size: 17px; }
+details.reveal { background: var(--signal-soft); border-radius: 12px; padding: 10px 14px; }
+details.reveal summary { cursor: pointer; font-weight: 800; color: var(--signal); }
+details.reveal[open] summary { margin-bottom: 8px; }
+
+/* summary */
+.sumlist { display: flex; flex-direction: column; gap: 14px; }
+.sumrow { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; font-size: 22px; font-family: var(--display); font-weight: 500; line-height: 1.3; }
+.sumrow .sn { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #F8F6EF; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* footer nav */
+footer.nav { display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--card); }
+.dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tape-edge); background: var(--tape); cursor: pointer; padding: 0; }
+.dot.on { background: var(--ink); border-color: var(--ink); }
+.dot.sec { margin-left: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.scene-enter { animation: enter .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.pop { animation: pop .3s ease-out; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; gap: 28px; padding: 24px 16px 32px; }
+  .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .opts { grid-template-columns: 1fr; }
+  .range { grid-template-columns: 1fr 1fr 60px; }
+  footer.nav .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- додатки для «Як працює Django» --- */
+.tree { font-family: var(--mono); font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.tree button { text-align: left; background: transparent; border: 0; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: pre; }
+.tree button:hover { background: var(--signal-soft); }
+.tree button.sel { background: var(--hot-soft); font-weight: 700; }
+.tree .dirn { color: var(--muted); padding: 3px 8px; white-space: pre; }
+.flow { display: flex; flex-direction: column; gap: 6px; }
+.flow .node { min-height: 0; flex-direction: row; text-align: left; gap: 12px; padding: 8px 12px; }
+.flow .node .ic { font-size: 22px; width: 30px; text-align: center; }
+.flow .node .nd { font-size: 13px; }
+.onion { display: flex; flex-direction: column; gap: 4px; }
+.layer { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--line); background: #fff; display: flex; justify-content: space-between; gap: 8px; transition: background .2s, border-color .2s; }
+.layer.in { border-color: var(--signal); background: var(--signal-soft); }
+.layer.out { border-color: var(--ok); background: var(--ok-soft); }
+.layer.core { border-color: var(--hot); background: var(--hot-soft); justify-content: center; font-weight: 700; }
+.mvt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mvt .card { text-align: center; align-items: center; }
+.mvt .letter { font-family: var(--display); font-size: 54px; font-weight: 600; line-height: 1; color: var(--hot); }
+.code { font-family: var(--mono); font-size: 14px; background: var(--ink); color: #E9EDF5; border-radius: 12px; padding: 12px 14px; white-space: pre; overflow-x: auto; margin: 0; }
+.code .ln { display: block; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.code .ln:hover { background: rgba(255,255,255,.07); }
+.code .ln.pick { background: rgba(244,177,131,.28); }
+.code .dim { color: #9AA6BF; } .code .ok { color: #8FD3A7; } .code .warn { color: #F4B183; } .code .bad { color: #FF9C94; }
+.queries { display: flex; flex-wrap: wrap; gap: 3px; min-height: 30px; }
+.queries i { width: 12px; height: 18px; border-radius: 3px; background: var(--bad); display: inline-block; }
+.queries i.one { background: var(--ok); }
+.preview { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; font-family: Georgia, serif; }
+.preview h4 { margin: 0 0 8px; font-size: 22px; }
+.preview ul { margin: 0; padding-left: 20px; }
+.route { display: grid; grid-template-columns: 70px 1fr; gap: 8px 14px; align-items: start; }
+.route .ls { font-family: var(--mono); font-weight: 700; color: var(--hot-ink); }
+a { color: var(--signal); }
+@media (max-width: 900px) { .mvt { grid-template-columns: 1fr; } }
+
+/* схема флову форми (урок 35) */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fn { display: flex; gap: 10px; align-items: center; text-align: left; background: #fff; border: 2px solid var(--line); border-left-width: 6px; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: opacity .2s, border-color .2s, background .2s, transform .2s; font-size: 14px; line-height: 1.25; }
+.fn .ic { font-size: 22px; line-height: 1; }
+.fn .nd { font-size: 12px; color: var(--muted); }
+.fn.c-m { border-left-color: var(--signal); }
+.fn.c-g { border-left-color: #2693ad; }
+.fn.c-s { border-left-color: var(--ok); }
+.fn.c-e { border-left-color: var(--bad); }
+.fn.off { opacity: .3; }
+.fn.done { background: var(--ok-soft); }
+.fn.on { border-color: var(--hot); background: var(--hot-soft); transform: translateX(4px); opacity: 1; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+
+/* --- додатки для «Як працюють middleware і кеш» (урок 40) --- */
+.node.skip { opacity: .3; }
+.split2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; }
+.amap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr); gap: 10px; align-items: stretch; }
+.zone { border: 2px dashed var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.zone .zt { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.zone .fn { width: 100%; }
+.fn.hl { border-color: var(--signal); background: var(--signal-soft); }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 15px; }
+.kv .k { font-weight: 800; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+.ttl { height: 6px; background: #ECE8DC; border-radius: 3px; overflow: hidden; min-width: 60px; }
+.ttl i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+.wtrack { position: relative; height: 64px; background: var(--paper); border-radius: 10px; margin: 4px 0 18px; }
+.wmark { position: absolute; top: 12px; width: 12px; height: 34px; border-radius: 4px; transform: translateX(-50%); background: #C9C2AE; transition: background .2s; }
+.wmark.ok { background: var(--ok); }
+.wmark.bad { background: var(--bad); }
+.wmark span { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.wwin { position: absolute; top: 4px; bottom: 4px; border: 2px dashed var(--signal); border-radius: 8px; background: rgba(47,111,181,.06); transition: left .3s, width .3s; }
+.gate { display: grid; grid-template-columns: minmax(0,1fr) 40px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.gate .mid { display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.workers { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+.wk { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; transition: border-color .2s, background .2s; }
+.wk.on { border-color: var(--hot); background: var(--hot-soft); }
+.wk b { font-family: var(--display); }
+.sortq { display: flex; flex-direction: column; gap: 8px; }
+.sortq .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.sortq .row.right { border-color: var(--ok); background: var(--ok-soft); }
+.sortq .row.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px; }
+@media (max-width: 900px) { .split2, .amap, .gate { grid-template-columns: 1fr; } .workers { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Як працюють middleware і кеш</span>
+    <span class="sect" id="sect"></span>
+    <span class="counter" id="counter"></span>
+  </header>
+  <main id="main"></main>
+  <footer class="nav">
+    <button class="btn ghost" id="prev" type="button">← Назад</button>
+    <div class="dots" id="dots"></div>
+    <span class="hint">клавіші ← →</span>
+    <button class="btn" id="next" type="button">Далі →</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BOOK = 'https://nikoriakviktor.github.io/news_hub/';
+const TUT = BOOK + 'tutorials/';
+const book = (path, text) => `<a href="${BOOK}${path}" target="_blank" rel="noopener">${text}</a>`;
+const DJ = 'https://nikoriakviktor.github.io/notes_chat_app/';
+const dj = (path, text) => `<a href="${DJ}${path}" target="_blank" rel="noopener">${text}</a>`;
+
+/* код з підсвіткою рядків: [[текст, клас?], …] */
+const codeLines = (lines, id) => `<pre class="code"${id ? ` id="${id}"` : ''}>${lines.map((l, i) => `<span class="ln" data-i="${i}">${l[1] ? `<span class="${l[1]}">${esc(l[0])}</span>` : esc(l[0])}</span>`).join('')}</pre>`;
+
+/* Справжні ключі news_hub: sha1(json.dumps(params, sort_keys=True))[:12] — пораховано Python-ом */
+const DIGEST = {
+  'uk|3': 'f0f06916a656', 'uk|50': '3ff841744853',
+  'ru|3': 'c2e167a04a88', 'ru|50': '8feb782fe228',
+  '|3': 'bdba210084d1', '|50': '89d4af752729',
+  'stats': 'bf21a9e8fbc5',
+};
+
+/* ---------- сцени ---------- */
+const S = [];
+const add = (id, section, render) => S.push({ id, section, render });
+
+/* 1. Титул */
+add('start', 'Навіщо', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Урок 40 · Middleware і кешування (Redis на практиці)</p>
+    <h1>Як працюють middleware і кеш</h1>
+    <p class="lead">Агрегатор <code>news_hub</code> після уроку 39 уже зберігає новини в PostgreSQL. Але кожен <code>GET /api/news</code> іде в базу, <code>POST /api/scrape</code> можна смикати без кінця, а збір змушує клієнта чекати.</p>
+    <p>Сьогодні — чотири рефакторинги: <b>middleware</b> (код навколо кожного запиту), <b>кеш</b> у Redis, <b>rate limit</b> і <b>фоновий збір</b>.</p>
+    <p class="tip">Головне речення: <span class="key">запит проходить крізь шари middleware, а повторне читання бере готову відповідь з Redis замість бази.</span></p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Один і той самий запит — двічі</span>
+    <div class="flow" id="fl"></div>
+    <div class="caption" id="cap">Натисни «Перший запит»: кеш порожній. Потім — «Другий запит».</div>
+    <div class="controls"><button class="btn" id="miss" type="button">Перший запит (MISS)</button><button class="btn ghost" id="hit" type="button">Другий запит (HIT)</button></div>
+  </div>`;
+  const N = [
+    ['🧑‍💻', 'Клієнт', 'GET /api/news?lang=uk&limit=3'],
+    ['🏷️', 'request_context', 'X-Request-ID, старт секундоміра'],
+    ['🚦', 'rate_limit', 'це не POST /api/scrape — пропускає'],
+    ['♻️', 'invalidate_cache', 'до ендпоінта нічого не робить'],
+    ['⚙️', 'list_news', 'будує ключ news:v1:list:f0f06916a656'],
+    ['🟥', 'Redis', 'GET ключа: є відповідь чи ні?'],
+    ['🐘', 'PostgreSQL', 'SELECT … LIMIT 3 — лише при MISS'],
+    ['📦', 'Відповідь', '200 + X-Cache + X-Process-Time'],
+  ];
+  const C = {
+    miss: [
+      'Клієнт надсилає <code>GET /api/news?lang=uk&limit=3</code>.',
+      '<b>request_context</b> — найзовнішній шар: дає запиту id і запускає секундомір.',
+      '<b>rate_limit</b> стежить лише за <code>POST /api/scrape*</code>. GET проходить далі.',
+      '<b>invalidate_cache</b> працює <i>після</i> ендпоінта. Поки що просто передає запит.',
+      'Ендпоінт <b>list_news</b> складає ключ кешу з параметрів запиту.',
+      '<b>Redis</b>: такого ключа ще немає — <b>MISS</b>.',
+      'Тому йдемо в <b>PostgreSQL</b>, а готовий JSON кладемо в Redis на 60 секунд.',
+      '<span class="pill hot">X-Cache: MISS</span> Відповідь іде назад крізь ті самі шари у зворотному порядку.',
+    ],
+    hit: [
+      'Той самий запит ще раз — секунд за десять.',
+      '<b>request_context</b>: новий id, новий секундомір.',
+      '<b>rate_limit</b>: знову не наш випадок — пропускає.',
+      '<b>invalidate_cache</b>: передає запит далі.',
+      '<b>list_news</b>: параметри ті самі, отже і ключ той самий.',
+      '<b>Redis</b>: ключ є — <b>HIT</b>! Готовий JSON уже лежить там.',
+      'База <b>не потрібна</b>: ні SELECT, ні Pydantic.',
+      '<span class="pill ok">X-Cache: HIT</span> Відповідь швидша, а база відпочиває.',
+    ],
+  };
+  $('#fl', el).innerHTML = N.map(n => `<div class="node"><span class="ic">${n[0]}</span><span><span class="nt">${n[1]}</span><br><span class="nd">${n[2]}</span></span></div>`).join('');
+  const run = async k => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done', 'skip'));
+    for (let i = 0; i < nodes.length; i++) {
+      if (i) nodes[i - 1].classList.replace('on', 'done');
+      if (k === 'hit' && i === 6) nodes[6].classList.add('skip'); else nodes[i].classList.add('on');
+      $('#cap', el).innerHTML = C[k][i];
+      await sleep(1300); if (my !== ctx.run) return;
+    }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+  $('#miss', el).onclick = () => run('miss');
+  $('#hit', el).onclick = () => run('hit');
+});
+
+/* 2. Наївно: копіювати в кожен ендпоінт */
+add('naive', 'Навіщо', (el) => {
+  const EP = ['health', 'list_news', 'search_news', 'news_count', 'news_stats', 'scrape', 'start_scrape_job', 'get_scrape_job', 'delete_all_news', 'create_news', 'get_news', 'update_news', 'delete_news'];
+  const REQ = [
+    ['⏱️ час обробки', ['    start = time.perf_counter()', '    …', '    elapsed = time.perf_counter() - start']],
+    ['📝 рядок журналу', ['    logger.info("%s %s → %s", method, path, status)']],
+    ['🏷️ X-Request-ID', ['    request_id = request.headers.get("X-Request-ID") or uuid4().hex[:8]', '    response.headers["X-Request-ID"] = request_id']],
+    ['🚦 ліміт запитів', ['    if too_many(request.client.host):', '        raise HTTPException(429)']],
+  ];
+  let n = 1;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Проблема · як би ти це розв’язав?</p>
+    <h2>Одне й те саме в кожному ендпоінті</h2>
+    <p class="lead">Нам треба знати, <b>скільки триває кожен запит</b>. У <code>api.py</code> — 13 ендпоінтів. Перше, що спадає на думку: дописати секундомір у кожен.</p>
+    <p>Додавай вимоги кнопкою праворуч — і дивись, скільки коду дублюється.</p>
+    <div id="flaws" class="note"></div>
+    <p class="tip blue"><b>Наскрізний код</b> (cross-cutting) стосується <i>всіх</i> ендпоінтів одразу: журнал, час, ліміти, CORS, заголовки безпеки. Для нього є окреме місце — <b>middleware</b>.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Наївна версія: копія в кожному ендпоінті</span>
+    <div class="stats"><div class="stat"><span class="sl">Ендпоінтів</span><span class="big">13</span></div><div class="stat"><span class="sl">Рядків-копій</span><span class="big" id="cnt">0</span></div><div class="stat"><span class="sl">З middleware</span><span class="big" id="mw">0</span></div></div>
+    <pre class="code" id="code"></pre>
+    <div class="controls"><button class="btn" id="more" type="button">+ ще одна вимога</button><button class="btn ghost" id="reset" type="button">Скинути</button></div>
+  </div>`;
+  const FL = ['❌ Новий ендпоінт — і хтось забуде скопіювати секундомір.', '❌ Виняток у ендпоінті — рядок журналу не запишеться.', '❌ Ліміт перевіряється вже <i>всередині</i> ендпоінта — після того, як FastAPI розібрав тіло й відкрив сесію бази.', '❌ Змінити формат журналу = правити 13 місць.'];
+  const draw = () => {
+    const lines = REQ.slice(0, n).flatMap(r => r[1]);
+    const body = [['@app.get("/api/news")', 'dim'], ['async def list_news(...):', '']]
+      .concat(lines.map(l => [l, 'warn'])).concat([['    rows = await repo.find(...)       # власна робота ендпоінта', 'ok'], ['    …', 'dim'], ['# і так само в health, news_stats, scrape, create_news … (×13)', 'dim']]);
+    $('#code', el).outerHTML = codeLines(body, 'code');
+    $('#cnt', el).textContent = lines.length * EP.length;
+    $('#mw', el).textContent = lines.length;
+    $('#flaws', el).innerHTML = FL.slice(0, n).join('<br>');
+    $('#more', el).disabled = n === REQ.length;
+    $('#more', el).textContent = n < REQ.length ? `+ ${REQ[n][0]}` : 'усі вимоги додано';
+  };
+  $('#more', el).onclick = () => { n++; draw(); };
+  $('#reset', el).onclick = () => { n = 1; draw(); };
+  draw();
+});
+
+/* 3. Звідки це взялося */
+add('history', 'Навіщо', (el, ctx) => {
+  const T = [
+    ['2003', 'WSGI і перші middleware', 'PEP 333 описує WSGI — спільну мову між вебсервером і Python-застосунком. Middleware там — застосунок, що <b>обгортає</b> інший застосунок.'],
+    ['2005', 'Django', 'Django з перших публічних версій має список <code>MIDDLEWARE</code>: сесії, користувач, CSRF — шари навколо кожної view (урок 34).'],
+    ['2009', 'Redis', 'Сальваторе Санфіліппо (antirez) пише Redis, щоб пришвидшити свій сервіс вебаналітики в реальному часі. Дані — в оперативній пам’яті, команди — прості й атомарні.'],
+    ['2018', 'Starlette і FastAPI', 'ASGI-фреймворки для async Python. <code>@app.middleware("http")</code> у FastAPI походить зі Starlette — той самий принцип «обгортки».'],
+    ['2024', 'Ліцензія Redis і Valkey', 'Redis змінив ліцензію, і спільнота під Linux Foundation відгалузила відкритий форк <b>Valkey</b>. Команди ті самі — наш код працює з обома.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Звідки це взялося</p>
+    <h2>Обгортки навколо застосунку і швидка пам’ять поруч</h2>
+    <p class="lead">Обидві ідеї старші за FastAPI. Middleware виріс з потреби <b>не повторювати</b> спільний код. Redis — з потреби <b>швидко</b> відповідати на часті запити, не чіпаючи повільне сховище.</p>
+    <p>Відомий жарт програмістів (приписують Філу Карлтону): «У комп’ютерних науках дві складні речі — <b>інвалідація кешу</b> і придумування назв». Сьогодні побачимо, чому перше — справді складне.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Коротка історія</span>
+    <div class="flow">${T.map(t => `<div class="node"><span class="ic mono" style="font-size:14px;width:56px">${t[0]}</span><span><span class="nt">${t[1]}</span><br><span class="nd">${t[2]}</span></span></div>`).join('')}</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти історію</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, nodes = $$('.node', el);
+    nodes.forEach(n => n.classList.remove('on', 'done'));
+    for (let i = 0; i < nodes.length; i++) { if (i) nodes[i - 1].classList.replace('on', 'done'); nodes[i].classList.add('on'); await sleep(1500); if (my !== ctx.run) return; }
+    nodes[nodes.length - 1].classList.replace('on', 'done');
+  };
+});
+
+/* 4. Де тримати кеш і лічильники */
+add('compare', 'Навіщо', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порівняння</p>
+    <h2>Де тримати кеш і лічильники?</h2>
+    <p class="lead">Найпростіше — словник у Python. Але сервер у продакшні — це <b>кілька процесів</b> (<code>uvicorn --workers 4</code>), і кожен має свою пам’ять.</p>
+    <p>Redis — окремий сервер у пам’яті, <b>спільний</b> для всіх процесів, з TTL і атомарними командами. Тому його беруть і для кешу, і для лімітів, і для статусів задач.</p>
+    <p class="note">Redis ти вже знаєш з уроку 31: ключі, <code>INCR</code>, <code>EXPIRE</code>/<code>TTL</code>, hash, pipeline, cache-aside.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Що вміє кожен варіант</span>
+    <table class="tbl"><thead><tr><th></th><th>dict / LocMem</th><th>Memcached</th><th>Redis</th><th>PostgreSQL</th></tr></thead><tbody>
+      <tr><td>Спільний для всіх процесів</td><td>❌</td><td>✅</td><td>✅</td><td>✅</td></tr>
+      <tr><td>Час життя ключа (TTL)</td><td>➕ сам пишеш</td><td>✅</td><td>✅</td><td>➕ сам пишеш</td></tr>
+      <tr><td>Атомарний лічильник</td><td>❌ між процесами</td><td>✅ incr</td><td>✅ INCR</td><td>✅ UPDATE, але повільніше</td></tr>
+      <tr><td>Hash, sorted set, черги</td><td>—</td><td>❌ лише рядки</td><td>✅</td><td>таблиці</td></tr>
+      <tr><td>Переживе перезапуск</td><td>❌</td><td>❌</td><td>➕ якщо ввімкнути RDB/AOF</td><td>✅</td></tr>
+      <tr><td>Швидкість читання</td><td>найшвидше</td><td>дуже швидко</td><td>дуже швидко</td><td>диск, план запиту</td></tr>
+    </tbody></table>
+    <p class="note">✅ — є, ➕ — можна, але з умовою, ❌ — ні. <b>LocMem</b> — кеш у пам’яті процесу в Django (<code>LocMemCache</code>).</p>
+  </div>`;
+});
+
+/* 5. Слабкі місця */
+add('weak', 'Навіщо', (el) => {
+  const W = [
+    ['🧠 Дані в оперативній пам’яті', 'Пам’ять обмежена й дорожча за диск. Усе, що там лежить, мусить мати TTL або ліміт розміру.', 'TTL на кожен ключ кешу; maxmemory і політика витіснення'],
+    ['🕰️ Застарілі дані', 'Кеш — копія. Поки копія живе, вона може розходитись з базою.', 'Короткий TTL (у нас 60 с) і версія кешу після запису'],
+    ['🧩 Ще один сервіс', 'Його треба запустити, стежити, оновлювати. Redis упав — що робить API?', 'Docker Compose (уроки 49–50); у тестах — fakeredis'],
+    ['💾 Не основне сховище', 'За замовчуванням частина даних може зникнути при перезапуску.', 'У Redis — лише те, що можна втратити: кеш, ліміти, статуси. Новини — у PostgreSQL'],
+    ['🐌 Одна важка команда гальмує всіх', 'Redis виконує команди по черзі. <code>KEYS *</code> на мільйоні ключів зупиняє всіх клієнтів.', 'Ніяких KEYS у продакшні; версія кешу замість видалення за шаблоном'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чесно про мінуси</p>
+    <h2>Чим платимо за швидкість</h2>
+    <p class="lead">Кеш і Redis — не безкоштовні. Кожен із мінусів нижче ми сьогодні зустрінемо в коді <code>news_hub</code>.</p>
+    <p>Натисни картку — побачиш, як це вирішено в проєкті.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">П’ять слабких місць</span>
+    <div class="cards">${W.map((w, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${w[0]}</h3><span class="note">${w[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pill ok pop">✔ ${W[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 6. Наш проєкт */
+add('project', 'Проєкт і архітектура', (el, ctx) => {
+  const P = [
+    ['Middleware', 'Час, журнал і id запиту треба було б копіювати в 13 ендпоінтів', 'Код до і після кожного запиту — в одному місці', '<code>middleware.py</code>: <code>request_context</code>, <code>app.middleware("http")</code>', 'X-Request-ID, X-Process-Time, рядок журналу'],
+    ['Кеш', 'Кожен GET /api/news іде в базу, хоча стрічка не змінювалась', 'Cache-aside: спершу Redis, потім база', '<code>cache.py</code>: <code>NewsCache</code>, ключ з версією, TTL 60 с', 'X-Cache: HIT, база відпочиває'],
+    ['Rate limit', 'POST /api/scrape можна смикати без кінця — і кожен раз сім сторінок rbc.ua', 'Лічильник запитів у Redis, понад ліміт — 429', '<code>RateLimiter</code>: <code>INCR</code> + <code>EXPIRE … NX</code> однією транзакцією', '5 зборів за 60 с з однієї адреси'],
+    ['Фоновий збір', 'Збір триває секунди, клієнт увесь час чекає', 'Відповісти одразу, працювати після відповіді', '<code>jobs.py</code>: <code>BackgroundTasks</code>, статус у Redis-hash', '202 Accepted + GET статусу'],
+  ];
+  let i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Наш проєкт</p>
+    <h2>news_hub, крок 4: чотири рефакторинги</h2>
+    <p class="lead">Агрегатор новин росте з уроку в урок. Сьогодні він стає схожим на <b>живий сервіс</b>, який витримує навантаження.</p>
+    <table class="tbl"><tbody>
+      <tr><td class="mono">37</td><td>парсер з типами, <code>NewsItem</code></td></tr>
+      <tr><td class="mono">38</td><td>FastAPI: <code>GET /api/news</code>, <code>POST /api/scrape</code></td></tr>
+      <tr><td class="mono">39</td><td>SQLAlchemy: новини в базі, CRUD, Alembic</td></tr>
+      <tr class="sel"><td class="mono"><b>40</b></td><td><b>middleware, кеш і rate limit на Redis, фоновий збір</b></td></tr>
+      <tr><td class="mono">42 →</td><td>тести API, Gemini (44), Telegram-бот (48), Docker і CI (49–51)</td></tr>
+    </tbody></table>
+    <p class="note">Код узято з реальних прототипів: Redis-клієнт — з <code>production_bot</code>, rate limit — з <code>ai_bot</code>, фоновий збір — з <code>news_dashboard</code>. І в кожному знайшлась помилка, яку сьогодні виправимо.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="wl"></span>
+    <div class="steps">${P.map(() => '<i></i>').join('')}</div>
+    <table class="tbl"><tbody>
+      <tr><td style="width:120px"><span class="pill bad">Проблема</span></td><td id="pp" style="font-weight:700"></td></tr>
+      <tr><td><span class="pill ok">Рішення</span></td><td id="ps"></td></tr>
+      <tr><td><span class="pill info">Код</span></td><td id="pt"></td></tr>
+      <tr><td><span class="pill wait">Результат</span></td><td id="pr"></td></tr>
+    </tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Назад</button><button class="btn" id="f" type="button">Наступний →</button><button class="btn ghost" id="auto" type="button">Програти все</button></div>
+  </div>`;
+  const show = () => {
+    const p = P[i];
+    $('#wl', el).textContent = `Рефакторинг ${i + 1} / ${P.length} · ${p[0]}`;
+    $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= i));
+    $('#pp', el).textContent = p[1]; $('#ps', el).textContent = p[2]; $('#pt', el).innerHTML = p[3]; $('#pr', el).textContent = p[4];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === P.length - 1;
+  };
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < P.length; i++) { show(); await sleep(1500); if (my !== ctx.run) return; } i = P.length - 1; };
+  show();
+});
+
+/* 7. Архітектура — клікабельна карта */
+add('arch', 'Проєкт і архітектура', (el) => {
+  const N = {
+    client: ['🧑‍💻', 'Клієнт', 'httpx, Postman, /docs, браузер', 'Будь-яка програма, що говорить HTTP.', 'відповідь: JSON + заголовки X-Cache, X-Request-ID, X-Process-Time', 'HTTP-запит: метод, шлях, параметри, тіло', 'c-m'],
+    uvicorn: ['🦄', 'uvicorn', 'uvicorn news_hub.api:app', 'ASGI-сервер: приймає TCP-з’єднання, робить з байтів <code>Request</code> і викликає застосунок FastAPI.', 'байти HTTP', 'байти HTTP-відповіді', 'c-m'],
+    rc: ['🏷️', 'request_context', 'news_hub/middleware.py', 'Найзовнішній шар: id запиту, секундомір, рядок журналу.', '<code>Request</code> + <code>call_next</code>', 'ту саму відповідь + <code>X-Request-ID</code>, <code>X-Process-Time</code>', 'c-g'],
+    rl: ['🚦', 'rate_limit', 'news_hub/middleware.py', 'Лише для <code>POST /api/scrape*</code>: рахує запити з однієї адреси в Redis. Понад ліміт — сам відповідає 429, ендпоінт не викликається.', '<code>Request</code> (метод, шлях, <code>request.client.host</code>)', '429 + <code>Retry-After</code> або відповідь ендпоінта + <code>X-RateLimit-*</code>', 'c-g'],
+    ic: ['♻️', 'invalidate_cache', 'news_hub/middleware.py', 'Після успішного запису (<code>POST/PATCH/PUT/DELETE</code> на <code>/api/news…</code> чи <code>/api/scrape</code>, статус &lt; 400) робить <code>INCR news:version</code>.', 'відповідь ендпоінта (COMMIT уже був)', 'ту саму відповідь', 'c-g'],
+    api: ['⚙️', 'Ендпоінти', 'news_hub/api.py', '<code>list_news</code>, <code>news_stats</code>, <code>create_news</code>, <code>scrape</code>, <code>start_scrape_job</code>… Вирішують, що робити, і кличуть помічників.', 'параметри, перевірені FastAPI/Pydantic; залежності з <code>Depends</code>', '<code>Response</code> з JSON або Pydantic-модель', 'c-m'],
+    cache: ['🗝️', 'NewsCache', 'news_hub/cache.py', 'Cache-aside: <code>key()</code>, <code>get()</code>, <code>set()</code> з TTL 60 с, <code>invalidate()</code>.', 'назва + словник параметрів', 'ключ <code>news:v1:list:f0f06916a656</code> або готовий JSON', 'c-s'],
+    limiter: ['🧮', 'RateLimiter', 'news_hub/middleware.py', 'Фіксоване вікно: <code>INCR</code> + <code>EXPIRE … NX</code> + <code>TTL</code> однією транзакцією.', 'адреса клієнта + дія', '(дозволено?, лічильник, секунд до нового вікна)', 'c-s'],
+    jobs: ['📋', 'JobStore + run_scrape_job', 'news_hub/jobs.py', 'Статус фонової задачі в Redis-hash і сама задача, що виконується після відповіді.', 'source, mode; потім — job_id', '<code>JobStatus</code>: queued → running → done / failed', 'c-s'],
+    repo: ['📚', 'NewsRepository + get_db', 'news_hub/repository.py, db.py', 'Увесь SQL в одному місці. <code>get_db</code> — сесія на запит і COMMIT до відповіді.', 'фільтри, <code>NewsItem</code>', '<code>NewsRow</code>, кількість доданих', 'c-s'],
+    redis: ['🟥', 'Redis', 'docker compose up -d redis · REDIS_URL', 'Те, що можна втратити: <code>news:version</code>, <code>news:v1:list:…</code> (TTL 60 с), <code>rate:scrape:&lt;адреса&gt;</code> (TTL 60 с), <code>job:&lt;id&gt;</code> (TTL доба).', 'команди GET, SET EX, INCR, EXPIRE, HSET', 'рядки, числа, hash', 'c-e'],
+    pg: ['🐘', 'PostgreSQL', 'docker compose up -d db · DATABASE_URL', 'Основне сховище: таблиця <code>news</code> з унікальним <code>url</code>. Без PostgreSQL — файл SQLite.', 'SQL: SELECT, INSERT … ON CONFLICT DO NOTHING', 'рядки таблиці', 'c-e'],
+  };
+  const Z = [['Зовні', ['client', 'uvicorn']], ['Застосунок news_hub', ['rc', 'rl', 'ic', 'api', 'cache', 'limiter', 'jobs', 'repo']], ['Сховища', ['redis', 'pg']]];
+  const PATHS = {
+    get: ['client', 'uvicorn', 'rc', 'rl', 'ic', 'api', 'cache', 'redis', 'repo', 'pg'],
+    scrape: ['client', 'uvicorn', 'rc', 'rl', 'limiter', 'redis'],
+    job: ['api', 'jobs', 'redis', 'repo', 'pg', 'cache'],
+  };
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Архітектура</p>
+    <h2>З чого складається news_hub після уроку 40</h2>
+    <p class="lead">Натисни будь-який блок: що це, у якому файлі живе, що отримує і що повертає. Кнопки згори підсвічують, хто бере участь у типових запитах.</p>
+    <div class="tabs"><button class="btn ghost p" data-k="get" type="button">GET /api/news</button><button class="btn ghost p" data-k="scrape" type="button">POST /api/scrape → 429</button><button class="btn ghost p" data-k="job" type="button">Фоновий збір</button><button class="btn ghost p" data-k="" type="button">Усе</button></div>
+  </div>
+  <div class="split2">
+    <div class="widget"><div class="amap">${Z.map(z => `<div class="zone"><span class="zt">${z[0]}</span>${z[1].map(k => `<button type="button" class="fn ${N[k][6]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b></span></button>`).join('')}</div>`).join('')}</div></div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <h3 id="nt"></h3>
+      <p id="nw"></p>
+      <div class="kv"><span class="k">Файл</span><span class="mono" id="nf"></span><span class="k">Отримує</span><span id="ni"></span><span class="k">Повертає</span><span id="no"></span></div>
+      <p class="tip blue">Правило шарів: middleware не знає про SQL, ендпоінт не знає про заголовки журналу, репозиторій не знає про Redis. Кожен робить своє.</p>
+    </div>
+  </div>`;
+  const show = k => {
+    const n = N[k];
+    $$('.fn', el).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    $('#wl', el).textContent = 'Компонент';
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nw', el).innerHTML = n[3];
+    $('#nf', el).textContent = n[2]; $('#ni', el).innerHTML = n[4]; $('#no', el).innerHTML = n[5];
+  };
+  $$('.fn', el).forEach(b => b.onclick = () => show(b.dataset.k));
+  $$('.p', el).forEach(b => b.onclick = () => {
+    $$('.p', el).forEach(x => x.classList.toggle('sel', x === b));
+    const path = PATHS[b.dataset.k];
+    $$('.fn', el).forEach(f => { f.classList.toggle('off', !!path && !path.includes(f.dataset.k)); f.classList.toggle('hl', !!path && path.includes(f.dataset.k)); });
+  });
+  show('rc');
+});
+
+/* 8. ПОТІК ДАНИХ — серце уроку */
+add('flow', 'Проєкт і архітектура', (el, ctx) => {
+  const N = {
+    client: ['🧑‍💻', 'Клієнт', 'HTTP-запит', 'c-m'],
+    rcin: ['🏷️', 'request_context ↓', 'id + секундомір', 'c-g'],
+    rl: ['🚦', 'rate_limit', 'POST /api/scrape*?', 'c-g'],
+    rlk: ['🧮', 'Redis: rate:…', 'INCR + EXPIRE NX + TTL', 'c-g'],
+    icin: ['♻️', 'invalidate_cache ↓', 'просто call_next', 'c-g'],
+    ep: ['⚙️', 'Ендпоінт', 'list_news / create_news', 'c-m'],
+    key: ['🗝️', 'NewsCache.key()', 'версія + хеш параметрів', 'c-s'],
+    rget: ['🟥', 'Redis GET', 'є готовий JSON?', 'c-s'],
+    sql: ['🐘', 'Репозиторій → SQL', 'SELECT / INSERT', 'c-s'],
+    commit: ['💾', 'get_db: COMMIT', 'до відповіді', 'c-s'],
+    rset: ['📥', 'Redis SET EX 60', 'покласти JSON', 'c-s'],
+    r429: ['⛔', '429 від middleware', 'ендпоінт не викликано', 'c-e'],
+    icout: ['♻️', 'invalidate_cache ↑', 'INCR news:version?', 'c-g'],
+    rcout: ['🏷️', 'request_context ↑', 'заголовки + журнал', 'c-g'],
+    resp: ['📦', 'Відповідь', 'статус + заголовки + JSON', 'c-m'],
+  };
+  const ORDER = ['client', 'rcin', 'rl', 'rlk', 'icin', 'ep', 'key', 'rget', 'sql', 'commit', 'rset', 'r429', 'icout', 'rcout', 'resp'];
+  const ITEM = '{"title":"Реформа ВСУ","url":"https://www.rbc.ua/ukr/news/reforma-zsu-…-1777644218.html","source":"rbc.ua","lang":"uk","category":"Новини","published_time":null,"id":139,…}';
+  const SC = {
+    miss: ['① GET — MISS', [
+      ['client', 'Клієнт просить три українські новини.', ['GET /api/news?lang=uk&limit=3 HTTP/1.1', 'Host: 127.0.0.1:8000', 'Accept: application/json'], 'HTTP — лише текст. Параметри <code>lang</code> і <code>limit</code> — рядки, FastAPI перетворить їх на типи.'],
+      ['rcin', 'Найзовнішній шар дає запиту id і вмикає секундомір.', ['request.headers.get("X-Request-ID")  # None — клієнт не передав', 'request_id = uuid.uuid4().hex[:8]    # "1a1e32f4"', 'start = time.perf_counter()', 'response = await call_next(request)  # ↓ далі'], 'Усе, що нижче, — всередині <code>call_next</code>. Тому секундомір бачить і інші middleware, і ендпоінт.'],
+      ['rl', 'Rate limit стежить лише за POST на /api/scrape. Це GET — пропускаємо, у Redis не ходимо.', ['request.method == "GET"   # не POST', 'return await call_next(request)'], 'Middleware може пропустити запит, нічого не роблячи. Це дешево: одна перевірка рядка.'],
+      ['icin', 'Інвалідація працює після ендпоінта. До нього — лише передає запит далі.', ['response = await call_next(request)   # ↓ ендпоінт'], 'Найвнутрішній шар — найближчий до ендпоінта.'],
+      ['ep', 'FastAPI перевірив параметри й викликав list_news з готовими значеннями.', ['list_news(skip=0, limit=3, category="", source="", lang="uk",', '          repo=NewsRepository(session), cache=NewsCache(redis))'], 'Сесія бази вже відкрита (<code>get_db</code>), але SQL ще не виконувався.'],
+      ['key', 'Ключ кешу будуємо з параметрів і поточної версії.', ['GET news:version  →  "1"', 'json.dumps(params, sort_keys=True)', '  → {"category": "", "lang": "uk", "limit": 3, "skip": 0, "source": ""}', 'sha1(...).hexdigest()[:12]  →  "f0f06916a656"', 'key = "news:v1:list:f0f06916a656"'], 'Відсортовані ключі JSON: <code>?lang=uk&limit=3</code> і <code>?limit=3&lang=uk</code> дадуть один ключ.'],
+      ['rget', 'Питаємо Redis. Такого ключа ще немає.', ['GET news:v1:list:f0f06916a656', '(nil)                       # MISS'], '<b>MISS</b> — кеш порожній або TTL минув. Доведеться йти в базу.'],
+      ['sql', 'Репозиторій виконує SELECT з фільтром і лімітом.', ['SELECT news.id, news.url, news.title, … FROM news', ' WHERE news.lang = $1', ' ORDER BY news.id LIMIT $2 OFFSET $3', '-- $1 = \'uk\', $2 = 3, $3 = 0', '→ [<NewsRow id=139 lang=uk …>, <NewsRow id=140 …>, <NewsRow id=141 …>]'], 'Значення йдуть параметрами, а не склейкою рядків (урок 29).'],
+      ['rset', 'Рядки → NewsOut → готовий JSON-рядок. Кладемо його в Redis на 60 секунд.', ['payload = NEWS_LIST.dump_json([...]).decode()', `# '[${ITEM}, …]'  (1047 байт)`, 'SET news:v1:list:f0f06916a656 payload EX 60'], 'У кеші — <b>готовий JSON</b>, а не об’єкти <code>NewsRow</code>: їх не можна серіалізувати без сесії.'],
+      ['commit', 'Ендпоінт повернув Response. get_db робить COMMIT (тут — нічого не змінено) і закриває сесію.', ['return cached_json(payload, "MISS")', '# get_db: await session.commit()   ← до відповіді (scope="function")'], 'COMMIT <b>до</b> відповіді — важливо для інвалідації (наступні сценарії).'],
+      ['icout', 'Інвалідація перевіряє: це запис? Ні, це GET — версію не чіпаємо.', ['request.method in WRITE_METHODS  # False', 'return response'], 'Читання ніколи не скидає кеш.'],
+      ['rcout', 'Секундомір зупинено, заголовки дописано, рядок — у журнал.', ['response.headers["X-Request-ID"] = "1a1e32f4"', 'response.headers["X-Process-Time"] = "4.4ms"', 'INFO news_hub: 1a1e32f4 GET /api/news → 200 4.4 ms'], 'Час — приклад; на твоїй машині інший. За id у журналі знаходять усе про один запит.'],
+      ['resp', 'Клієнт отримує 200 і бачить, що відповідь зібрана з бази.', ['HTTP/1.1 200 OK', 'content-type: application/json', 'x-cache: MISS', 'x-request-id: 1a1e32f4', 'x-process-time: 4.4ms', '', `[${ITEM}, …3 новини]`], '<span class="pill hot">X-Cache: MISS</span> — підказка для людей і тестів, звідки відповідь.'],
+    ]],
+    hit: ['② GET — HIT', [
+      ['client', 'Той самий запит, кілька секунд потому.', ['GET /api/news?lang=uk&limit=3 HTTP/1.1', 'Host: 127.0.0.1:8000'], 'Параметри ті самі — отже, ключ буде той самий.'],
+      ['rcin', 'Новий id, новий секундомір.', ['request_id = "366cfedf"', 'start = time.perf_counter()'], 'Кожен запит — свій id.'],
+      ['rl', 'Знову GET — пропускаємо.', ['return await call_next(request)'], ''],
+      ['icin', 'Передаємо далі.', ['response = await call_next(request)'], ''],
+      ['ep', 'list_news з тими самими параметрами.', ['list_news(skip=0, limit=3, category="", source="", lang="uk", …)'], ''],
+      ['key', 'Той самий ключ: версія не змінилась, параметри ті самі.', ['GET news:version  →  "1"', 'key = "news:v1:list:f0f06916a656"'], ''],
+      ['rget', 'У Redis лежить готовий JSON — HIT.', ['GET news:v1:list:f0f06916a656', `"[${ITEM}, …]"`, 'TTL news:v1:list:f0f06916a656  →  52'], '<b>HIT</b>: відповідь віддаємо як є. Ні SQL, ні Pydantic.'],
+      ['commit', 'get_db: COMMIT порожньої транзакції, сесія закрита. SQL не виконувався.', ['return cached_json(cached, "HIT")'], 'Сесію відкрив <code>Depends</code>, але запитів до бази не було.'],
+      ['icout', 'Це GET — кеш не чіпаємо.', ['return response'], ''],
+      ['rcout', 'Заголовки й журнал.', ['response.headers["X-Process-Time"] = "1.3ms"', 'INFO news_hub: 366cfedf GET /api/news → 200 1.3 ms'], 'Швидше, ніж MISS: ні бази, ні серіалізації.'],
+      ['resp', 'Клієнт отримує ту саму відповідь — з кешу.', ['HTTP/1.1 200 OK', 'x-cache: HIT', 'x-request-id: 366cfedf', 'x-process-time: 1.3ms', '', '[…ті самі 3 новини…]'], '<span class="pill ok">X-Cache: HIT</span>'],
+    ]],
+    post: ['③ POST — запис і нова версія', [
+      ['client', 'Додаємо новину вручну.', ['POST /api/news HTTP/1.1', 'Content-Type: application/json', '', '{"title": "НБУ залишив облікову ставку без змін",', ' "url": "https://www.rbc.ua/ukr/news/nbu-rate-778.html"}'], 'Тіло — JSON-рядок. FastAPI перевірить його моделлю <code>NewsCreate</code>.'],
+      ['rcin', 'id і секундомір.', ['request_id = "d50484dc"'], ''],
+      ['rl', 'POST, але шлях /api/news, а не /api/scrape — ліміт не діє.', ['request.url.path.startswith("/api/scrape")  # False', 'return await call_next(request)'], 'У «Зміни приклад» ти додаси окремий ліміт для створення: 30 за хвилину.'],
+      ['icin', 'Поки що просто передає далі. Його робота — після ендпоінта.', ['response = await call_next(request)'], ''],
+      ['ep', 'create_news перевіряє дані тією самою моделлю, що й парсер.', ['item = NewsItem.from_raw({...})', '# source="rbc.ua", lang="uk", category="Новини" — з URL'], 'Перевірені дані — далі в репозиторій.'],
+      ['sql', 'INSERT у таблицю news. flush — щоб одразу отримати id.', ['INSERT INTO news (url, title, source, lang, category, published_time)', 'VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, scraped_at', '→ id = 169'], 'Інші з’єднання цього рядка ще <b>не бачать</b> — транзакцію не закомічено.'],
+      ['commit', 'Ендпоінт повернув рядок, get_db робить COMMIT — тепер новину бачать усі.', ['await session.commit()      # ← тепер рядок видно іншим', '→ 201 Created'], 'Порядок важливий: COMMIT стався <b>раніше</b>, ніж відповідь повернулась у middleware.'],
+      ['icout', 'Успішний запис → нова версія кешу. Усі старі ключі перестають читатися.', ['"POST" in WRITE_METHODS and 201 < 400 and path.startswith("/api/news")', 'INCR news:version   →  2', '# нові запити будують ключі news:v2:…'], 'Старі ключі <code>news:v1:…</code> ніхто не видаляє — їх прибере TTL за ≤ 60 с.'],
+      ['rcout', 'Заголовки й журнал.', ['INFO news_hub: d50484dc POST /api/news → 201 15.6 ms'], ''],
+      ['resp', 'Клієнт отримує нову новину з id від бази.', ['HTTP/1.1 201 Created', 'x-request-id: d50484dc', '', '{"title": "НБУ залишив облікову ставку без змін", "url": "https://www.rbc.ua/ukr/news/nbu-rate-778.html",', ' "source": "rbc.ua", "lang": "uk", "category": "Новини", "published_time": null, "id": 169, …}'], 'Наступний <code>GET /api/news/stats</code> покаже <b>MISS</b> і <code>total = 169</code>.'],
+    ]],
+    limit: ['④ POST /api/scrape — 429', [
+      ['client', 'Шостий запит на збір за хвилину з тієї самої адреси.', ['POST /api/scrape HTTP/1.1', 'Content-Type: application/json', '', '{"source": "snapshot"}'], 'Живий збір — сім сторінок rbc.ua. Без ліміту це легко перетворити на спам.'],
+      ['rcin', 'id і секундомір.', ['request_id = "4b93155b"'], ''],
+      ['rl', 'POST на /api/scrape — так, рахуємо. Ключ — дія + адреса клієнта.', ['client = request.client.host     # "127.0.0.1"', 'key = "rate:scrape:127.0.0.1"'], 'За проксі (nginx) тут була б адреса проксі — урок 47.'],
+      ['rlk', 'Три команди однією транзакцією: разом або ніяк.', ['MULTI', 'INCR   rate:scrape:127.0.0.1       →  6', 'EXPIRE rate:scrape:127.0.0.1 60 NX  →  0   # TTL уже є', 'TTL    rate:scrape:127.0.0.1       →  59', 'EXEC   →  [6, False, 59]'], '<code>EXPIRE … NX</code> ставить TTL лише ключу без TTL. Вікно почалось з першим запитом.'],
+      ['r429', '6 > 5 — не дозволено. Middleware сам повертає 429 і НЕ викликає call_next.', ['return JSONResponse(status_code=429, headers={', '    "X-RateLimit-Limit": "5", "X-RateLimit-Remaining": "0", "Retry-After": "59"},', '    content={"detail": "забагато запитів: 5 за 60 с; спробуй через 59 с"})'], 'Ендпоінт, сесія бази, <code>invalidate_cache</code> — не виконались узагалі. Збір не почався.'],
+      ['rcout', 'Зовнішній шар однаково спрацював: id, час, журнал.', ['WARNING news_hub: rate limit: 127.0.0.1 count=6', 'INFO news_hub: 4b93155b POST /api/scrape → 429 0.5 ms'], '429 — дешево: жодного SQL і жодної сторінки rbc.ua.'],
+      ['resp', 'Клієнт знає, скільки чекати.', ['HTTP/1.1 429 Too Many Requests', 'retry-after: 59', 'x-ratelimit-limit: 5', 'x-ratelimit-remaining: 0', 'x-request-id: 4b93155b', '', '{"detail": "забагато запитів: 5 за 60 с; спробуй через 59 с"}'], '<code>Retry-After</code> — стандартний заголовок: скільки секунд до наступної спроби.'],
+    ]],
+  };
+  let sc = 'miss', i = 0;
+  el.classList.add('wide');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Серце уроку · потік даних</p>
+    <h2>Шлях запиту крізь middleware, Redis і базу</h2>
+    <p class="lead">Чотири реальні сценарії <code>news_hub</code>. Обери сценарій і йди кроками: на кожному — хто працює, що відбувається і <b>які саме дані</b> в цей момент.</p>
+    <div class="tabs">${Object.entries(SC).map(([k, v]) => `<button class="btn ghost sc" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+  </div>
+  <div class="split2">
+    <div class="widget">
+      <span class="wlabel">Схема (натисни вузол на шляху)</span>
+      <div class="fgrid" id="g"></div>
+    </div>
+    <div class="widget">
+      <span class="wlabel" id="wl"></span>
+      <div class="steps" id="st"></div>
+      <h3 id="nt"></h3>
+      <p id="nl"></p>
+      <pre class="log" id="nc"></pre>
+      <p class="tip blue" id="nn"></p>
+      <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+    </div>
+  </div>`;
+  $('#g', el).innerHTML = ORDER.map(k => `<button type="button" class="fn ${N[k][3]}" data-k="${k}"><span class="ic">${N[k][0]}</span><span><b>${esc(N[k][1])}</b><br><span class="nd">${esc(N[k][2])}</span></span></button>`).join('');
+  const show = () => {
+    const steps = SC[sc][1], path = steps.map(s => s[0]), st = steps[i], n = N[st[0]];
+    $$('.sc', el).forEach(b => b.classList.toggle('sel', b.dataset.k === sc));
+    $$('.fn', el).forEach(b => { const j = path.indexOf(b.dataset.k); b.classList.toggle('off', j < 0); b.classList.toggle('on', j === i); b.classList.toggle('done', j >= 0 && j < i); });
+    $('#st', el).innerHTML = path.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#wl', el).textContent = `${SC[sc][0]} · крок ${i + 1} / ${path.length}`;
+    $('#nt', el).textContent = `${n[0]} ${n[1]}`;
+    $('#nl', el).innerHTML = st[1];
+    $('#nc', el).textContent = st[2].join('\n');
+    $('#nn', el).innerHTML = st[3] || 'Іди далі →';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === path.length - 1;
+  };
+  $$('.sc', el).forEach(b => b.onclick = () => { ctx.run++; sc = b.dataset.k; i = 0; show(); });
+  $$('.fn', el).forEach(b => b.onclick = () => { const j = SC[sc][1].findIndex(s => s[0] === b.dataset.k); if (j >= 0) { ctx.run++; i = j; show(); } });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < SC[sc][1].length; i++) { show(); await sleep(1700); if (my !== ctx.run) return; } i = SC[sc][1].length - 1; };
+  show();
+});
+
+/* 9. Шлях у коді: list_news + invalidate_cache */
+add('outcomes', 'Проєкт і архітектура', (el) => {
+  const A = [
+    ['async def list_news(repo, cache, skip=0, limit=50, category="", source="", lang=None):', '', 'miss hit'],
+    ['    key = await cache.key("list", {"skip": skip, "limit": limit, "category": category,', '', 'miss hit'],
+    ['                                   "source": source, "lang": lang or ""})', '', 'miss hit'],
+    ['    if (cached := await cache.get(key)) is not None:', '', 'miss hit'],
+    ['        return cached_json(cached, "HIT")                       # база не потрібна', '', 'hit'],
+    ['    rows = await repo.find(skip=skip, limit=limit, category=category, source=source, lang=lang or "")', '', 'miss'],
+    ['    payload = NEWS_LIST.dump_json([NewsOut.model_validate(row) for row in rows]).decode()', '', 'miss'],
+    ['    await cache.set(key, payload)', '', 'miss'],
+    ['    return cached_json(payload, "MISS")', '', 'miss'],
+  ];
+  const B = [
+    ['async def invalidate_cache(request, call_next):', '', 'miss hit ok conflict'],
+    ['    response = await call_next(request)', '', 'miss hit ok conflict'],
+    ['    path = request.url.path', '', 'miss hit ok conflict'],
+    ['    if (request.method in WRITE_METHODS and response.status_code < 400', '', 'miss hit ok conflict'],
+    ['            and (path.startswith("/api/news") or path == "/api/scrape")):', '', 'ok'],
+    ['        await NewsCache(get_redis(request)).invalidate()      # INCR news:version', '', 'ok'],
+    ['    return response', '', 'miss hit ok conflict'],
+  ];
+  const O = {
+    miss: ['GET: MISS', '<span class="pill hot">200 · X-Cache: MISS</span>', 'Redis: <code>GET news:version</code>, <code>GET news:v1:list:f0f0…</code> → nil, <code>SET … EX 60</code>. База: один SELECT.', 'Ключа немає — виконується вся нижня частина <code>list_news</code>. В <code>invalidate_cache</code> умова хибна вже на методі GET.'],
+    hit: ['GET: HIT', '<span class="pill ok">200 · X-Cache: HIT</span>', 'Redis: <code>GET news:version</code>, <code>GET news:v1:list:f0f0…</code> → JSON. База: нуль запитів.', 'Ранній <code>return</code> — і решта функції не виконується.'],
+    ok: ['POST /api/news: 201', '<span class="pill ok">201 Created · news:version 1 → 2</span>', 'База: INSERT, COMMIT у <code>get_db</code>. Потім Redis: <code>INCR news:version</code>.', 'Запис успішний — умова істинна, кеш стає «невидимим» для нових запитів.'],
+    conflict: ['POST /api/news: 409', '<span class="pill bad">409 Conflict · кеш не чіпаємо</span>', 'База: INSERT → IntegrityError (url уже є) → ROLLBACK. Redis: нічого.', '<code>status_code &lt; 400</code> хибне: нічого не змінилось — і кеш лишається. Наступний GET — HIT.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Шлях у коді</p>
+    <h2>Які рядки виконуються — і що з того виходить</h2>
+    <p class="lead">Справжній код з <code>news_hub/api.py</code> і <code>middleware.py</code> (типи скорочено). Обери сценарій — підсвітяться рядки, які реально виконаються.</p>
+    <div id="res"></div>
+    <div class="caption" id="cap"></div>
+    <p class="note" id="io"></p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">api.py · list_news</span>
+    ${codeLines(A.map(c => [c[0], c[1]]), 'ca')}
+    <span class="wlabel">middleware.py · invalidate_cache</span>
+    ${codeLines(B.map(c => [c[0], c[1]]), 'cb')}
+  </div>`;
+  const mark = (id, CODE, k) => $$(`#${id} .ln`, el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    mark('ca', A, k); mark('cb', B, k);
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#io', el).innerHTML = O[k][2]; $('#cap', el).innerHTML = O[k][3];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('miss');
+});
+
+/* 10. Межі: що може перетнути */
+add('boundary', 'Проєкт і архітектура', (el) => {
+  const T = {
+    job: ['Запит → фонова задача', '⏳ Живе лише під час запиту', '🧵 Можна передати у фон',
+      [['сесія бази з get_db (<code>RepoDep</code>, <code>SessionDep</code>)', 'закрита після COMMIT — записи «воскреслої» сесії ніхто не закомітить'], ['об’єкт <code>Request</code>', 'з’єднання з клієнтом уже завершене'], ['відкриті файли, курсори', 'закриються разом із запитом']],
+      [['<code>job_id</code>, <code>source</code>, <code>mode</code>', 'прості незмінні значення'], ['<code>ScrapeRequest</code> (Pydantic, frozen-дані)', 'лише параметри'], ['<code>session_factory</code>', 'задача відкриє <b>свою</b> сесію і сама зробить COMMIT'], ['клієнт Redis з <code>app.state</code>', 'живе весь час роботи застосунку (lifespan)']],
+      'Правило: фонова задача живе довше за запит — тож не бере в нього <b>нічого з часом життя запиту</b>. Сценарій-пастку побачиш у розділі «Фонові задачі».'],
+    net: ['Клієнт → сервер', '🌐 Пише клієнт (може збрехати)', '🏠 Знає сервер',
+      [['заголовок <code>X-Request-ID</code>', 'лише позначка для журналу — приймаємо як є, але ні на що не впливає'], ['заголовок <code>X-Forwarded-For</code>', 'будь-хто може надіслати будь-яку адресу; довіряти — лише від свого проксі (урок 47)'], ['параметри й тіло запиту', 'перевіряє FastAPI + Pydantic: <code>limit</code> 1–1000, <code>lang</code> uk/ru, <code>ScrapeRequest</code>']],
+      [['<code>request.client.host</code>', 'адреса TCP-з’єднання — її не підробиш, але за nginx це адреса nginx'], ['лічильник <code>rate:scrape:&lt;адреса&gt;</code>', 'тільки сервер робить INCR — клієнт не може його скинути'], ['<code>news:version</code>', 'змінює лише middleware після успішного COMMIT']],
+      'Ліміт рахуємо за тим, що знає <b>сервер</b>. Якщо брати адресу з заголовка клієнта, спамер просто щоразу надсилатиме нову.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Межі довіри і часу життя</p>
+    <h2>Що може перетнути межу</h2>
+    <p class="lead">У цьому уроці дві межі. Перша — між <b>запитом</b> і <b>фоновою задачею</b>: що переживе відповідь. Друга — між тим, що <b>написав клієнт</b>, і тим, що <b>знає сервер</b>.</p>
+    <p class="tip" id="rule"></p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(T).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="gate">
+      <div class="zone"><span class="zt" id="zl"></span><div id="ll" class="sortq"></div></div>
+      <div class="mid">🛃</div>
+      <div class="zone"><span class="zt" id="zr"></span><div id="rr" class="sortq"></div></div>
+    </div>
+  </div>`;
+  const row = (r, cls) => `<div class="row ${cls}"><span>${r[0]}<br><span class="note">${r[1]}</span></span></div>`;
+  const show = k => {
+    const t = T[k];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#zl', el).textContent = t[1]; $('#zr', el).textContent = t[2];
+    $('#ll', el).innerHTML = t[3].map(r => row(r, 'wrong')).join('');
+    $('#rr', el).innerHTML = t[4].map(r => row(r, 'right')).join('');
+    $('#rule', el).innerHTML = t[5];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('job');
+});
+
+/* 11. Middleware: код до і після */
+add('mwcode', 'Middleware', (el) => {
+  const L = [
+    ['async def request_context(request: Request, call_next: CallNext) -> Response:', '', 'Middleware — звичайна async-функція. Отримує запит і <code>call_next</code> — «решту ланцюга».'],
+    ['    """Найзовнішній шар: бачить увесь час обробки, зокрема інших middleware."""', 'dim', 'Docstring з проєкту: чому цей шар має бути зовнішнім.'],
+    ['    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:8]', 'warn', '<b>До ендпоінта.</b> Клієнт може передати свій id, інакше генеруємо 8 символів.'],
+    ['    start = time.perf_counter()', 'warn', '<b>До ендпоінта.</b> Вмикаємо секундомір.'],
+    ['    response = await call_next(request)                 # ← далі: інші middleware і ендпоінт', 'ok', '<b>Межа.</b> Тут виконується все інше: внутрішні middleware, залежності, ендпоінт, COMMIT. Можна й не викликати — тоді ендпоінт не виконається (так працює rate limit).'],
+    ['    elapsed_ms = (time.perf_counter() - start) * 1000', '', '<b>Після ендпоінта.</b> Відповідь уже є — рахуємо, скільки пройшло.'],
+    ['    response.headers["X-Request-ID"] = request_id', '', '<b>Після.</b> Повертаємо id клієнту — за ним шукатимуть рядок у журналі.'],
+    ['    response.headers["X-Process-Time"] = f"{elapsed_ms:.1f}ms"', '', '<b>Після.</b> Час обробки — у заголовку.'],
+    ['    logger.info("%s %s %s → %s %.1f ms", request_id, request.method, request.url.path,', '', '<b>Після.</b> Один рядок журналу на запит: <code>1a1e32f4 GET /health → 200 0.6 ms</code>.'],
+    ['                response.status_code, elapsed_ms)', '', 'Статус відомий лише тепер — після ендпоінта.'],
+    ['    return response', '', 'Повертаємо відповідь зовнішньому шару (тут — серверу).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 1 · middleware</p>
+    <h2>Код до і після кожного запиту</h2>
+    <p class="lead"><b>Middleware</b> — функція, через яку проходить кожен запит до ендпоінта і кожна відповідь після нього. Ендпоінти про неї не знають.</p>
+    <p>Усе <b>до</b> <code>await call_next(request)</code> — до ендпоінта. Усе <b>після</b> — коли відповідь уже є. Натискай рядки.</p>
+    <div class="caption" id="cap">Натисни рядок коду праворуч.</div>
+    <details class="reveal"><summary>🔮 Передбач: що виведе цей код?</summary>
+      <pre class="raw">for headers in ({}, {"X-Request-ID": "lesson-39"}):
+    response = api.get("/health", headers=headers)
+    print(response.status_code, response.headers["X-Request-ID"],
+          response.headers["X-Process-Time"].endswith("ms"))</pre>
+      <p>Відповідь (перший id випадковий):</p>
+      <pre class="raw"><span class="ok">200 1a1e32f4 True
+200 lesson-39 True</span></pre>
+    </details>
+  </div>
+  <div class="widget">
+    <span class="wlabel">news_hub/middleware.py</span>
+    ${codeLines(L.map(l => [l[0], l[1]]), 'mc')}
+    <p class="note"><span class="pill hot">до</span> жовті рядки · <span class="pill ok">межа</span> <code>call_next</code> · решта — після.</p>
+  </div>`;
+  $$('#mc .ln', el).forEach((ln, j) => ln.onclick = () => { $$('#mc .ln', el).forEach(x => x.classList.toggle('pick', x === ln)); $('#cap', el).innerHTML = L[j][2]; });
+});
+
+/* 12. Цибуля з трьох шарів */
+add('onion', 'Middleware', (el, ctx) => {
+  const ST = [
+    [0, 'in', '① <b>request_context</b> ↓ <code>X-Request-ID = 7f3a9c21</code>, старт секундоміра.'],
+    [1, 'in', '② <b>rate_limit</b> ↓ <code>POST /api/scrape*</code>? Ні — пропустити, <code>call_next</code>.'],
+    [2, 'in', '③ <b>invalidate_cache</b> ↓ до ендпоінта нічого не робить, <code>call_next</code>.'],
+    [3, 'core', '④ <b>create_news</b> + <code>get_db</code>: INSERT → <b>COMMIT до відповіді</b> → 201.'],
+    [2, 'out', '⑤ <b>invalidate_cache</b> ↑ запис і статус &lt; 400 → <code>INCR news:version</code> 1 → 2.'],
+    [1, 'out', '⑥ <b>rate_limit</b> ↑ цей запит він пропустив — відповідь іде далі без змін.'],
+    [0, 'out', '⑦ <b>request_context</b> ↑ <code>X-Process-Time = 9.8ms</code>, рядок журналу. <span class="pill ok">201</span>'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Порядок шарів</p>
+    <h2>Цибуля: всередину і назовні</h2>
+    <p class="lead">Запит іде крізь шари <b>всередину</b>, відповідь — <b>назовні</b> у зворотному порядку. Тому <code>request_context</code> зовнішній: його час включає всі інші шари.</p>
+    <p>Реєстрація в <code>api.py</code> — і тут пастка: <b>останній зареєстрований — зовнішній</b>.</p>
+    ${codeLines([['# останній зареєстрований — зовнішній', 'dim'], ['app.middleware("http")(invalidate_cache)   # 3 — найближче до ендпоінта', ''], ['app.middleware("http")(rate_limit)         # 2', ''], ['app.middleware("http")(request_context)    # 1 — зовнішній', 'warn']])}
+    <p class="note">Ідентифікатор і час — приклад значень, як на сторінці уроку.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Один POST /api/news крізь три шари</span>
+    <div class="onion" id="on">
+      <div class="layer"><span>request_context</span><span class="note">id, час, журнал</span></div>
+      <div class="layer"><span>rate_limit</span><span class="note">лише POST /api/scrape*</span></div>
+      <div class="layer"><span>invalidate_cache</span><span class="note">версія кешу після запису</span></div>
+      <div class="layer core">⚙️ create_news + get_db (COMMIT)</div>
+    </div>
+    <div class="steps">${ST.map(() => '<i></i>').join('')}</div>
+    <div class="caption" id="cap">Натисни — і подивись, як запит іде всередину, а відповідь — назовні.</div>
+    <div class="controls"><button class="btn" id="go" type="button">Пустити POST /api/news</button></div>
+  </div>`;
+  $('#go', el).onclick = async () => {
+    const my = ++ctx.run, L = $$('.layer', el);
+    L.forEach(l => l.classList.remove('in', 'out', 'pop'));
+    for (let s = 0; s < ST.length; s++) {
+      const [li, kind, cap] = ST[s];
+      if (kind === 'in') L[li].classList.add('in');
+      if (kind === 'core') L[3].classList.add('pop');
+      if (kind === 'out') L[li].classList.replace('in', 'out');
+      $$('.steps i', el).forEach((x, j) => x.classList.toggle('on', j <= s));
+      $('#cap', el).innerHTML = cap;
+      await sleep(1400); if (my !== ctx.run) return;
+    }
+  };
+});
+
+/* 13. Передбач порядок */
+add('order', 'Middleware', (el) => {
+  const RIGHT = ['outer до', 'inner до', 'ендпоінт', 'inner після', 'outer після'];
+  const POOL = ['inner після', 'outer до', 'ендпоінт', 'outer після', 'inner до'];
+  let picked = [];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">🔮 Передбач, потім перевір</p>
+    <h2>У якому порядку допишуться рядки?</h2>
+    <p class="lead">Два middleware: <code>inner</code> зареєстровано першим, <code>outer</code> — другим. Кожен дописує в список <code>trace</code> рядок до <code>call_next</code> і після.</p>
+    ${codeLines([['async def inner(request, call_next):', ''], ['    trace.append("inner до")', 'warn'], ['    response = await call_next(request)', ''], ['    trace.append("inner після")', 'ok'], ['    return response', ''], ['', ''], ['# outer — так само, з "outer до" / "outer після"', 'dim'], ['onion.middleware("http")(inner)', ''], ['onion.middleware("http")(outer)', '']])}
+    <p class="note">Це вправа 2 з ноутбука заняття.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натискай у тому порядку, в якому вони потраплять у trace</span>
+    <div class="chips" id="pool"></div>
+    <pre class="log" id="tr"></pre>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn ghost" id="reset" type="button">Спочатку</button><button class="btn ghost" id="show" type="button">Показати відповідь</button></div>
+  </div>`;
+  const draw = () => {
+    $('#pool', el).innerHTML = POOL.map(p => `<button type="button" class="btn ghost ch" ${picked.includes(p) ? 'disabled' : ''}>${esc(p)}</button>`).join('');
+    $('#tr', el).textContent = 'trace = [' + picked.map(p => `"${p}"`).join(', ') + ']';
+    $$('.ch', el).forEach(b => b.onclick = () => { picked.push(b.textContent); check(); draw(); });
+  };
+  const check = () => {
+    if (picked.length < RIGHT.length) { $('#fb', el).textContent = ''; return; }
+    const ok = picked.every((p, j) => p === RIGHT[j]);
+    $('#fb', el).innerHTML = ok ? '<b>Так!</b> Останній зареєстрований (<code>outer</code>) — зовнішній шар цибулі.' : `<b>Не зовсім.</b> Правильно: <code>${RIGHT.join(' → ')}</code>. Останній зареєстрований стає зовнішнім.`;
+  };
+  $('#reset', el).onclick = () => { picked = []; check(); draw(); };
+  $('#show', el).onclick = () => { picked = RIGHT.slice(); check(); draw(); };
+  draw();
+});
+
+/* 14. Що класти в middleware */
+add('what', 'Middleware', (el) => {
+  const Q = [
+    ['Записати час обробки кожного запиту', 'mw', 'Стосується всіх ендпоінтів — <code>request_context</code>.'],
+    ['Дозволити фронтенду з іншого домену читати відповіді (CORS)', 'mw', 'Вбудований <code>CORSMiddleware</code>: додає заголовки <code>Access-Control-Allow-*</code> до всіх відповідей.'],
+    ['Не пускати понад 5 зборів за хвилину', 'mw', 'Відповісти 429 треба <i>до</i> ендпоінта — <code>rate_limit</code> навіть не кличе <code>call_next</code>.'],
+    ['Скинути кеш після успішного запису', 'mw', 'Лише middleware бачить відповідь <b>після</b> COMMIT — <code>invalidate_cache</code>.'],
+    ['Перевірити, що title не коротший за 10 символів', 'ep', 'Це правило однієї моделі — <code>NewsItem</code> (Pydantic), не наскрізний код.'],
+    ['Закешувати відповідь GET /api/news', 'ep', 'Ключ залежить від параметрів саме цього ендпоінта, тому кеш — у <code>list_news</code> через <code>CacheDep</code>.'],
+    ['Знайти новину за id або відповісти 404', 'ep', 'Залежність <code>get_news_or_404</code> (<code>RowDep</code>) — потрібна лише кільком ендпоінтам.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Middleware чи ендпоінт?</p>
+    <h2>Що виносити в middleware</h2>
+    <p class="lead">У middleware — те, що потрібно <b>всім</b> запитам і не залежить від змісту конкретного ендпоінта. Решта — в ендпоінт, <code>Depends</code> або модель.</p>
+    <p>Типові middleware: журнал і час, CORS, ліміти, стиснення (<code>GZipMiddleware</code>), заголовки безпеки.</p>
+    <span class="wlabel">CORS у FastAPI (у news_hub поки не потрібен)</span>
+    ${codeLines([['from fastapi.middleware.cors import CORSMiddleware', ''], ['', ''], ['app.add_middleware(CORSMiddleware,', ''], ['                   allow_origins=["http://localhost:5173"],   # звідки можна', 'ok'], ['                   allow_methods=["*"], allow_headers=["*"])', '']])}
+    <p class="note">Браузер не дасть JavaScript з <code>localhost:5173</code> прочитати відповідь <code>127.0.0.1:8000</code>, поки сервер не відповість дозволом. Postman і httpx CORS не перевіряють — це правило браузера. Поглиблено: ${book('06_middleware_cache_jobs/cors/', 'CORS')}.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Розклади: middleware чи ендпоінт?</span>
+    <div class="sortq">${Q.map((q, i) => `<div class="row" data-i="${i}"><span>${q[0]}<br><span class="note ex"></span></span><span class="controls"><button type="button" class="btn ghost a" data-v="mw">middleware</button><button type="button" class="btn ghost a" data-v="ep">ендпоінт</button></span></div>`).join('')}</div>
+  </div>`;
+  $$('.sortq .row', el).forEach(r => $$('.a', r).forEach(b => b.onclick = () => {
+    const q = Q[+r.dataset.i], ok = b.dataset.v === q[1];
+    r.classList.remove('right', 'wrong'); r.classList.add(ok ? 'right' : 'wrong');
+    $('.ex', r).innerHTML = (ok ? '✔ ' : '✘ ') + q[2];
+  }));
+});
+
+/* 15. Кеш: симулятор hit/miss/TTL/версії */
+add('cachesim', 'Кеш у Redis', (el) => {
+  let st;
+  const reset = () => { st = { t: 0, ver: 1, keys: {}, dbq: 0, total: 0, created: false, news: 168, on: true, log: [] }; };
+  reset();
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 2 · кеш · cache-aside</p>
+    <h2>Повільне читання, яке повторюється</h2>
+    <p class="lead"><code>GET /api/news</code> і <code>/api/news/stats</code> читають однакові дані сотні разів, а змінюються вони лише під час збору чи запису.</p>
+    <p><b>Як би ти розв’язав?</b> Запам’ятати відповідь і віддавати її, поки дані не змінились. Це <b>cache-aside</b> з уроку 31: спершу шукаємо в кеші (<b>hit</b> — віддаємо), немає (<b>miss</b>) — рахуємо, кладемо з <b>TTL</b>, віддаємо.</p>
+    <p class="tip">Спробуй: вимкни кеш і зроби 5 GET — порахуй запити до бази. Потім увімкни, повтори, додай новину і перемотай час.</p>
+    <div class="stats"><div class="stat"><span class="sl">Запитів до API</span><span class="big" id="tot">0</span></div><div class="stat"><span class="sl">Запитів до бази</span><span class="big" id="dbq">0</span></div><div class="stat"><span class="sl">Час</span><span class="big" id="tm">0 с</span></div></div>
+  </div>
+  <div class="widget">
+    <div class="controls">
+      <button class="btn" data-a="uk" type="button">GET ?lang=uk&amp;limit=3</button>
+      <button class="btn" data-a="ru" type="button">GET ?lang=ru&amp;limit=3</button>
+      <button class="btn" data-a="stats" type="button">GET /api/news/stats</button>
+    </div>
+    <div class="controls">
+      <button class="btn ghost" data-a="post" type="button">POST /api/news</button>
+      <button class="btn ghost" data-a="tick" type="button">⏩ +30 с</button>
+      <button class="btn ghost" data-a="toggle" id="tg" type="button">Вимкнути кеш</button>
+      <button class="btn ghost" data-a="reset" type="button">Скинути</button>
+    </div>
+    <pre class="log" id="lg"></pre>
+    <span class="wlabel">Що зараз у Redis</span>
+    <table class="tbl"><thead><tr><th>Ключ</th><th>Значення</th><th>TTL</th></tr></thead><tbody id="rk"></tbody></table>
+  </div>`;
+  const keyOf = a => a === 'stats' ? `news:v${st.ver}:stats:${DIGEST.stats}` : `news:v${st.ver}:list:${DIGEST[a + '|3']}`;
+  const purge = () => { for (const k of Object.keys(st.keys)) if (st.keys[k].exp <= st.t) delete st.keys[k]; };
+  const say = s => { st.log.push(s); st.log = st.log.slice(-7); };
+  const act = a => {
+    if (a === 'reset') { reset(); return draw(); }
+    if (a === 'toggle') { st.on = !st.on; say(`<span class="dim"># кеш ${st.on ? 'увімкнено' : 'вимкнено — як в уроці 39'}</span>`); return draw(); }
+    if (a === 'tick') { st.t += 30; purge(); say(`<span class="dim"># минуло 30 с, t = ${st.t} с</span>`); return draw(); }
+    if (a === 'post') {
+      st.total++;
+      if (!st.created) { st.created = true; st.dbq++; st.news = 169; st.ver++; say(`POST /api/news → <span class="ok">201</span>  <span class="warn">INCR news:version → ${st.ver}</span>`); }
+      else { st.dbq++; say(`POST /api/news → <span class="bad">409</span>  <span class="dim">url уже є — кеш не чіпаємо</span>`); }
+      return draw();
+    }
+    st.total++; purge();
+    const path = a === 'stats' ? '/api/news/stats' : `/api/news?lang=${a}&limit=3`;
+    const extra = a === 'stats' ? `total = ${st.news}` : '3 новини';
+    if (!st.on) { st.dbq++; say(`GET ${path} → 200  <span class="dim">SELECT … (без кешу)</span>  ${extra}`); return draw(); }
+    const k = keyOf(a);
+    if (st.keys[k]) say(`GET ${path} → 200  <span class="ok">X-Cache: HIT</span>  ${st.keys[k].val}`);
+    else { st.dbq++; st.keys[k] = { exp: st.t + 60, val: extra }; say(`GET ${path} → 200  <span class="warn">X-Cache: MISS</span>  ${extra}`); }
+    draw();
+  };
+  const draw = () => {
+    $('#tot', el).textContent = st.total; $('#dbq', el).textContent = st.dbq; $('#tm', el).textContent = `${st.t} с`;
+    $('#tg', el).textContent = st.on ? 'Вимкнути кеш' : 'Увімкнути кеш';
+    $('#lg', el).innerHTML = st.log.join('\n') || '<span class="dim"># зроби перший запит</span>';
+    const rows = [`<tr><td class="mono">news:version</td><td class="mono">${st.ver}</td><td class="mono">-1 <span class="note">(без TTL)</span></td></tr>`];
+    for (const [k, v] of Object.entries(st.keys)) {
+      const left = v.exp - st.t, old = !k.startsWith(`news:v${st.ver}:`);
+      rows.push(`<tr style="${old ? 'opacity:.45' : ''}"><td class="mono">${k}</td><td>${esc(v.val)}${old ? ' <span class="pill wait">ніхто не читає</span>' : ''}</td><td><span class="mono">${left} с</span><div class="ttl"><i style="width:${left / 60 * 100}%"></i></div></td></tr>`);
+    }
+    $('#rk', el).innerHTML = rows.join('');
+  };
+  $$('[data-a]', el).forEach(b => b.onclick = () => act(b.dataset.a));
+  draw();
+});
+
+/* 16. Дизайн ключа */
+add('keys', 'Кеш у Redis', (el) => {
+  let lang = 'uk', limit = 3, swap = false, ver = 1;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Ключ кешу</p>
+    <h2>Один ключ — одна відповідь</h2>
+    <p class="lead">Ключ має залежати від <b>усього</b>, що змінює відповідь. <code>?lang=uk&amp;limit=3</code> і <code>?lang=ru&amp;limit=3</code> — різні стрічки, отже різні ключі.</p>
+    <p>Параметри перетворюємо на JSON з <b>відсортованими</b> ключами і беремо короткий хеш SHA-1: порядок у URL не має значення, а ключ — короткий.</p>
+    ${codeLines([['async def key(self, name: str, params: dict[str, Any]) -> str:', ''], ['    version = _text(await self._redis.get(self.VERSION_KEY)) or "0"', 'warn'], ['    digest = hashlib.sha1(json.dumps(params, sort_keys=True,', ''], ['                          ensure_ascii=False).encode()).hexdigest()[:12]', ''], ['    return f"news:v{version}:{name}:{digest}"', 'ok']])}
+    <p class="note"><code>news_hub/cache.py</code>. Хеші праворуч пораховані цим самим кодом.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Збери запит</span>
+    <div class="controls"><span class="note">lang:</span><button class="btn ghost l" data-v="uk" type="button">uk</button><button class="btn ghost l" data-v="ru" type="button">ru</button><button class="btn ghost l" data-v="" type="button">без lang</button></div>
+    <div class="controls"><span class="note">limit:</span><button class="btn ghost m" data-v="3" type="button">3</button><button class="btn ghost m" data-v="50" type="button">50</button><button class="btn ghost" id="sw" type="button">⇄ поміняти порядок у URL</button><button class="btn ghost" id="vv" type="button">запис → версія +1</button></div>
+    <pre class="log" id="out"></pre>
+    <p class="tip green" id="cap"></p>
+  </div>`;
+  const draw = () => {
+    $$('.l', el).forEach(b => b.classList.toggle('sel', b.dataset.v === lang));
+    $$('.m', el).forEach(b => b.classList.toggle('sel', +b.dataset.v === limit));
+    const q = [lang ? `lang=${lang}` : '', `limit=${limit}`].filter(Boolean);
+    if (swap) q.reverse();
+    const json = `{"category": "", "lang": "${lang}", "limit": ${limit}, "skip": 0, "source": ""}`;
+    const d = DIGEST[`${lang}|${limit}`];
+    $('#out', el).innerHTML = `<span class="dim"># 1. запит</span>\nGET /api/news?${q.join('&amp;')}\n<span class="dim"># 2. параметри після FastAPI (і значення за замовчуванням)</span>\n{"skip": 0, "limit": ${limit}, "category": "", "source": "", "lang": "${lang}"}\n<span class="dim"># 3. json.dumps(sort_keys=True)</span>\n${json}\n<span class="dim"># 4. sha1(…)[:12] і версія</span>\n<span class="warn">news:v${ver}:list:${d}</span>`;
+    $('#cap', el).innerHTML = swap ? 'Порядок у URL змінився — а ключ той самий: після сортування JSON однаковий.' : ver > 1 ? `Після запису версія ${ver}: параметри ті самі, але ключ новий — старий <code>news:v${ver - 1}:…</code> більше ніхто не читає.` : 'Зміни <code>lang</code> чи <code>limit</code> — зміниться хеш. Поміняй порядок — не зміниться нічого.';
+  };
+  $$('.l', el).forEach(b => b.onclick = () => { lang = b.dataset.v; draw(); });
+  $$('.m', el).forEach(b => b.onclick = () => { limit = +b.dataset.v; draw(); });
+  $('#sw', el).onclick = () => { swap = !swap; draw(); };
+  $('#vv', el).onclick = () => { ver++; draw(); };
+  draw();
+});
+
+/* 17. Інвалідація: версія і COMMIT */
+add('invalidate', 'Кеш у Redis', (el, ctx) => {
+  const R = {
+    bad: ['❌ версія в ендпоінті', [
+      ['W', 'INSERT нової новини (транзакція ще відкрита)', 'news:version = 1', '168 (нову не видно)'],
+      ['W', 'INCR news:version → 2 (в ендпоінті, до COMMIT)', 'news:version = 2', '168'],
+      ['R', 'GET news:v2:list:… → miss', 'news:version = 2', '168'],
+      ['R', 'SELECT → стара стрічка', '—', '168'],
+      ['R', 'SET news:v2:list:… = стара стрічка, EX 60', '<span class="pill bad">v2 = старе!</span>', '168'],
+      ['W', 'COMMIT (get_db, після ендпоінта)', 'v2 = старе', '<b>169</b>'],
+    ], '<b>60 секунд</b> усі отримуватимуть стару стрічку під новою версією — хоча новина вже в базі.'],
+    good: ['✅ версія в middleware', [
+      ['W', 'INSERT нової новини', 'news:version = 1', '168 (нову не видно)'],
+      ['W', 'COMMIT (get_db, scope="function" — до відповіді)', 'news:version = 1', '<b>169</b>'],
+      ['W', 'invalidate_cache: INCR news:version → 2', 'news:version = 2', '169'],
+      ['R', 'GET news:v2:list:… → miss', 'news:version = 2', '169'],
+      ['R', 'SELECT → нова стрічка', '—', '169'],
+      ['R', 'SET news:v2:list:… = нова стрічка, EX 60', '<span class="pill ok">v2 = свіже</span>', '169'],
+    ], 'Версія змінюється, лише коли нові дані <b>вже видно</b> в базі. Паралельний GET не може закешувати старе під новою версією.'],
+  };
+  let k = 'bad', i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Інвалідація · версія кешу і COMMIT</p>
+    <h2>Коли «забувати» старий кеш?</h2>
+    <p class="lead">Після запису кеш має забути стару стрічку. Наївно — знайти й видалити ключі: <code>KEYS news:*</code> → <code>DEL</code>. Але <code>KEYS</code> перебирає <b>усі</b> ключі й блокує Redis.</p>
+    <p>Тому в ключі є <b>версія</b>: запис → <code>INCR news:version</code> → нові запити будують <code>news:v2:…</code>. Старі ключі ніхто не читає, TTL їх прибере.</p>
+    <p><b>Але коли</b> збільшувати версію? Інтуїтивно — в ендпоінті, одразу після INSERT. Пройди обидва сценарії: W — <code>POST /api/news</code>, R — паралельний <code>GET /api/news</code>.</p>
+    <p class="tip" id="cap"></p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(R).map(([kk, v]) => `<button class="btn ghost t" data-k="${kk}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="steps" id="st"></div>
+    <table class="tbl"><thead><tr><th>#</th><th>Хто</th><th>Дія</th><th>Redis</th><th>База бачить</th></tr></thead><tbody id="tb"></tbody></table>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button><button class="btn ghost" id="auto" type="button">Програти</button></div>
+  </div>`;
+  const show = () => {
+    const rows = R[k][1];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#st', el).innerHTML = rows.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#tb', el).innerHTML = rows.slice(0, i + 1).map((r, j) => `<tr class="${j === i ? 'sel' : ''}"><td class="mono">${j + 1}</td><td><span class="pill ${r[0] === 'W' ? 'hot' : 'info'}">${r[0] === 'W' ? 'W · POST' : 'R · GET'}</span></td><td>${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+    $('#cap', el).innerHTML = i === rows.length - 1 ? R[k][2] : 'Іди кроками →';
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === rows.length - 1;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; i = 0; show(); });
+  $('#b', el).onclick = () => { ctx.run++; i--; show(); };
+  $('#f', el).onclick = () => { ctx.run++; i++; show(); };
+  $('#auto', el).onclick = async () => { const my = ++ctx.run; for (i = 0; i < R[k][1].length; i++) { show(); await sleep(1300); if (my !== ctx.run) return; } i = R[k][1].length - 1; };
+  show();
+});
+
+/* 18. Rate limit: симулятор + шлях у коді */
+add('ratesim', 'Rate limit', (el) => {
+  const CODE = [
+    ['async def rate_limit(request: Request, call_next: CallNext) -> Response:', ''],
+    ['    if request.method != "POST" or not request.url.path.startswith("/api/scrape"):', ''],
+    ['        return await call_next(request)', ''],
+    ['    limiter = RateLimiter(get_redis(request))', ''],
+    ['    client = request.client.host if request.client else "unknown"', ''],
+    ['    allowed, count, ttl = await limiter.hit(client, "scrape")', 'warn'],
+    ['    headers = {"X-RateLimit-Limit": str(limiter.limit),', ''],
+    ['               "X-RateLimit-Remaining": str(max(limiter.limit - count, 0))}', ''],
+    ['    if not allowed:', ''],
+    ['        logger.warning("rate limit: %s count=%s", client, count)', ''],
+    ['        return JSONResponse(status_code=429, headers={**headers, "Retry-After": str(ttl)},', 'bad'],
+    ['                            content={"detail": f"забагато запитів: … спробуй через {ttl} с"})', 'bad'],
+    ['    response = await call_next(request)', 'ok'],
+    ['    response.headers.update(headers)', ''],
+    ['    return response', ''],
+  ];
+  const PATH = { get: [0, 1, 2], ok: [0, 1, 3, 4, 5, 6, 7, 8, 12, 13, 14], no: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+  let t = 0, count = 0, exp = -1, log = [];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 3 · rate limit</p>
+    <h2>5 зборів за хвилину — і досить</h2>
+    <p class="lead">Кожен <code>POST /api/scrape</code> — сім сторінок rbc.ua. Без обмеження будь-хто може «покласти» і наш сервер, і чужий сайт.</p>
+    <p><b>Наївно:</b> словник <code>{адреса: лічильник}</code> у Python. Але в кожного процесу uvicorn свій словник, після перезапуску він порожній, і «вікно» в 60 секунд доведеться писати самому.</p>
+    <p><b>Рішення:</b> лічильник у Redis — <code>INCR rate:scrape:&lt;адреса&gt;</code> з TTL 60 с. Ключ зник — вікно почалось заново.</p>
+    <div class="stats"><div class="stat"><span class="sl">rate:scrape:127.0.0.1</span><span class="big" id="cnt">—</span></div><div class="stat"><span class="sl">TTL</span><span class="big" id="ttl">—</span></div><div class="stat"><span class="sl">Час</span><span class="big" id="tm">0 с</span></div></div>
+  </div>
+  <div class="widget">
+    <div class="controls"><button class="btn" id="post" type="button">POST /api/scrape</button><button class="btn ghost" id="get" type="button">GET /api/news</button><button class="btn ghost" id="tick" type="button">⏩ +20 с</button><button class="btn ghost" id="rs" type="button">Скинути</button></div>
+    <pre class="log" id="lg"></pre>
+    <span class="wlabel">middleware.py · rate_limit — рядки останнього запиту</span>
+    ${codeLines(CODE, 'rc')}
+  </div>`;
+  const mark = p => $$('#rc .ln', el).forEach((ln, j) => { const on = !p || PATH[p].includes(j); ln.classList.toggle('pick', !!p && on); ln.style.opacity = on ? 1 : .35; });
+  const draw = () => {
+    const alive = exp > t;
+    $('#cnt', el).textContent = alive ? count : '—';
+    $('#ttl', el).textContent = alive ? `${exp - t} с` : '—';
+    $('#tm', el).textContent = `${t} с`;
+    $('#lg', el).innerHTML = log.slice(-7).join('\n') || '<span class="dim"># натисни POST /api/scrape кілька разів</span>';
+  };
+  $('#post', el).onclick = () => {
+    if (exp <= t) { count = 0; exp = -1; }
+    count++; if (exp < 0) exp = t + 60;
+    const ttl = exp - t, ok = count <= 5, rem = Math.max(5 - count, 0);
+    log.push(ok ? `POST /api/scrape → <span class="ok">200</span>  X-RateLimit-Remaining: ${rem}` : `POST /api/scrape → <span class="bad">429</span>  Retry-After: ${ttl}  <span class="dim">«забагато запитів: 5 за 60 с; спробуй через ${ttl} с»</span>`);
+    mark(ok ? 'ok' : 'no'); draw();
+  };
+  $('#get', el).onclick = () => { log.push('GET /api/news → <span class="ok">200</span>  <span class="dim">ліміт не діє, Redis не чіпали</span>'); mark('get'); draw(); };
+  $('#tick', el).onclick = () => { t += 20; log.push(`<span class="dim"># минуло 20 с${exp > 0 && exp <= t ? ' — ключ зник, нове вікно' : ''}</span>`); draw(); };
+  $('#rs', el).onclick = () => { t = 0; count = 0; exp = -1; log = []; mark(null); draw(); };
+  mark(null); draw();
+});
+
+/* 19. Атомарність: INCR + EXPIRE */
+add('atomic', 'Rate limit', (el, ctx) => {
+  const V = {
+    old: ['Старий код (ai_bot)', [
+      ['count = await redis.incr("rate:old")      # → 1', 'rate:old = 1 · TTL -1', 'Лічильник створено. TTL поставимо наступною командою…'],
+      ['💥 процес упав (перезапуск, обрив з’єднання)', 'rate:old = 1 · TTL -1', '…але наступної команди не було. Ключ лишився <b>без TTL</b>.'],
+      ['count = await redis.incr("rate:old")      # → 2;  count == 1? ні', 'rate:old = 2 · TTL -1', 'Умова <code>count == 1</code> більше ніколи не справдиться — <code>EXPIRE</code> не викличеться.'],
+      ['… ще два запити: 3, 4', 'rate:old = 4 · TTL -1', '<code>окремо: count = 4 | TTL = -1</code> — ключ вічний. Коли лічильник перейде ліміт, клієнта <b>заблоковано назавжди</b>.'],
+    ]],
+    new: ['Новий код (news_hub)', [
+      ['await redis.set("rate:scrape:crashed", 99)   # той самий «залишок» без TTL', 'rate:scrape:crashed = 99 · TTL -1', 'Імітуємо наслідок старого збою: ключ без часу життя.'],
+      ['MULTI\nINCR   rate:scrape:crashed          → 100\nEXPIRE rate:scrape:crashed 60 NX   → True   # TTL не було — ставимо\nTTL    rate:scrape:crashed          → 60\nEXEC', 'rate:scrape:crashed = 100 · TTL 60', 'Три команди однією транзакцією. <code>NX</code> — «лише якщо TTL ще немає».'],
+      ['allowed, count, ttl = (False, 100, 60)', 'через 60 с ключ зникне сам', '<code>транзакція: count = 100 | дозволено: False | TTL = 60</code> — навіть «залишок» після збою лікується сам за хвилину.'],
+    ]],
+  };
+  let k = 'old', i = 0;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Чому одна транзакція</p>
+    <h2>INCR і EXPIRE — разом або ніяк</h2>
+    <p class="lead">Стартовий <code>ai_bot</code> робив <code>INCR</code>, а потім, якщо <code>count == 1</code>, окремо <code>EXPIRE</code>. Що буде, якщо процес упаде <b>між</b> ними?</p>
+    ${codeLines([['- count = await self._redis.incr(key)', 'bad'], ['- if count == 1:', 'bad'], ['-     await self._redis.expire(key, config.RATE_LIMIT_WINDOW)', 'bad'], ['+ async with self._redis.pipeline(transaction=True) as pipe:   # MULTI … EXEC', 'ok'], ['+     pipe.incr(key)', 'ok'], ['+     pipe.expire(key, self.window, nx=True)                     # TTL лише новому ключу', 'ok'], ['+     pipe.ttl(key)', 'ok'], ['+     count, _, ttl = await pipe.execute()', 'ok']])}
+    <p class="note">Нагадування: <code>TTL</code> повертає <code>-1</code>, якщо ключ є, але без часу життя, і <code>-2</code>, якщо ключа немає.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(V).map(([kk, v]) => `<button class="btn ghost t" data-k="${kk}" type="button">${v[0]}</button>`).join('')}</div>
+    <div class="steps" id="st"></div>
+    <pre class="log" id="cmd"></pre>
+    <p><span class="pill info" id="state"></span></p>
+    <div class="caption" id="cap"></div>
+    <div class="controls"><button class="btn ghost" id="b" type="button">← Крок</button><button class="btn" id="f" type="button">Крок →</button></div>
+  </div>`;
+  const show = () => {
+    const s = V[k][1];
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $('#st', el).innerHTML = s.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+    $('#cmd', el).textContent = s[i][0]; $('#state', el).textContent = s[i][1]; $('#cap', el).innerHTML = s[i][2];
+    $('#b', el).disabled = i === 0; $('#f', el).disabled = i === s.length - 1;
+  };
+  $$('.t', el).forEach(b => b.onclick = () => { ctx.run++; k = b.dataset.k; i = 0; show(); });
+  $('#b', el).onclick = () => { i--; show(); }; $('#f', el).onclick = () => { i++; show(); };
+  show();
+});
+
+/* 20. Фоновий збір: 202 і polling */
+add('jobs', 'Фонові задачі', (el, ctx) => {
+  const Q = '{"job_id": "31054f900216", "status": "queued", "source": "snapshot", "mode": "async",\n "news_found": 0, "news_saved": 0, "error": null,\n "created_at": "2026-12-05T00:48:45+00:00", "finished_at": null}';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Рефакторинг 4 · фоновий збір</p>
+    <h2>Відповісти одразу, працювати потім</h2>
+    <p class="lead">Живий збір — сім сторінок rbc.ua з тайм-аутом до 15 с кожна. Тримати HTTP-запит відкритим стільки часу погано: клієнт відвалиться за тайм-аутом, проксі обірве з’єднання.</p>
+    <p><b>Рішення</b> з прототипу <code>news_dashboard</code>: відповісти <b><code>202 Accepted</code></b> — «прийнято до роботи», а не «готово» — і зібрати новини <b>після</b> відповіді. Клієнт опитує статус (polling).</p>
+    <p class="tip blue">Статус — hash у Redis <code>job:&lt;id&gt;</code> з TTL на добу. Новини — в PostgreSQL. Статус можна втратити без шкоди.</p>
+  </div>
+  <div class="widget">
+    <div class="controls"><button class="btn ghost" id="sync" type="button">Синхронно: POST /api/scrape</button><button class="btn" id="bg" type="button">Фоном: POST /api/scrape/jobs</button></div>
+    <div class="stats"><div class="stat"><span class="sl">Клієнт чекає відповідь</span><span class="big" id="wait">—</span></div><div class="stat"><span class="sl">Статус задачі</span><span class="big" id="stt" style="font-size:30px">—</span></div></div>
+    <pre class="log" id="lg"></pre>
+    <div class="caption" id="cap">Порівняй два способи. Час умовний — щоб було видно різницю.</div>
+  </div>`;
+  const out = s => { $('#lg', el).innerHTML = s; };
+  $('#sync', el).onclick = async () => {
+    const my = ++ctx.run; let txt = 'POST /api/scrape  {"source": "live"}\n';
+    $('#stt', el).textContent = '—';
+    for (let p = 1; p <= 7; p++) {
+      $('#wait', el).textContent = `${p * 2} с…`; txt += `<span class="dim">  … сторінка ${p}/7 rbc.ua</span>\n`; out(txt);
+      $('#cap', el).innerHTML = 'Клієнт <b>висить</b> на з’єднанні, поки сервер завантажує сторінки.';
+      await sleep(600); if (my !== ctx.run) return;
+    }
+    out(txt + '<span class="ok">← 200 OK</span>  {"news_found": …, "news_saved": …}');
+    $('#cap', el).innerHTML = 'Відповідь прийшла лише після всього збору. На повільній мережі — десятки секунд.';
+  };
+  $('#bg', el).onclick = async () => {
+    const my = ++ctx.run;
+    $('#wait', el).textContent = '≈ 2 мс';
+    let txt = `POST /api/scrape/jobs  {"source": "snapshot"}\n<span class="ok">← 202 Accepted</span>\n${esc(Q)}\n`;
+    out(txt); $('#stt', el).textContent = 'queued';
+    $('#cap', el).innerHTML = '<b>202</b> одразу: задачу створено в Redis зі статусом <code>queued</code>, збір ще не почався.';
+    const P = [['running', 'BackgroundTasks запустив <code>run_scrape_job</code> після відповіді: статус <code>running</code>.'], ['running', 'Збір триває. Клієнт тим часом вільний — може показати «збираємо…».'], ['done', 'Готово: своя сесія бази, COMMIT, нова версія кешу, статус <code>done</code>.']];
+    for (const [s, c] of P) {
+      await sleep(1300); if (my !== ctx.run) return;
+      txt += `GET /api/scrape/jobs/31054f900216 → 200  status: <span class="${s === 'done' ? 'ok' : 'warn'}">${s}</span>\n`;
+      out(txt); $('#stt', el).textContent = s; $('#cap', el).innerHTML = c;
+    }
+    out(txt + '<span class="dim">{"status": "done", "news_found": 168, "news_saved": 168, "error": null, …}\n\nHGETALL job:31054f900216\n  status → "done"   news_found → "168"   news_saved → "168"</span>');
+  };
+});
+
+/* 21. run_scrape_job: шлях у коді */
+add('jobcode', 'Фонові задачі', (el) => {
+  const CODE = [
+    ['async def run_scrape_job(job_id, collect, redis, session_factory) -> None:', '', 'done fail'],
+    ['    """Виконується ПІСЛЯ відповіді клієнту (BackgroundTasks)."""', 'dim', 'done fail'],
+    ['    jobs = JobStore(redis)', '', 'done fail'],
+    ['    await jobs.update(job_id, status="running")', '', 'done fail'],
+    ['    try:', '', 'done fail'],
+    ['        outcome = await collect()', '', 'done fail'],
+    ['        valid, _ = validate_news(outcome.news)', '', 'done fail'],
+    ['        async with session_factory() as session:          # своя сесія: сесія запиту вже закрита', 'warn', 'done fail'],
+    ['            saved = await NewsRepository(session).add_many(valid)', '', 'done fail'],
+    ['            await session.commit()', '', 'done'],
+    ['        await NewsCache(redis).invalidate()                # після COMMIT', 'ok', 'done'],
+    ['        await jobs.update(job_id, status="done", news_found=len(outcome.news),', '', 'done'],
+    ['                          news_saved=saved, finished_at=_now())', '', 'done'],
+    ['    except Exception as error:                             # задачу ніхто не чекає', '', 'fail'],
+    ['        logger.exception("scrape job %s failed", job_id)', '', 'fail'],
+    ['        await jobs.update(job_id, status="failed", error=f"{type(error).__name__}: {error}",', 'bad', 'fail'],
+    ['                          finished_at=_now())', 'bad', 'fail'],
+  ];
+  const O = {
+    done: ['Успіх', '<span class="pill ok">status: done · news_found: 168 · news_saved: 168</span>', 'Своя сесія → COMMIT → <b>потім</b> нова версія кешу (той самий порядок, що в middleware) → статус <code>done</code>.'],
+    fail: ['Виняток під час запису', '<span class="pill bad">status: failed · error: "&lt;тип&gt;: &lt;текст&gt;"</span>', 'Наприклад, база недоступна саме під час <code>add_many</code>. У фоні виняток ніхто не побачить — тому він стає статусом <code>failed</code> з текстом і рядком у журналі.'],
+  };
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Шлях у коді · jobs.py</p>
+    <h2>Фонова задача: що виконується</h2>
+    <p class="lead">Ендпоінт лише створює задачу і віддає 202. Усю роботу робить <code>run_scrape_job</code> — уже після відповіді.</p>
+    ${codeLines([['@app.post("/api/scrape/jobs", status_code=202, response_model=JobStatus)', 'dim'], ['async def start_scrape_job(request, background, redis, scrapers, session_factory):', ''], ['    job = await JobStore(redis).create(request.source, request.mode)   # queued', ''], ['    background.add_task(run_scrape_job, job.job_id,', 'warn'], ['                        lambda: collect(request, scrapers), redis, session_factory)', 'warn'], ['    return job                                                          # 202 — одразу', 'ok']])}
+    <div id="res"></div>
+    <div class="caption" id="cap"></div>
+  </div>
+  <div class="widget">
+    <div class="tabs">${Object.entries(O).map(([k, v]) => `<button class="btn ghost t" data-k="${k}" type="button">${v[0]}</button>`).join('')}</div>
+    <span class="wlabel">news_hub/jobs.py · run_scrape_job</span>
+    ${codeLines(CODE.map(c => [c[0], c[1]]), 'jc')}
+  </div>`;
+  const show = k => {
+    $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+    $$('#jc .ln', el).forEach((ln, j) => { const on = CODE[j][2].split(' ').includes(k); ln.classList.toggle('pick', on); ln.style.opacity = on ? 1 : .35; });
+    $('#res', el).innerHTML = `<p>${O[k][1]}</p>`; $('#cap', el).innerHTML = O[k][2];
+  };
+  $$('.t', el).forEach(b => b.onclick = () => show(b.dataset.k)); show('done');
+});
+
+/* 22. Знайди помилку: сесія запиту у фоні */
+add('findbug', 'Фонові задачі', (el) => {
+  const OPTS = [
+    ['задача: done, 168 · у базі: 168', false],
+    ['задача: done, 168 · у базі: 0', true],
+    ['задача: failed · у базі: 0', false],
+    ['клієнт отримує 500', false],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Знайди помилку</p>
+    <h2>Задача каже «збережено 168». А в базі?</h2>
+    <p class="lead">Колега вирішив, що окрема <code>session_factory</code> — зайве ускладнення, і передав у фонову задачу <b>репозиторій запиту</b> — як прототип <code>news_dashboard</code> передавав <code>db</code>.</p>
+    ${codeLines([['async def scrape_in_background(repo: NewsRepository, jobs: JobStore, job_id: str) -> None:', ''], ['    valid, _ = validate_news(load_snapshot())', ''], ['    saved = await repo.add_many(valid)', 'bad'], ['    await jobs.update(job_id, status="done", news_saved=saved)', ''], ['', ''], ['@app.post("/api/scrape/jobs-buggy", status_code=202)', 'dim'], ['async def start_buggy(background: BackgroundTasks, repo: RepoDep, redis: RedisDep):', ''], ['    job = await JobStore(redis).create("snapshot", "async")', ''], ['    background.add_task(scrape_in_background, repo, JobStore(redis), job.job_id)', 'bad'], ['    return {"job_id": job.job_id}', '']])}
+  </div>
+  <div class="widget">
+    <span class="wlabel">🔮 Що виведе перевірка після DELETE /api/news і запуску задачі?</span>
+    <div class="opts">${OPTS.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o[0])}</button>`).join('')}</div>
+    <div id="why" class="fb"></div>
+  </div>`;
+  $$('.opt', el).forEach(b => b.onclick = () => {
+    $$('.opt', el).forEach((x, n) => { x.classList.toggle('right', OPTS[n][1]); x.classList.remove('wrong'); });
+    if (!OPTS[+b.dataset.j][1]) b.classList.add('wrong');
+    $('#why', el).innerHTML = `<pre class="log"><span class="dim"># справжній вивід з уроку</span>
+задача: {'status': 'done', 'news_saved': 168}
+у базі: {'count': 0}</pre>
+    <ol>
+      <li>Фонова задача виконується <b>після</b> відповіді. На той момент <code>get_db</code> уже зробив COMMIT і закрив сесію.</li>
+      <li>Закриту <code>AsyncSession</code> можна використати знову: вона тихо відкриває <b>нову</b> транзакцію. INSERT виконується, <code>RETURNING</code> повертає 168 id…</li>
+      <li>…але COMMIT цієї транзакції ніхто не робить. З’єднання висить «idle in transaction», потім транзакція відкочується.</li>
+    </ol>
+    <p class="tip">Найгірший вид помилки: <b>жодного винятку</b>, статус <code>done</code> — а даних немає. Правило: у фон — лише незмінні дані (id, параметри) і <code>session_factory</code>; задача сама відкриває сесію і сама робить COMMIT.</p>`;
+  });
+});
+
+/* 23. Типові помилки */
+add('mistakes', 'Помилки й налагодження', (el) => {
+  const M = [
+    ['🕰️ Застарілі дані', 'Версію кешу збільшують до COMMIT; або TTL — година; або закешували 404 («новини 170 немає»).', 'Інвалідація після COMMIT (middleware), короткий TTL, <b>404 не кешуємо</b> — інакше щойно створена новина 60 с «не існує».'],
+    ['👤 Ключ без користувача', 'Уяви майбутній <code>GET /api/me/saved</code> («мої збережені»). Ключ лише з параметрів — <code>news:v3:saved:&lt;хеш&gt;</code>. Оля відкрила першою — Петро бачить Олині новини.', 'Усе, від чого залежить відповідь, — у ключ: <code>cache.key("saved", {"user": user.id, …})</code>. Або особисте не кешувати взагалі. (У <code>news_hub</code> поки немає користувачів — це приклад на майбутнє.)'],
+    ['🧠 Кеш у пам’яті процесу', 'Словник у Python або Django <code>LocMemCache</code> + <code>uvicorn --workers 4</code> = чотири різні кеші й чотири різні лічильники.', 'Спільне сховище — Redis. Наступний екран показує, що саме ламається.'],
+    ['🔍 KEYS у продакшні', '<code>KEYS news:*</code> перебирає всі ключі й блокує Redis для всіх клієнтів.', 'Версія в ключі замість видалення за шаблоном. Для обходу ключів — <code>SCAN</code>.'],
+    ['⚡ INCR і EXPIRE окремо', 'Збій між командами — ключ без TTL, клієнт заблокований назавжди.', '<code>pipeline(transaction=True)</code> + <code>EXPIRE … NX</code>.'],
+    ['🧵 Сесія запиту у фоні', 'Задача звітує «done, 168», а в базі 0.', 'У фон — <code>session_factory</code>; своя сесія, свій COMMIT.'],
+    ['🔀 Ліміт за проксі', 'За nginx <code>request.client.host</code> — адреса nginx. Усі клієнти ділять один ліміт 5 на хвилину.', 'Адреса з <code>X-Forwarded-For</code> — лише від довіреного проксі (урок 47).'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Типові помилки</p>
+    <h2>Сім способів зламати кеш і ліміти</h2>
+    <p class="lead">Жодна з цих помилок не дає винятку. Сервер відповідає 200 — просто <b>неправильними</b> даними або не тим людям. Тому їх варто знати в обличчя.</p>
+    <p>Натисни картку — побачиш, як це виправити.</p>
+  </div>
+  <div class="widget">
+    <div class="cards">${M.map((m, i) => `<button type="button" class="card pickable" data-i="${i}"><h3>${m[0]}</h3><span class="note">${m[1]}</span><span class="fix"></span></button>`).join('')}</div>
+  </div>`;
+  $$('.card.pickable', el).forEach(c => c.onclick = () => {
+    c.classList.toggle('sel');
+    $('.fix', c).innerHTML = c.classList.contains('sel') ? `<span class="pop">✔ ${M[+c.dataset.i][2]}</span>` : '';
+  });
+});
+
+/* 24. Чотири процеси: локальний кеш vs Redis */
+add('workers', 'Помилки й налагодження', (el) => {
+  let mode, W, db, next, stale, dbq, log;
+  const reset = m => { mode = m; W = [0, 1, 2, 3].map(() => ({ ver: 1, cache: null, rate: 0 })); db = 168; next = 0; stale = 0; dbq = 0; log = []; };
+  const shared = { ver: 1, cache: null, rate: 0 };
+  reset('local');
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Помилка · кеш у пам’яті процесу</p>
+    <h2>Чотири процеси — чотири кеші</h2>
+    <p class="lead">У продакшні запускають кілька процесів: <code>uvicorn news_hub.api:app --workers 4</code>. Запити розподіляються між ними. А словник у пам’яті — <b>у кожного свій</b>.</p>
+    <p>Зроби кілька GET, потім POST — і знову GET. Порахуй застарілі відповіді. Потім перемкни на Redis.</p>
+    <p class="note">Те саме з Django <code>LocMemCache</code>: документація Django прямо каже, що він окремий для кожного процесу.</p>
+    <div class="stats"><div class="stat"><span class="sl">Запитів до бази</span><span class="big" id="dq">0</span></div><div class="stat"><span class="sl">Застарілих відповідей</span><span class="big" id="sl">0</span></div></div>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost md" data-m="local" type="button">dict у кожному процесі</button><button class="btn ghost md" data-m="redis" type="button">спільний Redis</button></div>
+    <div class="workers" id="wk"></div>
+    <div class="controls"><button class="btn" id="get" type="button">GET /api/news/stats</button><button class="btn ghost" id="post" type="button">POST /api/news</button><button class="btn ghost" id="scr" type="button">POST /api/scrape</button></div>
+    <pre class="log" id="lg"></pre>
+  </div>`;
+  const store = w => mode === 'redis' ? shared : W[w];
+  const draw = cur => {
+    $$('.md', el).forEach(b => b.classList.toggle('sel', b.dataset.m === mode));
+    $('#wk', el).innerHTML = W.map((_, i) => { const s = store(i); const c = s.cache && s.cache.ver === s.ver ? `total = ${s.cache.total}` : '—'; return `<div class="wk ${i === cur ? 'on' : ''}"><b>процес ${i + 1}</b><span class="mono">кеш: ${c}</span><span class="mono">ліміт: ${s.rate} / 5</span></div>`; }).join('');
+    $('#dq', el).textContent = dbq; $('#sl', el).textContent = stale;
+    $('#lg', el).innerHTML = log.slice(-6).join('\n') || `<span class="dim"># ${mode === 'redis' ? 'усі процеси читають один Redis' : 'кожен процес має свій словник'}</span>`;
+  };
+  const pick = () => { const w = next; next = (next + 1) % 4; return w; };
+  $('#get', el).onclick = () => {
+    const w = pick(), s = store(w);
+    if (s.cache && s.cache.ver === s.ver) {
+      const old = s.cache.total !== db; if (old) stale++;
+      log.push(`процес ${w + 1}: GET → <span class="ok">HIT</span> total = ${s.cache.total}${old ? ' <span class="bad">← застаріло! у базі ' + db + '</span>' : ''}`);
+    } else { dbq++; s.cache = { ver: s.ver, total: db }; log.push(`процес ${w + 1}: GET → <span class="warn">MISS</span> SELECT → total = ${db}`); }
+    draw(w);
+  };
+  $('#post', el).onclick = () => {
+    const w = pick(), s = store(w); db++; dbq++; s.ver++;
+    log.push(`процес ${w + 1}: POST → 201, total у базі = ${db}; ${mode === 'redis' ? 'INCR news:version — бачать усі' : '<span class="bad">версію змінено лише в процесі ' + (w + 1) + '</span>'}`);
+    draw(w);
+  };
+  $('#scr', el).onclick = () => {
+    const w = pick(), s = store(w); s.rate++;
+    const ok = s.rate <= 5;
+    log.push(`процес ${w + 1}: POST /api/scrape → ${ok ? '<span class="ok">200</span>' : '<span class="bad">429</span>'}  лічильник ${mode === 'redis' ? 'спільний' : 'процесу ' + (w + 1)} = ${s.rate}`);
+    draw(w);
+  };
+  $$('.md', el).forEach(b => b.onclick = () => { shared.ver = 1; shared.cache = null; shared.rate = 0; reset(b.dataset.m); draw(-1); });
+  draw(-1);
+});
+
+/* 25. Як дивитись, що відбувається */
+add('debug', 'Помилки й налагодження', (el) => {
+  const C = [
+    ['curl -i "http://127.0.0.1:8000/api/news?lang=uk&limit=3"', 'HTTP/1.1 200 OK\ncontent-type: application/json\nx-cache: HIT\nx-request-id: 366cfedf\nx-process-time: 1.3ms\n\n[…]', 'Заголовки — перше, куди дивитись: <code>X-Cache</code> скаже, звідки відповідь, <code>X-Request-ID</code> — що шукати в журналі.'],
+    ['журнал сервера (uvicorn)', '00:48:45 INFO news_hub: 008be1e6 GET /api/news → 200 4.4 ms\n00:48:45 INFO news_hub: 366cfedf GET /api/news → 200 1.3 ms\n00:48:45 WARNING news_hub: rate limit: testclient count=6\n00:48:45 INFO news_hub: 4b93155b POST /api/scrape → 429 0.5 ms', 'Один рядок на запит — від <code>request_context</code>. MISS помітно повільніший за HIT. (Вивід з прогону через TestClient, тому адреса — <code>testclient</code>.)'],
+    ['redis-cli GET news:version', '"2"', 'Поточна версія кешу. Кожен успішний запис збільшує її на 1.'],
+    ['redis-cli TTL news:v1:list:f0f06916a656', '(integer) 42', 'Скільки секунд лишилось. <code>-1</code> — ключ без TTL (підозріло для кешу й лімітів!), <code>-2</code> — ключа немає.'],
+    ['redis-cli KEYS "news:v[0-9]*"', '1) "news:v1:list:c2e167a04a88"\n2) "news:v1:list:f0f06916a656"', 'Лише локально й для навчання. У продакшні — <code>SCAN</code>, бо <code>KEYS</code> блокує Redis.'],
+    ['redis-cli GET rate:scrape:127.0.0.1', '"6"', 'Лічильник ліміту для адреси. Скинути вручну (як у демо уроку): <code>DEL rate:scrape:127.0.0.1</code>.'],
+    ['redis-cli HGETALL job:31054f900216', '1) "job_id"      2) "31054f900216"\n3) "status"      4) "done"\n5) "source"      6) "snapshot"\n7) "news_found"  8) "168"\n…', 'Статус фонової задачі. У Redis усе — рядки; <code>JobStatus</code> (Pydantic) перетворює їх назад на числа.'],
+  ];
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Налагодження</p>
+    <h2>Як побачити кеш і ліміти своїми очима</h2>
+    <p class="lead">Коли «щось не оновлюється» або «мене не пускає», не вгадуй — подивись. Три джерела правди: <b>заголовки відповіді</b>, <b>журнал</b> і <b>сам Redis</b>.</p>
+    <p class="tip">Порядок: заголовок <code>X-Cache</code> → рядок журналу за <code>X-Request-ID</code> → <code>redis-cli</code>: версія, TTL, лічильник.</p>
+    <p class="note">У Docker: <code>docker compose exec redis redis-cli</code>. Ключ <code>news:version</code> TTL не має — він живе завжди.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Натисни команду</span>
+    <table class="tbl"><tbody>${C.map((c, i) => `<tr class="click" data-i="${i}"><td class="mono">${esc(c[0])}</td></tr>`).join('')}</tbody></table>
+    <pre class="log" id="out"><span class="dim">… натисни рядок</span></pre>
+    <div class="caption" id="cap"></div>
+  </div>`;
+  $$('tr.click', el).forEach(tr => tr.onclick = () => { $$('tr.click', el).forEach(x => x.classList.toggle('sel', x === tr)); const c = C[+tr.dataset.i]; $('#out', el).textContent = c[1]; $('#cap', el).innerHTML = c[2]; });
+});
+
+/* 26. Поглиблення: фіксоване vs ковзне вікно */
+add('sliding', 'Поглиблення', (el, ctx) => {
+  const T = [0, 1900, 1950, 2050, 2100, 2150], MAX = 2400;
+  const FIX = [true, true, true, true, true, true], SLI = [true, true, true, true, false, false];
+  const CF = ['0 мс: перший запит створює ключ з TTL 2 с. count = 1 ✅', '1900 мс: count = 2 ✅', '1950 мс: count = 3 ✅ — ліміт вичерпано', '2050 мс: ключ зник о 2000 мс → нове вікно, count = 1 ✅', '2100 мс: count = 2 ✅', '2150 мс: count = 3 ✅ — за 250 мс (1900–2150) пройшло <b>5</b> запитів при ліміті 3 за 2 с!'];
+  const CS = ['0 мс: у вікні (−2000, 0] — 1 запит ✅', '1900 мс: у вікні 2 ✅', '1950 мс: у вікні 3 ✅', '2050 мс: запит з 0 мс випав з вікна (50, 2050] → у вікні 3 ✅', '2100 мс: у вікні 4 ❌', '2150 мс: у вікні 5 (відхилені теж рахуються) ❌ — за будь-які 2 с пройшло не більше 3.'];
+  let k = 'fix';
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · rate limit</p>
+    <h2>Фіксоване вікно проти ковзного</h2>
+    <p class="lead">У docstring <code>ai_bot</code> алгоритм названо «Sliding Window Counter», але <code>INCR</code> + TTL — це <b>фіксоване</b> вікно: лічильник обнуляється разом із ключем. На межі двох вікон можна пройти майже вдвічі більше.</p>
+    <p>На сторінці уроку виміряли: ліміт 3 за 2 с, запит кожні 50 мс — <b>5 запитів за 0,5 с</b>.</p>
+    <p><b>Ковзне вікно</b> рахує запити за останні <code>window</code> мс на sorted set (урок 31): бал — час запиту.</p>
+    ${codeLines([['async with redis.pipeline(transaction=True) as pipe:', ''], ['    pipe.zremrangebyscore(key, 0, now_ms - window_ms)   # прибрати старі', ''], ['    pipe.zadd(key, {uuid.uuid4().hex: now_ms})           # додати поточний', ''], ['    pipe.zcard(key)                                      # скільки у вікні', 'ok'], ['    pipe.pexpire(key, window_ms)', ''], ['    _, _, count, _ = await pipe.execute()', ''], ['return count <= limit', 'ok']])}
+    <p class="note">Це «Спробуй самостійно» уроку і вправа 9 ноутбука. Для захисту від спаму зборами фіксованого вікна досить — простота важить більше.</p>
+  </div>
+  <div class="widget">
+    <div class="tabs"><button class="btn ghost t" data-k="fix" type="button">Фіксоване (INCR + TTL)</button><button class="btn ghost t" data-k="sli" type="button">Ковзне (sorted set)</button></div>
+    <span class="wlabel">Ліміт 3 за 2000 мс · запити на 0, 1900, 1950, 2050, 2100, 2150 мс</span>
+    <div class="wtrack" id="tr"><div class="wwin" id="win"></div>${T.map(t => `<div class="wmark" style="left:${3 + t / MAX * 94}%"><span>${t}</span></div>`).join('')}</div>
+    <div class="caption" id="cap">Натисни «Програти».</div>
+    <div class="controls"><button class="btn" id="go" type="button">Програти</button></div>
+  </div>`;
+  const pos = t => 3 + Math.max(0, Math.min(MAX, t)) / MAX * 94;
+  const play = async () => {
+    const my = ++ctx.run, marks = $$('.wmark', el), R = k === 'fix' ? FIX : SLI, C = k === 'fix' ? CF : CS, win = $('#win', el);
+    marks.forEach(m => m.classList.remove('ok', 'bad'));
+    for (let i = 0; i < T.length; i++) {
+      const t = T[i];
+      const [a, b] = k === 'fix' ? (t < 2000 ? [0, 2000] : [2050, 4050]) : [t - 2000, t];
+      win.style.left = pos(a) + '%'; win.style.width = (pos(b) - pos(a)) + '%';
+      marks[i].classList.add(R[i] ? 'ok' : 'bad');
+      $('#cap', el).innerHTML = C[i];
+      await sleep(1400); if (my !== ctx.run) return;
+    }
+  };
+  const sel = kk => { ctx.run++; k = kk; $$('.t', el).forEach(b => b.classList.toggle('sel', b.dataset.k === k)); $$('.wmark', el).forEach(m => m.classList.remove('ok', 'bad')); $('#win', el).style.width = '0'; $('#cap', el).textContent = 'Натисни «Програти».'; };
+  $$('.t', el).forEach(b => b.onclick = () => sel(b.dataset.k));
+  $('#go', el).onclick = play;
+  sel('fix');
+});
+
+/* 27. Поглиблення: продакшн */
+add('production', 'Поглиблення', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · продакшн</p>
+    <h2>Що зміниться на справжньому сервері</h2>
+    <p class="lead">Код уроку вже готовий до кількох процесів: кеш, ліміти й статуси — у спільному Redis. Але є три речі, які з’являться пізніше.</p>
+    <table class="tbl"><thead><tr><th>Зараз</th><th>Пізніше</th></tr></thead><tbody>
+      <tr><td><code>request.client.host</code></td><td>за nginx — <code>X-Forwarded-For</code> лише від довіреного проксі (урок 47)</td></tr>
+      <tr><td><code>BackgroundTasks</code> у тому самому процесі</td><td>окремий worker і черга в Redis — Celery, RQ, arq (уроки 49–50). Задача BackgroundTasks <b>пропаде</b>, якщо процес перезапуститься</td></tr>
+      <tr><td>Redis з <code>docker compose up -d redis</code></td><td>Redis/Valkey у Compose поруч з API і PostgreSQL (49–50)</td></tr>
+      <tr><td>fakeredis у тестах</td><td>ті самі тести на справжньому Redis: <code>TEST_REDIS_URL=redis://localhost:6379/15</code></td></tr>
+    </tbody></table>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Redis проти PostgreSQL: хто за що відповідає</span>
+    <pre class="log">  клієнт ──▶ <span class="warn">middleware</span>: id, час, 429, версія кешу
+                 │
+                 ▼
+             <span class="ok">ендпоінт</span> ── hit ──▶ <span class="warn">Redis</span>   кеш (60 с), ліміти (60 с),
+                 │                     статуси задач (доба)
+                 │ miss / запис         <span class="dim">можна втратити</span>
+                 ▼
+          <span class="ok">NewsRepository</span> ──▶ <span class="warn">PostgreSQL</span>   новини
+                 ▲                     <span class="dim">не можна втратити</span>
+          <span class="ok">run_scrape_job</span> (після відповіді, своя сесія)</pre>
+    <p class="tip green">Перевірка: зупини Redis і подумай, що втратиться. Кеш — перерахується. Ліміти — почнуться з нуля. Статуси задач — шкода, але не критично. <b>Новини — ні</b>: вони в базі.</p>
+    <pre class="raw"><span class="dim">$</span> pytest -q -p no:cacheprovider
+41 passed in 1.93s
+<span class="dim">$</span> mypy --strict news_hub
+Success: no issues found in 12 source files</pre>
+    <p class="note">9 нових тестів у <code>tests/test_redis.py</code>: hit/miss, інвалідація і її відсутність після 409, заголовки, 429, «ключ без TTL лікується», фоновий збір done/failed, 404 задачі. Час — приклад.</p>
+  </div>`;
+});
+
+/* 28. Поглиблення: а як у Django */
+add('django', 'Поглиблення', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Поглиблення · а як це в Django</p>
+    <h2>Ті самі ідеї — інші інструменти</h2>
+    <p class="lead">У Django-проєкті нотаток (уроки 34–36) ті самі задачі розв’язують вбудованими засобами. Ідеї ті самі: шари навколо запиту, спільний кеш, лічильники, фон.</p>
+    <p class="note">Повна таблиця відповідностей — ${book('reference/django_to_fastapi/#middleware', 'Від Django до FastAPI')} у книзі FastAPI.</p>
+  </div>
+  <div class="widget">
+    <table class="tbl"><thead><tr><th>Тема</th><th>У Django</th><th>Де читати</th></tr></thead><tbody>
+      <tr><td>Middleware</td><td><code>MIDDLEWARE = [...]</code> у <code>settings.py</code>; на запит — зверху вниз</td><td>${dj('07_auth_and_security/django_security_architecture_full/', 'Порядок Middleware')}<br>${dj('02_django_core/request_lifecycle/', 'Request Lifecycle')}</td></tr>
+      <tr><td>Кеш у Redis</td><td>вбудований cache framework: <code>CACHES</code>, <code>cache_page</code>, <code>cache.get/set</code> з Redis-бекендом</td><td>окремого розділу в книзі немає</td></tr>
+      <tr><td>Rate limit</td><td>DRF throttling (<code>DEFAULT_THROTTLE_RATES</code>) → 429</td><td>${dj('06_application_architecture/drf_rest_api_full/', 'DRF: throttling')}</td></tr>
+      <tr><td>Фонові задачі</td><td>Celery + Redis (або <code>django-tasks</code>), а не <code>BackgroundTasks</code></td><td>${dj('tutorials/08_background_tasks/', 'Крок 8. Background Tasks')}<br>${dj('06_application_architecture/django_tasks_full/', 'Celery Tasks')}</td></tr>
+    </tbody></table>
+    <p class="tip blue">Порядок у Django протилежний за записом: у <code>MIDDLEWARE</code> <b>перший у списку — зовнішній</b>. У FastAPI через <code>app.middleware</code> — <b>останній зареєстрований — зовнішній</b>. Ідея цибулі та сама.</p>
+  </div>`;
+});
+
+/* 29. Що далі */
+add('route', 'Що далі · перевір себе', (el) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Що далі</p>
+    <h2>Куди рухається news_hub</h2>
+    <p class="lead">Цей урок — <b>огляд</b>. Повний шлях, де ти збираєш той самий код крок за кроком, — у книзі <a href="${TUT}" target="_blank" rel="noopener"><b>News Hub: FastAPI Zero to Hero</b></a>, крок 4.</p>
+    <p>Ноутбук заняття працює без сервера Redis — на <code>fakeredis</code> у пам’яті. Вправи: заголовки middleware, порядок шарів, hit/miss, ключі, інвалідація, 429, ключ без TTL, фоновий збір, ковзне вікно, «знайди помилку».</p>
+    <p class="tip green">Практика уроку: кеш для <code>GET /api/news/{news_id}</code> (404 не кешувати!), <code>NEWS_CACHE_TTL</code> зі змінної середовища, окремий ліміт <code>"create"</code> для <code>POST /api/news</code> — 30 за хвилину.</p>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Наступні кроки курсу</span>
+    <div class="route">
+      <span class="ls">41</span><span>Автентифікація й безпека — Django-гілка, нотатки</span>
+      <span class="ls">42</span><span>Тести API news_hub на тестовій базі, з підміною мережі</span>
+      <span class="ls">44</span><span>Gemini: підсумок, категорія, тональність</span>
+      <span class="ls">47</span><span>Rate limit і проксі, <code>X-Forwarded-For</code></span>
+      <span class="ls">48</span><span>Telegram-бот</span>
+      <span class="ls">49–51</span><span>Docker, Compose, worker і черга, CI/CD</span>
+    </div>
+    <span class="wlabel">Де читати в книзі</span>
+    <table class="tbl"><thead><tr><th>Тема</th><th>Практика</th><th>Як працює</th></tr></thead><tbody>
+      <tr><td>Middleware</td><td>${book('tutorials/04_middleware_redis/middleware/', '4 · Middleware')}</td><td>${book('06_middleware_cache_jobs/middleware/', 'Middleware')}, ${book('06_middleware_cache_jobs/cors/', 'CORS')}</td></tr>
+      <tr><td>Кеш</td><td>${book('tutorials/04_middleware_redis/cache/', '4 · Кеш стрічки в Redis')}</td><td>${book('06_middleware_cache_jobs/redis_basics/', 'Redis для API')}, ${book('06_middleware_cache_jobs/caching/', 'Стратегії кешу')}</td></tr>
+      <tr><td>Rate limit</td><td>${book('tutorials/04_middleware_redis/rate_limit/', '4 · Rate limit')}</td><td>${book('06_middleware_cache_jobs/rate_limiting/', 'Rate limit')}</td></tr>
+      <tr><td>Фоновий збір</td><td>${book('tutorials/04_middleware_redis/background_jobs/', '4 · Фоновий збір')}</td><td>${book('06_middleware_cache_jobs/background_jobs/', 'Фонові задачі й черги')}</td></tr>
+    </tbody></table>
+    <p class="note">Порядок читання: ${book('tutorials/04_middleware_redis/', 'Крок 4')} → ${book('tutorials/04_middleware_redis/checkpoint/', 'контрольна точка')} → ${book('06_middleware_cache_jobs/', 'Частина VI')}.</p>
+  </div>`;
+});
+
+/* 30. Квіз */
+add('quiz', 'Що далі · перевір себе', (el) => {
+  const Q = [
+    ['api.py реєструє invalidate_cache, потім rate_limit, потім request_context. Хто першим побачить запит?', ['invalidate_cache', 'rate_limit', 'request_context', 'ендпоінт'], 2, 'Останній зареєстрований — зовнішній. Запит: request_context → rate_limit → invalidate_cache → ендпоінт; відповідь — навпаки.'],
+    ['Що станеться, якщо middleware не викличе call_next?', ['Помилка 500', 'Ендпоінт не виконається, клієнт отримає те, що поверне middleware', 'FastAPI викличе ендпоінт сам', 'Запит зависне'], 1, 'Так працює rate limit: при перевищенні він сам повертає 429, і ні ендпоінт, ні база не задіяні.'],
+    ['Чому в кеші зберігаємо готовий JSON, а не об’єкти NewsRow?', ['Так швидше пише Redis', 'Redis зберігає рядки; NewsRow прив’язаний до сесії, а готовий JSON віддаємо без бази й Pydantic', 'Так вимагає FastAPI', 'Щоб займати менше місця'], 1, 'При HIT ми повертаємо рядок як є через <code>cached_json</code>.'],
+    ['?lang=uk&limit=3 і ?limit=3&lang=uk — скільки записів у кеші?', ['Два', 'Один', 'Жодного', 'Залежить від TTL'], 1, 'Параметри серіалізуються з <code>sort_keys=True</code> — однаковий JSON, однаковий хеш.'],
+    ['Чому news:version збільшує middleware, а не ендпоінт?', ['Так коротше', 'COMMIT робить get_db після ендпоінта; версія до COMMIT дає паралельному GET закешувати старе під новою версією', 'Ендпоінт не має доступу до Redis', 'Через CORS'], 1, 'Middleware бачить відповідь уже після COMMIT (<code>scope="function"</code>).'],
+    ['POST /api/news повернув 409. Що з кешем?', ['Версія +1', 'Кеш очищено повністю', 'Нічого — наступний GET буде HIT', 'Ключі видалено за шаблоном'], 2, 'Умова <code>status_code &lt; 400</code> хибна: нічого не змінилось — і кеш лишається.'],
+    ['Старий ai_bot: процес упав між INCR і EXPIRE. Що з клієнтом?', ['Нічого, ключ зникне за 60 с', 'Ключ без TTL; коли лічильник перейде ліміт — блок назавжди', 'Redis сам поставить TTL', '500'], 1, '<code>TTL = -1</code>, а <code>count == 1</code> більше не трапиться. Тому <code>pipeline(transaction=True)</code> + <code>EXPIRE … NX</code>.'],
+    ['Фонова задача використала сесію з запиту. Що побачимо?', ['Виняток у журналі', 'status: done, news_saved: 168 — а в базі 0', '500 клієнту', 'Усе збережеться'], 1, 'Сесію вже закрив get_db; нову транзакцію ніхто не закомітить. Жодної помилки — найгірший вид бага.'],
+  ];
+  let i = 0, score = 0, answered = false;
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Перевір себе</p>
+    <h2>Вісім питань</h2>
+    <p class="lead">Спершу відповідь — потім пояснення.</p>
+    <div class="stats"><div class="stat"><span class="sl">Правильно</span><span class="big" id="sc">0 / ${Q.length}</span></div></div>
+  </div>
+  <div class="widget">
+    <span class="wlabel" id="qn"></span>
+    <p class="q" id="qq"></p>
+    <div class="opts" id="qo"></div>
+    <p class="fb" id="fb"></p>
+    <div class="controls"><button class="btn" id="qnext" type="button">Наступне питання</button></div>
+  </div>`;
+  const show = () => {
+    answered = false;
+    const [q, opts] = Q[i];
+    $('#qn', el).textContent = `Питання ${i + 1} / ${Q.length}`;
+    $('#qq', el).textContent = q;
+    $('#qo', el).innerHTML = opts.map((o, j) => `<button type="button" class="opt" data-j="${j}">${esc(o)}</button>`).join('');
+    $('#fb', el).textContent = '';
+    $('#qnext', el).disabled = true;
+    $('#qnext', el).textContent = i === Q.length - 1 ? 'Пройти ще раз' : 'Наступне питання';
+    $$('.opt', el).forEach(b => b.onclick = () => {
+      if (answered) return; answered = true;
+      const j = +b.dataset.j, ok = j === Q[i][2];
+      if (ok) score++;
+      $$('.opt', el).forEach((x, n) => { if (n === Q[i][2]) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('#fb', el).innerHTML = `<b>${ok ? 'Так.' : 'Не зовсім.'}</b> ${Q[i][3]}`;
+      $('#sc', el).textContent = `${score} / ${Q.length}`;
+      $('#qnext', el).disabled = false;
+    });
+  };
+  $('#qnext', el).onclick = () => { if (i === Q.length - 1) { i = 0; score = 0; $('#sc', el).textContent = `0 / ${Q.length}`; } else i++; show(); };
+  show();
+});
+
+/* 31. Підсумок */
+add('summary', 'Що далі · перевір себе', (el, ctx) => {
+  el.innerHTML = `
+  <div class="text">
+    <p class="eyebrow">Уся картина</p>
+    <h2>П’ять речень, які варто запам’ятати</h2>
+    <div class="sumlist">
+      <div class="sumrow"><span class="sn">1</span><span><b>Middleware</b> — код до і після кожного запиту; останній зареєстрований — зовнішній.</span></div>
+      <div class="sumrow"><span class="sn">2</span><span><b>Cache-aside</b>: ключ з усіх параметрів, у кеші — готовий JSON з TTL, <code>X-Cache</code> каже звідки.</span></div>
+      <div class="sumrow"><span class="sn">3</span><span>Кеш скидаємо <b>версією після COMMIT</b>, а не видаленням ключів за шаблоном.</span></div>
+      <div class="sumrow"><span class="sn">4</span><span><b>Rate limit</b> — <code>INCR</code> + <code>EXPIRE … NX</code> однією транзакцією; понад ліміт — <code>429</code> і <code>Retry-After</code>.</span></div>
+      <div class="sumrow"><span class="sn">5</span><span>Довга робота — <b>202 + фон</b> зі своєю сесією; у Redis лише те, що можна втратити.</span></div>
+    </div>
+  </div>
+  <div class="widget">
+    <span class="wlabel">Ланцюг уроку</span>
+    <div id="ch" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="controls"><button class="btn ghost" id="again" type="button">Ще раз</button><button class="btn" id="home" type="button">На початок</button></div>
+  </div>`;
+  const L = ['request_context: X-Request-ID, X-Process-Time, журнал', 'порядок шарів: request_context → rate_limit → invalidate_cache', 'NewsCache: news:v1:list:<хеш>, TTL 60 с, X-Cache', 'invalidate_cache: INCR news:version після COMMIT', 'RateLimiter: INCR + EXPIRE NX → 429, Retry-After', 'POST /api/scrape/jobs → 202, статус у job:<id>', 'фонова задача: своя сесія, свій COMMIT'];
+  const play = async () => {
+    const my = ++ctx.run, box = $('#ch', el); box.innerHTML = '';
+    for (let i = 0; i < L.length; i++) {
+      await sleep(i ? 380 : 100); if (my !== ctx.run) return;
+      box.insertAdjacentHTML('beforeend', `<div class="card pop" style="padding:8px 14px;flex-direction:row;align-items:center;gap:10px"><span class="pill ${i === L.length - 1 ? 'ok' : 'info'}">${i + 1}</span>${esc(L[i])}</div>`);
+    }
+  };
+  $('#again', el).onclick = play; $('#home', el).onclick = () => go(0);
+  play();
+});
+
+/* ---------- навігація ---------- */
+const main = $('#main'), dots = $('#dots');
+let cur = -1; const ctx = { run: 0 };
+dots.innerHTML = S.map((s, i) => `<button type="button" class="dot ${i > 0 && S[i - 1].section !== s.section ? 'sec' : ''}" aria-label="Екран ${i + 1}" title="${esc(s.section)}"></button>`).join('');
+$$('.dot').forEach((d, i) => d.onclick = () => go(i));
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(S.length - 1, i));
+  if (i === cur) return;
+  cur = i; ctx.run++;
+  const sc = S[i];
+  const el = document.createElement('section');
+  el.className = 'stage scene-enter';
+  sc.render(el, ctx);
+  main.replaceChildren(el); main.scrollTop = 0;
+  $('#sect').textContent = sc.section;
+  $('#counter').textContent = `${i + 1} / ${S.length}`;
+  $$('.dot').forEach((d, j) => { d.classList.toggle('on', j === i); d.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $('#prev').disabled = i === 0; $('#next').disabled = i === S.length - 1;
+  if (!fromHash && location.hash !== '#' + sc.id) { try { history.replaceState(null, '', '#' + sc.id); } catch (e) { location.hash = sc.id; } }
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+});
+const fromHash = () => { const id = location.hash.slice(1); const i = S.findIndex(s => s.id === id); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash(), true));
+go(fromHash(), true);
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""Ті самі метеодані через різні типи API (урок 32, розділ «Які бувають API»).
+"""Ті самі метеодані через різні типи API (урок 33, розділ «Які бувають API»).
 
 Кожна функція install_* додає до FastAPI-застосунку один стиль API:
 
@@ -31,15 +31,18 @@ WEBHOOK_SECRET = b"meteo-webhook-secret"      # навчальний; справ
 
 
 def sign(body: bytes) -> str:
-    """Підпис тіла webhook: HMAC-SHA256 (урок 16) — одержувач перевіряє, що лист від нас."""
+    """Підпис тіла webhook: HMAC-SHA256 (урок 17) — одержувач перевіряє, що лист від нас."""
     return hmac.new(WEBHOOK_SECRET, body, hashlib.sha256).hexdigest()
 
 
 # ---------------------------------------------------------------- HTTP + CSV (як ogimet)
 def install_csv(app, repo):
-    @app.get("/cgi-bin/getsynop", response_class=PlainTextResponse)
+    @app.get("/cgi-bin/getsynop", response_class=PlainTextResponse, tags=["інші типи API"],
+             summary="HTTP + CSV у стилі ogimet",
+             description="Двійник ogimet getsynop: `block` — WMO-номер, `begin`/`end` — `YYYYMMDDHHmm`. "
+                         "Відповідь — CSV без заголовка: `станція,рік,місяць,день,година,хвилина,телеграма`. "
+                         "Невідома станція — порожня відповідь, а не 404.")
     def getsynop(block: str, begin: str, end: str):
-        """Двійник ogimet getsynop: begin/end — YYYYMMDDHHmm, відповідь — CSV без заголовка."""
         start, finish = (parse_time(f"{v[:4]}-{v[4:6]}-{v[6:8]}T{v[8:10]}:{v[10:12]}Z") for v in (begin, end))
         try:
             items = repo.list_observations(block, start, finish)
@@ -64,7 +67,12 @@ def install_rpc(app, repo):
         "stations.count": lambda: len(repo.list_stations()),
     }
 
-    @app.post("/rpc")
+    @app.post("/rpc", tags=["інші типи API"], summary="JSON-RPC 2.0",
+              description="Один URL, назва методу — у тілі: "
+                          "`{\"jsonrpc\": \"2.0\", \"method\": \"station.get\", \"params\": {\"wmo\": \"34504\"}, \"id\": 1}`. "
+                          "Методи: `station.get(wmo)`, `temperature.latest(wmo)`, `stations.count()`. "
+                          "Помилки — теж зі статусом 200, у полі `error`: -32601 (немає методу), "
+                          "-32602 (не ті параметри), 404 (немає станції).")
     def rpc(call: dict = Body(...)):
         call_id = call.get("id")
         method = methods.get(call.get("method"))
@@ -120,7 +128,15 @@ def install_graphql(app, repo):
         def stations(self) -> List[Station]:
             return [to_station(s) for s in repo.list_stations()]
 
-    app.include_router(GraphQLRouter(strawberry.Schema(query=Query)), prefix="/graphql")
+    router = GraphQLRouter(strawberry.Schema(query=Query), tags=["інші типи API"])
+    # GraphQLRouter не приймає summary/description — дописуємо їх його маршрутам для Swagger
+    for route in router.routes:
+        if getattr(route, "methods", None):
+            route.summary = "GraphQL"
+            route.description = ("Клієнт сам обирає поля: `{ station(wmo: \"34504\") { name observations(last: 2) "
+                                 "{ time temperature } } }`. GET у браузері відкриває GraphiQL — редактор запитів; "
+                                 "POST — запит `{\"query\": \"...\"}` з програми.")
+    app.include_router(router, prefix="/graphql")
 
 
 # ---------------------------------------------------------------- SOAP
@@ -135,7 +151,10 @@ def soap_envelope(body_xml):
 
 
 def install_soap(app, repo):
-    @app.post("/soap")
+    @app.post("/soap", tags=["інші типи API"], summary="SOAP",
+              description="XML-конверт з операцією `GetLatestTemperature` (простір імен `urn:meteo`) і полем "
+                          "`Station`. Відповідь — `GetLatestTemperatureResponse` з часом і температурою.",
+              responses={500: {"description": "SOAP Fault: зламаний XML, немає операції або станції"}})
     async def soap(request: Request):
         try:
             root = ET.fromstring(await request.body())
@@ -172,9 +191,12 @@ def install_streams(app, repo):
         except WebSocketDisconnect:
             pass
 
-    @app.get("/events/observations")
+    @app.get("/events/observations", tags=["інші типи API"], summary="Server-Sent Events",
+             description="Односторонній потік `text/event-stream`: подія `observation` на кожне спостереження "
+                         "станції `station`, наприкінці — `done`. У браузері відкрий адресу — події з'являтимуться "
+                         "по одній.",
+             responses={404: {"description": "станції з таким WMO-номером немає"}})
     def sse_observations(station: str = Query(...)):
-        """Server-Sent Events: text/event-stream, подія на кожне спостереження."""
         items = repo.list_observations(station)
 
         async def events():
@@ -191,15 +213,19 @@ def install_streams(app, repo):
 def install_webhooks(app, repo):
     subscribers = []
 
-    @app.post("/webhooks", status_code=201)
+    @app.post("/webhooks", status_code=201, tags=["інші типи API"], summary="Webhook: підписатися",
+              description="Клієнт реєструє свою адресу `{\"url\": \"...\"}`: «коли буде нове спостереження — "
+                          "надішли POST сюди». Підписки живуть у пам'яті до перезапуску.")
     def subscribe(url: str = Body(..., embed=True)):
-        """Клієнт реєструє свою адресу: «коли буде нове спостереження — надішли POST сюди»."""
         subscribers.append(url)
         return {"url": url, "events": ["observation.created"]}
 
-    @app.post("/webhooks/test-event", status_code=202)
+    @app.post("/webhooks/test-event", status_code=202, tags=["інші типи API"], summary="Webhook: тестова подія",
+              description="Імітує нове спостереження станції `{\"station\": \"34504\"}`: сервер **сам** робить "
+                          "POST кожному підписнику з підписом `X-Meteo-Signature` (HMAC-SHA256 тіла). "
+                          "Відповідь — скільки підписників отримали подію.",
+              responses={404: {"description": "станції з таким WMO-номером немає"}})
     async def fire_test_event(station: str = Body(..., embed=True)):
-        """Імітує нове спостереження: сервер САМ робить POST кожному підписнику."""
         obs = repo.list_observations(station)[-1]
         body = json.dumps({"event": "observation.created", "station": station,
                            "time": format_time(obs["time"]), "temperature": obs["temperature"]},

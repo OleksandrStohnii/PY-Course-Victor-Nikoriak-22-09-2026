@@ -18,6 +18,7 @@ class NoteForm(forms.ModelForm):
         widgets = {
             # Додаємо Bootstrap class='form-control' до кожного поля
             # Без цього Django рендерить bare HTML без Bootstrap стилів
+
             'title': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Введіть назву нотатки...',

@@ -1,7 +1,299 @@
+# crispy_notes_project — урок 36. REST API на Django REST Framework
+
+Той самий менеджер нотаток з уроку 35, тепер ще й з **JSON API**: `/api/notes/` поверх тих самих
+`selectors` і `services`, що й HTML-сторінки. Кожен запит бачить лише нотатки поточного користувача.
+Поруч у папці уроку — [`../fastapi_notes.py`](../fastapi_notes.py): той самий API на FastAPI для порівняння.
+
+- [Що змінилось порівняно з уроком 35](#що-змінилось-порівняно-з-уроком-35)
+- [Карта коду](#карта-коду)
+- [Книга](#книга)
+- [Запуск крок за кроком](#запуск-крок-за-кроком)
+- [Що відкрити](#що-відкрити)
+- [Ендпоінти API](#ендпоінти-api)
+- [Історія проєкту по уроках](#історія-проєкту-по-уроках) і далі — туторіал шаблонів і crispy-форм з уроку 35
+
+## Що змінилось порівняно з уроком 35
+
+| Файл | Що змінилось | Навіщо |
+|---|---|---|
+| `hello_app/api.py` (новий) | `NoteOutputSerializer` (що бачить клієнт), `NoteInputSerializer` (що клієнт може надіслати; записник — лише свій), `NoteViewSet`: list, retrieve, create, partial_update, destroy, дія `pin`; `extend_schema` з описом кожної операції для Swagger; docstring з прикладом `curl` у кожному методі | JSON для програм, а не HTML для людей; view не робить ORM-запитів — читає через selectors, змінює через services |
+| `hello_project/urls.py` | `DefaultRouter` → `/api/notes/`, `/api/notes/<id>/`, `/api/notes/<id>/pin/`; `/api/schema/` (OpenAPI), `/api/docs/` (Swagger UI), `/api/redoc/` (ReDoc) | роутер будує маршрути з ViewSet; документація генерується з коду |
+| `hello_project/settings.py` | `rest_framework`, `drf_spectacular`; `REST_FRAMEWORK`: вхід сесією (браузер) і Basic (curl), `IsAuthenticated` за замовчуванням; `SPECTACULAR_SETTINGS` з назвою й описом API | без входу API нічого не віддає — нотатки приватні |
+| `hello_app/services.py` | `update_note` зберігає й `updated_at` у `update_fields`; `notebook=None` прибирає записник (значення «не передали» — `_UNSET`) | `auto_now` оновлюється лише тоді, коли поле є в `update_fields`; інакше PATCH не змінював дату. Раніше `None` пропускався — записник не прибирався ні через API, ні у формі |
+| `hello_app/tests_api.py` (новий) | 12 тестів API: 403 без входу, лише свої нотатки, чужа → 404, нечисловий id → 404, власник із запиту, помилки валідації, чужий записник, PATCH, `notebook: null`, видалення й pin, фільтр, схема | API — новий вхід даних, його перевіряємо окремо від сторінок |
+| `requirements.txt` | + `djangorestframework`, `drf-spectacular` | |
+
+## Карта коду
+
+| Файл | Роль |
+|---|---|
+| `hello_app/api.py` | REST API нотаток: серіалізатори, `NoteViewSet`, опис операцій для Swagger |
+| `hello_app/selectors.py` | читання з урахуванням власника: `get_user_notes`, `get_note_detail` … (спільні для сторінок і API) |
+| `hello_app/services.py` | зміни: `create_note`, `update_note`, `delete_note`, `toggle_pin_note` … |
+| `hello_app/views.py`, `urls.py`, `forms.py`, `templates/` | HTML-частина з уроку 35 |
+| `hello_app/models.py` | `Note`, `Notebook`, `Tag`, списки справ і покупок, нагадування |
+| `hello_project/urls.py` | маршрути сайту, `accounts/`, роутер API, схема й документація API |
+| `hello_project/settings.py` | `REST_FRAMEWORK`, `SPECTACULAR_SETTINGS`, crispy, sidebar context processor |
+| `hello_app/tests.py` / `tests_api.py` | тести сторінок (урок 35) / тести API (урок 36) |
+
+## Книга
+
+| Тема | Де читати |
+|---|---|
+| Урок цілком: DRF і порівняння з FastAPI | [урок 36 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_36/) |
+| DRF покроково: серіалізатори, ViewSet і роутер, тести | Django-книга, [REST API](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/): [серіалізатори](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/serializers/), [ViewSet і роутер](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/viewset_and_router/), [тестування](https://nikoriakviktor.github.io/notes_chat_app/tutorials/10_rest_api/testing/) |
+| Теорія DRF | [DRF REST API](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/drf_rest_api_full/) · [Серіалізатори](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/) |
+| REST, коди відповідей | книга FastAPI: [принципи REST](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/rest_principles/) · [коди статусу](https://nikoriakviktor.github.io/news_hub/01_http_and_rest/status_codes/) |
+| OpenAPI і Swagger | [OpenAPI](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/openapi/) |
+| DRF ↔ FastAPI | [FastAPI vs DRF](https://nikoriakviktor.github.io/news_hub/03_fastapi_core/fastapi_vs_drf/) |
+
+## Запуск крок за кроком
+
+Усі команди — з кореня репозиторію курсу. Кожен блок — одна команда.
+
+**1. Перейди в папку проєкту.**
+
+Windows (PowerShell):
+
+```powershell
+cd module_4\lessons\lesson_36_drf_fastapi\crispy_notes_project
+```
+
+Linux / macOS:
+
+```bash
+cd module_4/lessons/lesson_36_drf_fastapi/crispy_notes_project
+```
+
+**2. Створи віртуальне середовище** (один раз):
+
+```bash
+python -m venv .venv
+```
+
+**3. Увімкни його** (у кожному новому терміналі).
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux / macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+**4. Встанови залежності:**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+**5. Створи таблиці в базі** (SQLite-файл `db.sqlite3` з'явиться поруч):
+
+```bash
+python manage.py migrate
+```
+
+**6. Створи адміністратора:**
+
+```bash
+python manage.py createsuperuser
+```
+
+**7. Запусти сервер** і відкрий http://127.0.0.1:8000/ (зупинка — `Ctrl + C`):
+
+```bash
+python manage.py runserver
+```
+
+**8. Запусти тести** (у другому терміналі з увімкненим `.venv` або після `Ctrl + C`):
+
+```bash
+python manage.py test
+```
+
+## Що відкрити
+
+Спершу увійди на сайт: API приймає ту саму сесію, що й сторінки.
+
+| Адреса | Що там | Що спробувати |
+|---|---|---|
+| http://127.0.0.1:8000/accounts/login/ | вхід | Увійди superuser-ом; створи 2–3 нотатки на http://127.0.0.1:8000/notes/new/ |
+| http://127.0.0.1:8000/api/notes/ | DRF Browsable API — список твоїх нотаток у JSON | Додай `?search=слово` або `?notebook=<id>`; внизу сторінки — форма POST: у поле Content встав JSON `{"title": "Нова"}` |
+| http://127.0.0.1:8000/api/docs/ | **Swagger UI**: кожна операція з описом, параметрами й кодами відповідей | «Try it out» на `GET /api/notes/`, потім `POST /api/notes/` з тілом `{"title": "З API"}` → 201; `GET /api/notes/999/` → 404 |
+| http://127.0.0.1:8000/api/redoc/ | ReDoc — та сама схема як документ | Порівняй опис 403 і 404 у різних операцій |
+| http://127.0.0.1:8000/api/schema/ | OpenAPI-схема (YAML) | Знайди `/api/notes/{id}/pin/` — її згенеровано з `@action` |
+| http://127.0.0.1:8000/api/notes/1/pin/ | дія `pin` | POST у Browsable API — `is_pinned` перемикається |
+| http://127.0.0.1:8000/admin/ | адмінка | Зміни нотатку тут — і перевір, що API віддає нове значення |
+
+У приватному вікні (без входу) `GET /api/notes/` → **403**: без сесії API нічого не віддає.
+Той самий запит із терміналу через Basic-вхід (Linux / macOS; підстав свій логін і пароль):
+
+```bash
+curl -u admin:пароль http://127.0.0.1:8000/api/notes/
+```
+
+## Ендпоінти API
+
+Усі шість ендпоінтів — методи одного класу `NoteViewSet` у [`hello_app/api.py`](hello_app/api.py).
+Адреси з назв методів будує `DefaultRouter` у `hello_project/urls.py`:
+
+| Метод і шлях | Метод у `NoteViewSet` | Що робить | Коди |
+|---|---|---|---|
+| `GET /api/notes/` | `list` | мої нотатки; `?search=`, `?notebook=<id>` | 200, 403, 404 (чужий записник) |
+| `POST /api/notes/` | `create` | створити (власник — з запиту) | 201, 400, 403 |
+| `GET /api/notes/<id>/` | `retrieve` | одна своя нотатка | 200, 403, 404 |
+| `PATCH /api/notes/<id>/` | `partial_update` | змінити надіслані поля | 200, 400, 403, 404 |
+| `DELETE /api/notes/<id>/` | `destroy` | видалити | 204, 403, 404 |
+| `POST /api/notes/<id>/pin/` | `pin` (`@action`) | закріпити / відкріпити | 200, 403, 404 |
+
+Кожен запит проходить один шлях:
+
+```text
+запит → IsAuthenticated (увійшов? інакше 403) → метод NoteViewSet
+      → selectors (читання) / services (зміни) → NoteOutputSerializer → JSON
+```
+
+### Спільні правила
+
+- **Вхід обов'язковий.** Без сесії (браузер) чи Basic-заголовка (`curl -u`) — `403 {"detail": "..."}`.
+  POST/PATCH/DELETE через сесію ще й потребують CSRF-токена — Browsable API і Swagger UI підставляють його самі.
+- **Чуже = не існує.** Нотатку шукають за `id` **і** власником (`selectors.get_note_detail`).
+  Чужа нотатка дає 404, а не 403 — так не можна дізнатися, які `id` зайняті (захист від IDOR).
+- **`<id>` — лише число.** `/api/notes/abc/` → 404 від роутера (`lookup_value_regex`), а не 500.
+- **Помилка в тілі → 400** зі списком помилок по полях: `{"title": ["Це поле обов'язкове."]}`.
+  (FastAPI на ту саму помилку відповідає 422 — див. [README уроку](../README.md).)
+
+### Що повертає API — одна нотатка
+
+Так виглядає кожна нотатка у відповіді (`NoteOutputSerializer`):
+
+```json
+{
+  "id": 5,
+  "title": "Купити каву",
+  "content": "зернову",
+  "priority": 2,
+  "priority_label": "🟡 Середній",
+  "is_pinned": false,
+  "notebook": "Особисте",
+  "tags": ["покупки"],
+  "updated_at": "2026-12-12T10:15:00Z"
+}
+```
+
+| Поле | Звідки |
+|---|---|
+| `priority_label` | текст пріоритету з `PRIORITY_CHOICES` (`get_priority_display`) |
+| `notebook` | **назва** записника (або `null`), а не його `id` |
+| `tags` | назви тегів |
+| `user` | **немає** — клієнт і так знає, що нотатки його |
+
+### Що можна надіслати — тіло POST і PATCH
+
+`NoteInputSerializer`:
+
+| Поле | Тип | Обов'язкове | За замовчуванням |
+|---|---|---|---|
+| `title` | рядок до 200 символів | так (у POST) | — |
+| `content` | рядок, можна порожній | ні | `""` |
+| `priority` | 1 — низький, 2 — середній, 3 — високий, 4 — терміново | ні | `1` |
+| `is_pinned` | `true` / `false` | ні | `false` |
+| `notebook` | `id` **свого** записника | ні | `null` |
+
+Поля `user` немає: власника задає сервер (`request.user`). Чужий `notebook` → 400.
+Теги через API поки не змінюються — лише на сторінках.
+
+### `GET /api/notes/` — список моїх нотаток
+
+Повертає **неархівні** нотатки поточного користувача: спершу закріплені, далі за пріоритетом
+і датою зміни. Порожній список — теж 200, а не 404.
+
+| Параметр | Приклад | Що робить |
+|---|---|---|
+| `search` | `?search=кава` | шукає в `title` і `content`, без різниці великих і малих літер |
+| `notebook` | `?notebook=3` | лише нотатки записника 3; чужий записник або не число → 404 |
+
+```bash
+curl -u admin:пароль "http://127.0.0.1:8000/api/notes/?search=кава"
+```
+
+Відповідь: `200` і JSON-масив нотаток.
+
+### `POST /api/notes/` — створити нотатку
+
+```bash
+curl -u admin:пароль -X POST http://127.0.0.1:8000/api/notes/ -H "Content-Type: application/json" -d '{"title": "Купити каву", "priority": 2}'
+```
+
+Відповідь: `201 Created` і створена нотатка — вже з `id`, який дала база.
+Без `title` або з `"priority": 9` → `400` з помилками по полях.
+
+Що всередині: `_input` перевіряє тіло → `services.create_note(user=request.user, ...)` → `NoteOutputSerializer`.
+
+### `GET /api/notes/<id>/` — одна нотатка
+
+```bash
+curl -u admin:пароль http://127.0.0.1:8000/api/notes/5/
+```
+
+Відповідь: `200` і нотатка. Немає такої або вона чужа → `404 {"detail": "Нотатку не знайдено."}`.
+
+### `PATCH /api/notes/<id>/` — змінити частину полів
+
+Надсилай лише те, що змінюєш; решта полів лишається як була.
+
+```bash
+curl -u admin:пароль -X PATCH http://127.0.0.1:8000/api/notes/5/ -H "Content-Type: application/json" -d '{"priority": 4}'
+```
+
+Відповідь: `200` і оновлена нотатка (з новим `updated_at`).
+
+- `PUT` (заміна всієї нотатки) свідомо не реалізовано → `405 Method Not Allowed`.
+- `{"notebook": null}` прибирає нотатку із записника. Якщо `notebook` не надіслали — записник не змінюється:
+  `services.update_note` відрізняє «не передали» (`_UNSET`) від «передали `None`».
+
+### `DELETE /api/notes/<id>/` — видалити
+
+```bash
+curl -u admin:пароль -X DELETE http://127.0.0.1:8000/api/notes/5/
+```
+
+Відповідь: `204 No Content` — успіх без тіла. Повторний DELETE того самого `id` → `404`.
+
+### `POST /api/notes/<id>/pin/` — закріпити / відкріпити
+
+Тіло не потрібне: `is_pinned` перемикається на протилежне (`services.toggle_pin_note`).
+
+```bash
+curl -u admin:пароль -X POST http://127.0.0.1:8000/api/notes/5/pin/
+```
+
+Відповідь: `200` і нотатка з новим `is_pinned`.
+
+Це не стандартна CRUD-операція, а власна дія `@action(detail=True, methods=["post"])`:
+`detail=True` додає `<id>` в адресу, а POST — бо дія змінює дані.
+
+### Де ще описано ці ендпоінти
+
+- **Swagger UI** — http://127.0.0.1:8000/api/docs/: описи задає `extend_schema` над `NoteViewSet`.
+- **Коментарі в коді** — docstring кожного методу в `hello_app/api.py`: кроки, коди відповідей і приклад `curl`.
+- **Тести** — `hello_app/tests_api.py`: кожне правило вище перевірено тестом.
+
+Приклади `curl` — для Linux / macOS (bash). У Windows PowerShell зручніше пробувати ці запити
+у Swagger UI («Try it out») або в Browsable API на http://127.0.0.1:8000/api/notes/.
+
+## Історія проєкту по уроках
+
+Записи попередніх уроків про цей проєкт — як вони були на момент уроку.
+
 > **Урок 36 курсу — рефакторинг 3: + REST API.** Це `crispy_notes_project` з уроку 35 (туторіал нижче — без змін) плюс Django REST Framework:
 > `hello_app/api.py` (серіалізатори й `NoteViewSet` поверх `services`/`selectors`), `/api/notes/` і `/api/schema/` у `hello_project/urls.py`,
 > `REST_FRAMEWORK` у `settings.py`, тести `hello_app/tests_api.py`.
-> Розбір змін: [урок 36 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_35/).
+> Розбір змін: [урок 36 у книзі курсу](https://nikoriakviktor.github.io/PY-Course-Victor-Nikoriak-22-09-2026/modules/m4/lesson_36/).
 >
 > ```bash
 > pip install -r requirements.txt
@@ -9,6 +301,8 @@
 > python manage.py runserver        # увійти на сайт → http://127.0.0.1:8000/api/notes/
 > python manage.py test             # тести сторінок (урок 35) + API (урок 36)
 > ```
+
+---
 
 # CrispyNotes — Django Templates + Crispy Forms
 
@@ -213,7 +507,7 @@ views.note_list()
 | Tier | Де дивитись | Метод | HTML у шаблоні | Де Bootstrap-класи |
 |------|-------------|-------|----------------|--------------------|
 | **1 — Raw** | `notes_project/forms.py` | `{{ form.as_p }}` | ~5 рядків | Ніде (немає стилів) |
-| **2 — Manual** | [`django_bootstrap_project/`](../django_bootstrap_project/) | Ручний HTML | ~80 рядків | У шаблоні вручну |
+| **2 — Manual** | [`django_bootstrap_project/`](../../lesson_35_django_forms/django_bootstrap_project/) | Ручний HTML | ~80 рядків | У шаблоні вручну |
 | **3 — Crispy** | **цей проєкт** `/notes/new/` | `{% crispy form %}` | **1 рядок** | У `forms.py` через Layout |
 
 Всі три підходи передають **ту саму** `NoteForm`. Різниця — тільки спосіб рендерингу.
@@ -548,7 +842,7 @@ python manage.py runserver
 
 > **Tier 1 і Tier 2 як код для порівняння** (не як живі URL):
 > - Tier 1 (`form.as_p`): `notes_project/hello_app/forms.py`
-> - Tier 2 (manual Bootstrap): [`django_bootstrap_project/`](../django_bootstrap_project/)
+> - Tier 2 (manual Bootstrap): [`django_bootstrap_project/`](../../lesson_35_django_forms/django_bootstrap_project/)
 
 ---
 
@@ -916,7 +1210,7 @@ def note_create_raw(request):
 
 **Мета:** показати повний Bootstrap HTML — щоб зрозуміти від чого рятує Tier 3.
 
-> Tier 2 реалізовано у [`django_bootstrap_project`](../django_bootstrap_project/) — там форми з ручним Bootstrap HTML.
+> Tier 2 реалізовано у [`django_bootstrap_project`](../../lesson_35_django_forms/django_bootstrap_project/) — там форми з ручним Bootstrap HTML.
 > Код нижче — для порівняння концепцій.
 
 ```html

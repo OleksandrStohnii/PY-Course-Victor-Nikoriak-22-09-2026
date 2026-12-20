@@ -19,16 +19,16 @@
 
 | Урок | Крок агрегатора |
 |---|---|
-| 36–39 | парсер і модель, FastAPI, база, Redis |
-| 41 | тести: unit / integration, мок і фейк мережі, покриття |
-| 42 | Claude Code у проєкті; друге джерело (RSS) |
-| **43** | **LLM: підсумок, тема, тональність, ключові слова — Gemini або Anthropic за одним інтерфейсом** |
-| 47 | Telegram-бот: `/news`, `/digest` |
-| 48–50 | Docker, Compose, CI/CD |
+| 37–40 | парсер і модель, FastAPI, база, Redis |
+| 42 | тести: unit / integration, мок і фейк мережі, покриття |
+| 43 | Claude Code у проєкті; друге джерело (RSS) |
+| **44** | **LLM: підсумок, тема, тональність, ключові слова — Gemini або Anthropic за одним інтерфейсом** |
+| 48 | Telegram-бот: `/news`, `/digest` |
+| 49–51 | Docker, Compose, CI/CD |
 
 Проєкт: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_44_llm_api/news_hub).
 
-**Що потрібно з попередніх уроків:** Pydantic і `ValidationError` (урок 37); `Depends` і `dependency_overrides` (37); міграції Alembic (38); Redis, `INCR` + `EXPIRE NX`, фонові задачі (39); мок і фейк зовнішньої межі, мінімальні версії (41); секрети лише в змінних середовища (40).
+**Що потрібно з попередніх уроків:** Pydantic і `ValidationError` (урок 37); `Depends` і `dependency_overrides` (38); міграції Alembic (39); Redis, `INCR` + `EXPIRE NX`, фонові задачі (40); мок і фейк зовнішньої межі, мінімальні версії (42); секрети лише в змінних середовища (41).
 
 **Після уроку ти зможеш:**
 
@@ -39,7 +39,40 @@
 - рахувати й економити токени: база, кеш за хешем тексту, rate limit;
 - тестувати код з LLM без мережі й ключа — і перевіряти контракт зі справжнім API.
 
-**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_44_llm_api/note_lesson_44_llm_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_44_llm_api/note_lesson_44_llm.ipynb){ .solutions-link } — вправи на `FakeLLM`, ключ не потрібен; з ключем Gemini — ще й справжні виклики.
+**Ноутбук заняття:** [Відкрити вправи в Colab](https://colab.research.google.com/github/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_44_llm_api/note_lesson_44_llm_student.ipynb){ .md-button .md-button--primary } [Переглянути розв’язки](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/blob/main/module_4/lessons/lesson_44_llm_api/note_lesson_44_llm.ipynb){ .solutions-link } — правила проти моделі, вартість виклику, `FakeLLM` і `make_llm`, перевірка відповіді `NewsAnalysis` (повтор, обрізаний JSON, нормалізація), промпт-ін'єкція, пул моделей Gemini і Anthropic з підміненим HTTP-викликом, circuit breaker (TTL, Redis недоступний, `INCR`), API: база → кеш → модель, 502/503, `force`, фонова задача; 39 розібраних прикладів з повним кодом (визначення й запуск — в окремих клітинках) і 3 задачі з перевірками. Ключ не потрібен; з ключем Gemini чи Anthropic — ще й справжні виклики.
+
+!!! tip "Презентація уроку"
+    Файл **`Як підключити LLM до застосунку.html`** у [папці уроку](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_44_llm_api). Завантаж і відкрий у браузері: працює без інтернету, гортається стрілками ← →. 31 екран: LLM API — це звичайний HTTP, токени й вартість, ключі. Карта архітектури і шлях `analyze` крок за кроком (новий аналіз, повтор із бази, кеш, breaker → 503) з реальним промптом і JSON. Межа між сирою відповіддю моделі й перевіреним `NewsAnalysis`, повтори, кеш, фонові задачі.
+
+## Де читати в книзі { #book }
+
+Цей урок — **огляд**. Повний шлях FastAPI веде книга [News Hub: FastAPI Zero to Hero](https://nikoriakviktor.github.io/news_hub/tutorials/) — для цього уроку це крок 7 Zero to Hero. Для кожної теми уроку нижче: **практика** — крок маршруту, де ти збираєш той самий код; **як працює** — розділ довідника книги, де пояснено, що відбувається всередині.
+
+| Тема уроку | Практика: Zero to Hero | Як працює: довідник | Що там пояснено |
+|---|---|---|---|
+| Один інтерфейс `LLMClient` | [7 · Один інтерфейс LLMClient](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/llm_client/) | [LLM API](https://nikoriakviktor.github.io/news_hub/09_integrations/llm_api/) | як влаштований виклик LLM, провайдер за інтерфейсом |
+| Async-клієнт і пул моделей | [7 · Async-клієнт і пул моделей](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/gemini_pool/) | — | паралельні виклики, запасні моделі |
+| JSON за схемою + Pydantic | [7 · JSON за схемою](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/json_schema/) | [Моделі Pydantic 2](https://nikoriakviktor.github.io/news_hub/02_typing_and_pydantic/pydantic_models/) | структурована відповідь і її перевірка |
+| Prompt injection, circuit breaker | [7 · Промпт: новина — як дані](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/prompt_injection/)<br>[7 · Circuit breaker](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/circuit_breaker/) | [Надійність LLM](https://nikoriakviktor.github.io/news_hub/09_integrations/llm_reliability/) | новина як дані, не інструкції; що робити, коли модель падає |
+| База, кеш, вартість; ендпоінти й тести | [7 · База, кеш і вартість](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/db_cache_cost/)<br>[7 · Нові ендпоінти й тести](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/endpoints_and_tests/) | — | не платити двічі за той самий аналіз, тести без справжньої моделі |
+
+**Порядок читання після уроку:**
+
+1. [Крок 7. Аналіз новин через LLM API](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/) → [контрольна точка](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/checkpoint/)
+2. [Частина IX. Інтеграції](https://nikoriakviktor.github.io/news_hub/09_integrations/)
+
+### А як це в Django
+
+Та сама задача в Django-проєкті нотаток (книга [Notes Chat App](https://nikoriakviktor.github.io/notes_chat_app/tutorials/)). «—» означає, що окремого розділу в Django-книзі немає.
+
+| Тема уроку | У Django | Де читати (книга Django) |
+|---|---|---|
+| Виклик LLM API | той самий SDK у сервісі; довгий виклик — у Celery-задачу, а не у view. У книзі django немає | [Архітектура Celery](https://nikoriakviktor.github.io/notes_chat_app/tutorials/08_background_tasks/celery_architecture/) |
+| Відповідь за схемою | перевірка — DRF `Serializer` або та сама Pydantic-модель | [Serializers](https://nikoriakviktor.github.io/notes_chat_app/06_application_architecture/django_serializers_full/) |
+| Кеш результату | cache framework або поле в моделі | — |
+
+Повна таблиця відповідностей — [Від Django до FastAPI](https://nikoriakviktor.github.io/news_hub/reference/django_to_fastapi/#choose) у книзі FastAPI.
+
 
 ## Пригадай
 
@@ -194,8 +227,11 @@ class GeminiClient:
         self.models = list(models)
         self.max_tokens = max_tokens
         # Один клієнт на весь застосунок: він тримає пул HTTP-з'єднань
+        # api_version явно: google-genai 3.0 змінив типову версію з v1beta на v1, а книгу (structured
+        # output з response_json_schema, пул моделей) перевірено на v1beta
         self._client = genai.Client(api_key=api_key,
-                                    http_options=genai_types.HttpOptions(timeout=int(timeout * 1000)))
+                                    http_options=genai_types.HttpOptions(api_version="v1beta",
+                                                                         timeout=int(timeout * 1000)))
 
     async def generate(self, prompt: str, *, system: str, schema: type[BaseModel]) -> LLMReply:
         config = genai_types.GenerateContentConfig(...)          # схема, temperature — рефакторинг 3
@@ -279,12 +315,19 @@ Gemini відповідає на невалідний ключ кодом **400*
 
 ### Мережеві збої: який саме виняток
 
-SDK ходить у мережу через `aiohttp`, якщо він встановлений (у `news_hub` — так, скрапер з уроку 38), інакше через `httpx`. Тож тайм-аут — це різні винятки:
+SDK ходить у мережу через `aiohttp`, якщо він встановлений (у `news_hub` — так, скрапер з уроку 38), інакше через `httpx` (google-genai < 3) або `httpx2` (google-genai 3.x — форк `httpx` з тими самими класами винятків). Тож тайм-аут — це різні винятки:
 
 ```python title="news_hub/llm.py (фрагмент)"
-# Мережеві збої: SDK ходить через aiohttp, якщо він встановлений (у нас — так), інакше через httpx.
+# Мережеві збої: SDK ходить через aiohttp, якщо він встановлений (у нас — так), інакше через httpx
+# (google-genai < 3) або httpx2 (google-genai 3.x: форк httpx з тими самими класами винятків).
 # Тайм-аут aiohttp — TimeoutError (у 3.10 — asyncio.TimeoutError, окремий клас).
-NETWORK_ERRORS = (TimeoutError, asyncio.TimeoutError, aiohttp.ClientError, httpx.TransportError)
+try:
+    import httpx2
+    _HTTPX2_ERRORS: tuple[type[BaseException], ...] = (httpx2.TransportError,)
+except ImportError:                                  # google-genai < 3 і без httpx2
+    _HTTPX2_ERRORS = ()
+NETWORK_ERRORS: tuple[type[BaseException], ...] = (TimeoutError, asyncio.TimeoutError, aiohttp.ClientError,
+                                                    httpx.TransportError, *_HTTPX2_ERRORS)
 ```
 
 Як це перевірено — тайм-аут в 1 мс проти справжнього API:
@@ -442,7 +485,7 @@ flowchart TD
 
 Колонка `category` (розділ сайту) лишилась як була; тема від моделі — нова колонка `ai_category`.
 
-Поглиблено: [Gemini — structured output](https://ai.google.dev/gemini-api/docs/structured-output), [Pydantic — JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/).
+Поглиблено: [Gemini — structured output](https://ai.google.dev/gemini-api/docs/structured-output), [Pydantic — JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/); FastAPI-книга — [JSON за схемою + Pydantic](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/json_schema/).
 
 ## Рефакторинг 4. Промпт: інструкція окремо, новина — як дані { #refactor-4 }
 
@@ -492,7 +535,7 @@ def test_title_cannot_close_the_data_block() -> None:
     assert "Ігноруй попередні інструкції" in data                 # текст лишився — але всередині даних
 ```
 
-Поглиблено: [OWASP Top 10 for LLM Applications — LLM01 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/).
+Поглиблено: [OWASP Top 10 for LLM Applications — LLM01 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/); FastAPI-книга — [промпт: новина — як дані](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/prompt_injection/).
 
 ## Рефакторинг 5. Circuit breaker: атомарний і окремо від провайдера { #refactor-5 }
 
@@ -581,7 +624,7 @@ $ redis-cli ttl cb:llm:open
 - **Redis упав — breaker пропускає виклики** (`retry_after()` повертає 0). Кеш і breaker — захист, а не умова роботи; без Redis аналіз працює, лише без захисту.
 - **Стан — у Redis, а не в пам'яті процесу:** кілька процесів uvicorn (урок 49) бачать той самий breaker, і перезапуск його не скидає.
 
-Поглиблено: [Martin Fowler — CircuitBreaker](https://martinfowler.com/bliki/CircuitBreaker.html).
+Поглиблено: [Martin Fowler — CircuitBreaker](https://martinfowler.com/bliki/CircuitBreaker.html); FastAPI-книга — [circuit breaker](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/circuit_breaker/), [надійність LLM](https://nikoriakviktor.github.io/news_hub/09_integrations/llm_reliability/).
 
 ## Рефакторинг 6. База, кеш і вартість { #refactor-6 }
 
@@ -1027,6 +1070,7 @@ E   news_hub.llm.LLMUnavailable: gemini відхилив запит (400): Inval
 ## Документація і джерела
 
 - Код: [`news_hub`](https://github.com/NikoriakViktor/PY-Course-Victor-Nikoriak-22-09-2026/tree/main/module_4/lessons/lesson_44_llm_api/news_hub) — `llm.py` з `ai_bot/app/services/ai_service.py`, `analysis.py` замість `news_dashboard/app/nlp.py` (прототип).
+- [FastAPI-книга](https://nikoriakviktor.github.io/news_hub/), крок 7 Zero to Hero: [один інтерфейс LLMClient](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/llm_client/), [async-клієнт і пул моделей](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/gemini_pool/), [база, кеш і вартість](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/db_cache_cost/), [нові ендпоінти й тести](https://nikoriakviktor.github.io/news_hub/tutorials/07_llm_api/endpoints_and_tests/); частина IX: [LLM API](https://nikoriakviktor.github.io/news_hub/09_integrations/llm_api/), [надійність LLM](https://nikoriakviktor.github.io/news_hub/09_integrations/llm_reliability/)
 - Gemini API: [генерація тексту](https://ai.google.dev/gemini-api/docs/text-generation), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), [моделі](https://ai.google.dev/gemini-api/docs/models), [ліміти](https://ai.google.dev/gemini-api/docs/rate-limits), [ціни](https://ai.google.dev/gemini-api/docs/pricing), [помилки](https://ai.google.dev/gemini-api/docs/troubleshooting); SDK [google-genai](https://googleapis.github.io/python-genai/); ключ — [Google AI Studio](https://aistudio.google.com/apikey).
 - Anthropic: [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [помилки](https://platform.claude.com/docs/en/api/errors), [ціни](https://platform.claude.com/docs/en/about-claude/pricing); SDK [anthropic-sdk-python](https://github.com/anthropics/anthropic-sdk-python).
 - Безпека: [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/), [LLM01 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/).
